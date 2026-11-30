@@ -1,4 +1,4 @@
-/* Offline cache for 數碼怪獸對打機 — v101 (Ver.2-5 follow the original devices; v100 Ver.1-5 egg crack official color cells)
+/* Offline cache for 數碼怪獸對打機 — v102 (1997 evolution into a battle stage fills the energy bar)
  * - Precaches every file index.html loads plus ALL device shells (WebP,
  *   ~2.4 MB), so any device works on an offline first launch.
  * - Precache requests bypass the HTTP cache (cache: 'reload'), so a new
@@ -9,7 +9,7 @@
  * - Only same-origin, non-redirected, 200 'basic' responses are cached.
  * - Old caches are deleted only after the new one is complete.
  */
-var CACHE = 'digivice-v101'; // v101 Ver.2-5 to the original devices, on Eric's v100 egg crack (live was v100)
+var CACHE = 'digivice-v102'; // v102 1997 battle-stage evolution fills たいりょく
 var APP_SHELL = './index.html';
 var ASSETS = [
   './',

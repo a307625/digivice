@@ -243,6 +243,16 @@ console.log('3) Hunger / protein / weight');
   eq(s.proteinPowerUp, 0, 'power-up resets');
   eq(s.overdose, 0, 'overdose resets');
   eq(s.calls, 0, 'calls reset');
+  eq(s.dpMax, 30, 'Greymon energy cap');
+  eq(s.dp, 30, '1997 evolution into a battle stage fills たいりょく');
+}
+{
+  const baby = form('koromon', { dp: 0, dpMax: 0 });
+  Engine.evolveTo(baby, 'agumon', 'test');
+  eq(baby.dp, 20, 'the first battle stage starts with a full bar');
+  const stillBaby = form('botamon', { dp: 0, dpMax: 0 });
+  Engine.evolveTo(stillBaby, 'koromon', 'test');
+  eq(stillBaby.dp, 0, 'Baby II cannot battle, so the bar stays empty');
 }
 
 console.log('4) Injury / heal / death clocks');

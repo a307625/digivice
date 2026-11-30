@@ -606,8 +606,9 @@
     if (m) state.weight = m.weight || state.weight;
     resetStageCounters(state);
     applySpeciesCare(state, { setWeight: true });
-    // namu: evolving on the 20th brick refills stamina to the new cap.
-    if (isDm20(state) && (state.dpMax || 0) > 0) state.dp = state.dpMax;
+    // A form that can battle starts with a full たいりょく bar. Baby stages
+    // stay empty. The 20th brick already refilled; 1997 Ver.1–5 do the same.
+    if (m && STAGE_TRAIN_BATTLE[m.stage] && (state.dpMax || 0) > 0) state.dp = state.dpMax;
     rollEvoDueAt(state);
     albumAdd(state, toId);
     pushEvent(state, 'evolve', (data.MONSTERS[from] || {}).nameZh + ' → ' + (m ? m.nameZh : toId) + '（' + (reason || '') + '）');
