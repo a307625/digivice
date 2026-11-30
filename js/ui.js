@@ -788,7 +788,18 @@
     }
     return false;
   }
+  // Eat, flush, heal and the faces that follow them run on the home view.
+  // The lamp-off home is black, so those actions would play unseen.
+  // Keep the glass lit until the action ends. A poop squat is not one of
+  // these; the idle home stays dark.
+  function v1ActionOnGlass() {
+    if (!is1997Brick()) return false;
+    if (eatAnim.on || flushAnim.on || feedReturnPending) return true;
+    if (!poseFx.name || poseFx.name === 'poop') return false;
+    return performance.now() < poseFx.until;
+  }
   function is1997PlayDark() {
+    if (v1ActionOnGlass()) return false;
     var d = currentDevice();
     var fam = d && d.family;
     var LO = (typeof window !== 'undefined' && window.LightsOff) || (typeof globalThis !== 'undefined' && globalThis.LightsOff);

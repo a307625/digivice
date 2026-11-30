@@ -225,6 +225,7 @@ console.log('11) lights off, heal sun, grave number, integer dots');
   eq(LO.playfieldMode({ lights: false, dead: true }, 'play', 'dm1997'), 'paper', 'the grave is never hidden');
   eq(LO.playfieldMode({ lights: false }, 'food', 'dm1997'), 'paper', 'menus still paint');
   ok(/if \(is1997PlayDark\(\)\) \{ drawDarkSleepZ\(\); return; \}/.test(ui), 'dark screen shows only the zZ');
+  ok(/function v1ActionOnGlass\(\)/.test(ui) && /if \(v1ActionOnGlass\(\)\) return false;/.test(ui), 'eat, flush and heal stay lit while the lamp is off');
   ok(!/rgba\(16, 20, 28, 0\.28\)/.test(ui), 'old half-dim overlay is gone');
   ok(/playPose\('happy', 1600, 'heal'\)/.test(ui) && /extra === 'heal' \|\| poseFx\.extra === 'flush'\) blitGlyph97\('sun97', SUN97_COL, 1\)/.test(ui), 'heal: happy + sun');
   ok(/drawRightNumber\(I, age, 29, 5\)/.test(ui), 'grave shows the survival number');
