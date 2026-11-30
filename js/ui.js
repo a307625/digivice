@@ -1894,14 +1894,15 @@
     if (u > 0.55) blitItem('hit', end - 4 * DOT, fy(yDot - 2), ITEM);
   }
 
-  /* v36: 1997 battle as drawn in the Bandai Ver.1 manual (バトル開始):
-     one Digimon per screen (yours on the right, facing left), a jagged
-     "BATTLE" banner, your shot leaves to the left, the foe's shot comes in
-     from the left, a full-screen hit burst with a skull (dark on the
-     winner's screen, light on the loser's), then suns on both sides for a
-     win or four corner skulls for a loss. t ticks at 2 Hz.
-       0-3 banner | 4-5 your shot | 6-7 foe's shot | 8-9 hit | 10-15 result */
-  var BATTLE97_END = 15;
+  /* 1997 battle, from a frame trace of the real LCD (クロモニウム
+     アグモン VS ベタモン, the same source as the Ver.1 training frames).
+     Banner 3 s, the Digimon blinks, "VS", then it stands on the right.
+     Four rounds: your 8-dot attack steps left 4 dots every 250 ms
+     (x = 8, 4, 0, -4, art stays right-pointing), the foe's attack steps
+     in from the left flipped (x = -4, 0, 4, 8), then the two full-screen
+     hit pictures alternate at 200 ms. The loser skips the last hit flash.
+     Win blinks four round suns; loss blinks the four corner marks. */
+  var BATTLE97_MS = 26500;
   var SUN_DOTS = ['1001001', '0101010', '0011100', '1111111', '0011100', '0101010', '1001001'];
   /* v96: 1997 system glyphs in official Digital Monster COLOR colours
      (tero0x/dmc-sprites original/dmc/v1, 24 px = 8 dots x3).
@@ -1936,12 +1937,25 @@
   var FLUSH97_STEPS = 40;
   var FLUSH97_HAPPY_MS = 3000;
   var LCD_LIGHT = '#e8eef0';
-  function battle97Phase(t) {
-    if (t < 4) return 'banner';
-    if (t < 6) return 'shot';
-    if (t < 8) return 'incoming';
-    if (t < 10) return 'hit';
-    return 'result';
+  function battle97Phase(ms, win) {
+    if (ms < 3000) return 'banner';
+    if (ms < 5500) return 'intro';
+    if (ms < 6500) return 'vs';
+    if (ms < 7500) return 'ready';
+    var rel = ms - 7500;
+    var round = Math.floor(rel / 4000);
+    if (round >= 4) return 'result';
+    var u = rel - round * 4000;
+    if (u < 1000) return 'shot';
+    if (u < 2000) return 'incoming';
+    if (u < 3000) return (round === 3 && !win) ? 'hold' : 'hit';
+    return 'hold';
+  }
+  function battle97Done(ms) { return ms >= BATTLE97_MS; }
+  function battle97Clock() {
+    if (battleFx && typeof battleFx.ms === 'number') return battleFx.ms;
+    if (battleFx && battleFx.at) return Date.now() - battleFx.at;
+    return ((battleFx && battleFx.t) || 0) * 500;
   }
   function zig(x) { return [0, 1, 2, 1][x % 4]; }
   function drawBattleBanner() {
@@ -1988,38 +2002,124 @@
   }
   function drawBattle1997() {
     var self = state && state.mon;
-    var t = battleFx.t;
+    var ms = (battleFx && typeof battleFx.ms === 'number') ? battleFx.ms
+      : (battleFx && battleFx.at) ? (Date.now() - battleFx.at)
+      : (((battleFx && battleFx.t) || 0) * 500);
     var win = battleFx.result === 'win';
-    var ph = battle97Phase(t);
-    if (ph === 'banner') { drawBattleBanner(); return; }
+    var ph = battle97Phase(ms, win);
+    var banner = [
+      '##....##.....#...#.....#....#..#',
+      '###..####...###.###...###..##.##',
+      '##########.#########.####.######',
+      '################################',
+      '##...###..##...#...##.####....##',
+      '##....#....#...#...##.####....##',
+      '##.##.#.##.##.###.###.####.#####',
+      '##....#.##.##.###.###.####...###',
+      '##....#....##.###.###.####...###',
+      '##.##.#.##.##.###.###.####.#####',
+      '##....#.##.##.###.###....#....##',
+      '##...##.##.##.###.###....#....##',
+      '################################',
+      '####.######.######.#############',
+      '###..#.###...####...####..###.##',
+      '##......#.....##.....##....#...#'
+    ];
+    var vs = [
+      '................................',
+      '.........####..#...#..#.........',
+      '........#....#.#..#...#.........',
+      '........#....#.#.#....#.........',
+      '........#....#.###....#.........',
+      '........#....#.#..#...#.........',
+      '........#....#.#...#............',
+      '.........####..#...#..#.........',
+      '................................',
+      '................................',
+      '................................',
+      '................................',
+      '................................',
+      '................................',
+      '................................',
+      '................................'
+    ];
+    var burstA = [
+      '...#.......#...#......#..#....##',
+      '...##.....##..###..#.##.###.####',
+      '...###.#.###.###################',
+      '###############################.',
+      '.##############################.',
+      '..############.....###########..',
+      '...##########.#####.###########.',
+      '..###########...#...############',
+      '.############.#####.###########.',
+      '#############..#.#..##########..',
+      '#.############.....###########..',
+      '...###########.#.#.############.',
+      '..#############################.',
+      '..#######.###########.#####.####',
+      '.####..##..###.##.##...###...###',
+      '.##.....#...#.....#.....#.....##'
+    ];
+    var burstB = [
+      '...#.......#...#......#..#....##',
+      '...##.....##..#.#..#.##.#.#.##.#',
+      '...#.#.#.#.#.#...##.#.##..##...#',
+      '###...#.#..##.........#...#...#.',
+      '.#............#####...........#.',
+      '..#..........#######.........#..',
+      '...#.........#..#..#..........#.',
+      '..#..........#######...........#',
+      '.#...........###.###..........#.',
+      '#.............#####..........#..',
+      '###...........#.#.#..........#..',
+      '...#..........................#.',
+      '..#...#..#...........#.....#..#.',
+      '..#..##.#.#...#..#..#.#...#.#..#',
+      '.#.##..##..#.#.##.##...#.#...#.#',
+      '.##.....#...#.....#.....#.....##'
+    ];
+    var sun = ['........', '..#####.', '.#######', '.#..#..#', '.#######', '.###.###', '..#####.', '..#.#.#.'];
+    var lossMark = ['....#...', '.#....#.', '...##...', '#.#..#.#', '..#..#..', '...##...', '.#.....#', '...#.#..'];
+    function four(rows) {
+      drawDots(rows, 0, 0); drawDots(rows, 24, 0);
+      drawDots(rows, 0, 8); drawDots(rows, 24, 8);
+    }
+    function shotAt(name, col, flip) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(fx(0), fy(0), 32 * DOT, 16 * DOT);
+      ctx.clip();
+      blitItem(name, fx(col), fy(0), ITEM, flip);
+      ctx.restore();
+    }
+    if (ph === 'banner') { drawDots(banner, 0, 0); return; }
+    if (ph === 'vs') { drawDots(vs, 0, 0); return; }
     if (ph === 'hit') {
-      if ((animTick() % 2) === 0 || shotMode) drawHitBurst(win);
+      var bu = (ms - 7500) % 4000 - 2000;
+      drawDots((Math.floor(bu / 200) % 2) === 0 ? burstA : burstB, 0, 0);
+      return;
+    }
+    if (ph === 'intro') {
+      var blink = Math.floor((ms - 3000) / 500) % 2;
+      blitMon(self, fx(8), fy(0), MON, blink ? 'idle1' : 'idle0', false);
       return;
     }
     if (ph === 'result') {
-      var hop = (animTick() % 2) === 1;
-      blitMon(self, fx(8), fy(0) + (win && hop ? -DOT : 0), MON, win ? 'happy' : (hop ? 'angry' : 'idle0'), false);
-      // v96: Ver.1 sun shape and the DMC dark skull, in DMC colours.
-      if (win) {
-        blitGlyph97('sun97', 0, 4);
-        blitGlyph97('sun97', SUN97_COL, 4);
-      } else {
-        blitGlyph97('skull97', 0, 0);
-        blitGlyph97('skull97', 24, 0);
-        blitGlyph97('skull97', 0, 8);
-        blitGlyph97('skull97', 24, 8);
-      }
+      var on = (Math.floor((ms - 23500) / 500) % 2) === 0;
+      blitMon(self, fx(8), fy(0), MON, on ? (win ? 'happy' : 'idle0') : (win ? 'idle0' : 'idle1'), false);
+      if (on) four(win ? sun : lossMark);
       return;
     }
-    // Your Digimon on the right, facing left. One per screen.
-    var u = shotMode ? 0.5 : ((t % 2) + 0.5) / 2;
-    if (ph === 'shot') {
-      blitMon(self, fx(16), fy(0), MON, 'attack', false);
-      blitItem(attackItem(self), fx(Math.round(12 - u * 12)), fy(4), ITEM, true);
-    } else {
-      blitMon(self, fx(16), fy(0), MON, 'idle0', false);
-      blitItem(attackItem(battleFx.foe), fx(Math.round(u * 8)), fy(4), ITEM, false);
+    var step = 0;
+    if (ph === 'shot' || ph === 'incoming') {
+      var rel = (ms - 7500) % 4000;
+      var local = ph === 'shot' ? rel : rel - 1000;
+      step = Math.min(3, Math.floor(local / 250));
     }
+    blitMon(self, fx(16), fy(0), MON, ph === 'shot' ? 'attack' : 'idle0', false);
+    if (ph === 'shot') shotAt(attackItem(self), 8 - step * 4, false);
+    else if (ph === 'incoming') shotAt(attackItem(battleFx.foe), -4 + step * 4, true);
   }
 
   function drawHpTicks(x, y, hp, maxHp) {
@@ -2874,7 +2974,7 @@
     if (boost) selfSnap.enhancement = (selfSnap.enhancement || 0) + boost;
     var result = window.Battle.resolveBattle(state.mon, foe, Date.now() >>> 0, selfSnap, { mon: foe, enhancement: 0 });
     hideAllOverlays();
-    battleFx = { t: 0, foe: foe, result: result, active: true, shots: charge.shots || null };
+    battleFx = { t: 0, at: Date.now(), foe: foe, result: result, active: true, shots: charge.shots || null };
     view = 'battle';
     window.Engine.recordBattle(state, result);
     if (isTag && result === 'win') window.Engine.addTagWin(state);
@@ -3304,11 +3404,10 @@
         if (evoFx.t > 8) view = 'play';
       }
       if (view === 'link' && window.LinkRoom) window.LinkRoom.animTick();
-      if (view === 'battle') {
+      if (view === 'battle' && !is1997Brick()) {
         battleFx.t++;
-        // 1997: banner, both shots, hit burst, result (about 8 s, manual).
         // DM20: two frames per shot, then the win pose.
-        var battleEnd = is1997Brick() ? BATTLE97_END : 8;
+        var battleEnd = 8;
         if (!is1997Brick() && currentDevice().family === 'dm20' && battleFx.log) {
           battleEnd = battleFx.log.length * 2 + 2;
         }
@@ -3401,7 +3500,9 @@
       // v100: the Ver.2-5 shot / burst / broken-bag scene after the stop.
       ver25TrainTick(Date.now());
     }
-    /* evo / battle / dying advance on the 2 Hz ANIM_MS clock above */
+    /* evo / dying, and DM20 battles, advance on the 2 Hz clock above.
+       The 1997 battle follows the real-LCD millisecond trace. */
+    if (view === 'battle' && is1997Brick() && battleFx.active && battle97Done(battle97Clock())) finishBattleFx();
     // Official idle timeout: 60s returns menus 2–8 to home (disassembly 0x0866)
     if (!anyOverlay() && sel >= 0 && view === 'play' && Date.now() - lastKeyAt > 60000) sel = -1;
     // v90 (Eric: follow the original): the same idle count also closes any

@@ -1,4 +1,4 @@
-/* Offline cache for 數碼怪獸對打機 — v107 (link dodge rolls and firebase url)
+/* Offline cache for 數碼怪獸對打機 — v108 (1997 battle screen matches the LCD)
  * - Precaches every file index.html loads plus ALL device shells (WebP,
  *   ~2.4 MB), so any device works on an offline first launch.
  * - Precache requests bypass the HTTP cache (cache: 'reload'), so a new
@@ -9,7 +9,7 @@
  * - Only same-origin, non-redirected, 200 'basic' responses are cached.
  * - Old caches are deleted only after the new one is complete.
  */
-var CACHE = 'digivice-v107'; // v107 link dodge rolls and firebase url
+var CACHE = 'digivice-v108'; // v108 1997 battle screen matches the LCD
 var APP_SHELL = './index.html';
 var ASSETS = [
   './',

@@ -9,7 +9,7 @@
  *  3  sun: DMC sprite 540 verbatim; training / heal / flush blink it
  *  4  flush: one upright wave sweeps right → left in 1.2 s, then a 3 s
  *     centred cheer with the sun; keys stay locked (action lock)
- *  7  battle loss: four DMC dark skulls; hit burst uses DMC skulls
+ *  7  battle: traced banner, shot steps, hit flash, four suns / corner marks
  *  8  refuse: head-shake where it stands
  *  9  calling: icon only, no centring / hop, walk continues
  * 10  evolution: no cream wash; old / new alternate, then new
@@ -67,7 +67,7 @@ function world(opts) {
     draw1997Backdrop() { w.log.push({ k: 'backdrop' }); }, drawDots(rows, c, r) { w.log.push({ k: 'dots', c, r }); },
     drawBattleBanner() {}, attackItem: () => 'shot',
     items: () => ({ ITEMS, drawText() {}, drawNumber() {} }),
-    blitItem(name, x, y) { w.log.push({ k: 'item', name, c: x / 10, r: y / 10 }); },
+    blitItem(name, x, y, scale, flip) { w.log.push({ k: 'item', name, c: x / 10, r: y / 10, flip: !!flip }); },
     blitMon(id, x, y, s, fr, flip) { w.log.push({ k: 'mon', id, c: x / 10, r: y / 10, fr, flip: !!flip }); },
     playPose(name, ms, extra) { sb.poseFx = { name, until: 1e12, extra: extra || null }; w.log.push({ k: 'pose', name, ms, extra }); },
     performance: { now: () => 0 },
@@ -190,23 +190,27 @@ console.log('4) Flush: wave sweeps right → left, then a 3 s cheer with the sun
   ok(d.items(dl, 'poopwave').length > 0 && d.items(dl, 'wave97').length === 0, 'DM20 keeps the old scroll');
 }
 
-console.log('7) Battle: loss skulls and hit burst in DMC colours, win suns');
+console.log('7) Battle: shot flight, hit flash, four suns or corner marks');
 {
   const w = world();
-  w.sb.battleFx = { t: 12, foe: 'betamon', result: 'lose' };
-  w.log = []; w.api.drawBattle1997();
-  const sk = w.items(w.log, 'skull97').map((e) => [e.c, e.r]);
-  eq(sk, [[0, 0], [24, 0], [0, 8], [24, 8]], 'four DMC dark skulls in the corners');
-  eq(w.items(w.log, 'skull').length, 0, 'no white skulls');
-  w.sb.battleFx = { t: 12, foe: 'betamon', result: 'win' };
-  w.log = []; w.api.drawBattle1997();
-  eq(w.items(w.log, 'sun97').map((e) => [e.c, e.r]), [[0, 4], [24, 4]], 'win: two suns');
-  w.sb.battleFx = { t: 8, foe: 'betamon', result: 'win' }; w.tick = 0;
-  w.log = []; w.api.drawBattle1997();
-  eq(w.items(w.log, 'skull97_light').length, 1, 'dark burst (win): light DMC skull 544');
-  w.sb.battleFx = { t: 8, foe: 'betamon', result: 'lose' };
-  w.log = []; w.api.drawBattle1997();
-  eq(w.items(w.log, 'skull97').length, 1, 'light burst (loss): dark DMC skull 543');
+  function at(ms, result) {
+    w.sb.battleFx = { ms: ms, foe: 'betamon', result: result };
+    w.log = []; w.api.drawBattle1997();
+    return w.log;
+  }
+  const shot = at(7500, 'win').filter((e) => e.k === 'item');
+  eq(shot.map((e) => [e.c, e.r, e.flip]), [[8, 0, false]], 'first outgoing step is col 8, not flipped');
+  const mon = at(7500, 'win').filter((e) => e.k === 'mon')[0];
+  eq([mon.c, mon.fr], [16, 'attack'], 'you stay on the right in the attack picture');
+  eq(at(8250, 'win').filter((e) => e.k === 'item').map((e) => e.c), [-4], 'the shot has left the glass');
+  const inc = at(8500, 'win').filter((e) => e.k === 'item')[0];
+  eq([inc.c, inc.flip], [-4, true], 'foe shot enters from the left, flipped');
+  eq(at(9500, 'win').filter((e) => e.k === 'dots').length, 1, 'hit is one full-screen picture');
+  eq(at(21500, 'lose').filter((e) => e.k === 'dots').length, 0, 'loser does not flash on the last hit');
+  const suns = at(23500, 'win').filter((e) => e.k === 'dots').map((e) => [e.c, e.r]);
+  eq(suns, [[0, 0], [24, 0], [0, 8], [24, 8]], 'win: four suns');
+  const marks = at(23500, 'lose').filter((e) => e.k === 'dots').map((e) => [e.c, e.r]);
+  eq(marks, [[0, 0], [24, 0], [0, 8], [24, 8]], 'loss: four corner marks');
 }
 
 console.log('8) Refuse: head-shake where it stands');

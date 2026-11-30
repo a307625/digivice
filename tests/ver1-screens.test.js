@@ -208,15 +208,22 @@ console.log('9) Ver.1 training: frame-by-frame layout vs the manual + real-devic
   eq([s3.strength, s3.weight, s3.train].join(','), '1,40,1', 'Ver.1 cancel: counted, no weight or strength change');
 }
 
-console.log('10) 1997 battle: banner, shots, burst, suns / skulls');
+console.log('10) 1997 battle: banner, four rounds, shot steps, suns / loss marks');
 {
   const ph = fn('battle97Phase');
-  eq(ph(0), 'banner', 't0 banner'); eq(ph(4), 'shot', 't4 your shot'); eq(ph(6), 'incoming', 't6 foe shot');
-  eq(ph(8), 'hit', 't8 hit burst'); eq(ph(12), 'result', 't12 result');
-  ok(/var battleEnd = is1997Brick\(\) \? BATTLE97_END : 8;/.test(ui), 'battle runs to the end of the result');
-  ok(/drawText\(ctx, 'BATTLE', fx\(0\), fy\(5\), ITEM\)/.test(ui), 'BATTLE banner at native dot size');
-  ok(/blitGlyph97\('sun97', 0, 4\);\s*blitGlyph97\('sun97', SUN97_COL, 4\);/.test(ui), 'win: suns on both sides');
-  ok((ui.match(/blitGlyph97\('skull97', (0|24), (0|8)\);/g) || []).length >= 4, 'loss: four corner skulls (v96 DMC dark skull)');
+  eq(ph(0, true), 'banner', '0 ms banner');
+  eq(ph(3000, true), 'intro', '3 s the Digimon blinks');
+  eq(ph(5500, true), 'vs', 'VS');
+  eq(ph(7500, true), 'shot', 'first attack leaves');
+  eq(ph(8500, true), 'incoming', 'foe attack comes in');
+  eq(ph(9500, true), 'hit', 'hit flash');
+  eq(ph(21500, false), 'hold', 'the loser skips the last hit flash');
+  eq(ph(21500, true), 'hit', 'the winner still flashes on the last hit');
+  eq(ph(23500, true), 'result', 'result after four rounds');
+  ok(/battle97Done\(battle97Clock\(\)\)/.test(ui), 'battle ends on the real-LCD clock');
+  ok(/8 - step \* 4, false/.test(ui), 'outgoing attack steps left and stays right-pointing');
+  ok(/-4 \+ step \* 4, true/.test(ui), 'incoming attack steps right, flipped');
+  ok(/four\(win \? sun : lossMark\)/.test(ui), 'win blinks four suns, loss blinks four corner marks');
 }
 
 console.log('11) lights off, heal sun, grave number, integer dots');
