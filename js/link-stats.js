@@ -1,0 +1,231 @@
+/**
+ * Link-battle HP, attack and evade.
+ * Official Progress rows stay as printed. Classic species without a Progress
+ * row use the Digimon World gain ratio against that stage anchor. The rest
+ * are the locked stage bands. Evade is the third stat. Attributes for the
+ * Progress species follow that table; Airdramon is vaccine.
+ */
+(function (root) {
+  'use strict';
+  var BANDS = {
+    aegisdramon: { hp:[63,72], atk:[12,14], ev:[3,5], attr:'vaccine', stage:'mega' },
+    agumon: { hp:[9,23], atk:[4,6], ev:[0,1], attr:'vaccine', stage:'rookie' },
+    airdramon: { hp:[18,30], atk:[6,7], ev:[3,4], attr:'vaccine', stage:'champion' },
+    alphamon: { hp:[84,90], atk:[14,16], ev:[5,6], attr:'vaccine', stage:'mega' },
+    andromon: { hp:[30,42], atk:[7,9], ev:[2,3], attr:'vaccine', stage:'ultimate' },
+    angemon: { hp:[27,42], atk:[6,10], ev:[1,2], attr:'vaccine', stage:'champion' },
+    apollomon: { hp:[66,84], atk:[12,16], ev:[5,6], attr:'vaccine', stage:'mega' },
+    bakemon: { hp:[20,32], atk:[5,8], ev:[1,2], attr:'virus', stage:'champion' },
+    banchomamemon: { hp:[63,78], atk:[14,16], ev:[5,7], attr:'data', stage:'mega' },
+    baohackmon: { hp:[27,42], atk:[8,10], ev:[2,3], attr:'data', stage:'champion' },
+    betamon: { hp:[9,23], atk:[2,3], ev:[0,1], attr:'virus', stage:'rookie' },
+    birdramon: { hp:[20,32], atk:[5,8], ev:[3,4], attr:'vaccine', stage:'champion' },
+    blitzgreymon: { hp:[66,84], atk:[12,16], ev:[5,7], attr:'virus', stage:'mega' },
+    breakdramon: { hp:[72,90], atk:[14,16], ev:[4,6], attr:'virus', stage:'mega' },
+    centalmon: { hp:[20,32], atk:[5,8], ev:[1,2], attr:'data', stage:'champion' },
+    cockatrimon: { hp:[34,53], atk:[3,5], ev:[1,2], attr:'data', stage:'champion' },
+    coelamon: { hp:[20,32], atk:[5,8], ev:[1,2], attr:'data', stage:'champion' },
+    coredramon_blue: { hp:[27,42], atk:[6,10], ev:[2,3], attr:'vaccine', stage:'champion' },
+    coredramon_green: { hp:[33,48], atk:[6,10], ev:[1,2], attr:'virus', stage:'champion' },
+    coronamon: { hp:[9,23], atk:[5,7], ev:[0,1], attr:'vaccine', stage:'rookie' },
+    crescemon: { hp:[45,63], atk:[10,14], ev:[3,4], attr:'data', stage:'ultimate' },
+    cresgarurumon: { hp:[66,84], atk:[12,16], ev:[5,7], attr:'data', stage:'mega' },
+    cyclomon: { hp:[27,42], atk:[8,10], ev:[1,2], attr:'virus', stage:'champion' },
+    darktyranomon: { hp:[33,48], atk:[8,10], ev:[1,2], attr:'virus', stage:'champion' },
+    deltamon: { hp:[27,42], atk:[6,10], ev:[1,2], attr:'virus', stage:'champion' },
+    devidramon: { hp:[27,42], atk:[8,10], ev:[2,3], attr:'virus', stage:'champion' },
+    devimon: { hp:[21,36], atk:[6,8], ev:[3,4], attr:'virus', stage:'champion' },
+    dianamon: { hp:[66,84], atk:[12,16], ev:[5,6], attr:'data', stage:'mega' },
+    digitamamon: { hp:[38,53], atk:[10,14], ev:[2,3], attr:'data', stage:'ultimate' },
+    dorugamon: { hp:[27,42], atk:[8,10], ev:[1,2], attr:'data', stage:'champion' },
+    doruguremon: { hp:[45,63], atk:[12,14], ev:[2,3], attr:'data', stage:'ultimate' },
+    dorumon: { hp:[12,26], atk:[5,7], ev:[1,2], attr:'data', stage:'rookie' },
+    dracomon: { hp:[12,26], atk:[4,6], ev:[0,1], attr:'data', stage:'rookie' },
+    drimogemon: { hp:[20,32], atk:[8,13], ev:[1,2], attr:'data', stage:'champion' },
+    duramon: { hp:[45,63], atk:[12,14], ev:[2,3], attr:'vaccine', stage:'ultimate' },
+    durandamon: { hp:[66,84], atk:[14,16], ev:[5,7], attr:'vaccine', stage:'mega' },
+    elecmon: { hp:[5,12], atk:[4,6], ev:[0,1], attr:'data', stage:'rookie' },
+    etemon: { hp:[30,42], atk:[10,14], ev:[2,3], attr:'virus', stage:'ultimate' },
+    examon: { hp:[96,99], atk:[14,15], ev:[6,6], attr:'data', stage:'super' },
+    extyranomon: { hp:[51,69], atk:[10,14], ev:[2,3], attr:'vaccine', stage:'ultimate' },
+    firamon: { hp:[27,42], atk:[8,10], ev:[1,2], attr:'vaccine', stage:'champion' },
+    flaremon: { hp:[45,63], atk:[11,14], ev:[3,4], attr:'vaccine', stage:'ultimate' },
+    flymon: { hp:[24,39], atk:[6,10], ev:[2,3], attr:'virus', stage:'champion' },
+    gabumon: { hp:[18,30], atk:[3,5], ev:[1,1], attr:'data', stage:'rookie' },
+    garurumon: { hp:[21,36], atk:[6,8], ev:[3,4], attr:'vaccine', stage:'champion' },
+    gazimon: { hp:[9,23], atk:[4,6], ev:[0,1], attr:'virus', stage:'rookie' },
+    giromon: { hp:[23,32], atk:[10,14], ev:[2,3], attr:'vaccine', stage:'ultimate' },
+    gizamon: { hp:[6,20], atk:[4,6], ev:[1,2], attr:'virus', stage:'rookie' },
+    gracenovamon: { hp:[99,105], atk:[15,16], ev:[6,7], attr:'vaccine', stage:'super' },
+    greymon: { hp:[27,42], atk:[6,10], ev:[1,2], attr:'vaccine', stage:'champion' },
+    groundramon: { hp:[51,69], atk:[10,14], ev:[2,3], attr:'virus', stage:'ultimate' },
+    hackmon: { hp:[9,23], atk:[5,7], ev:[1,2], attr:'data', stage:'rookie' },
+    hiandromon: { hp:[69,84], atk:[12,16], ev:[5,7], attr:'vaccine', stage:'mega' },
+    jesmon: { hp:[84,90], atk:[14,16], ev:[5,6], attr:'data', stage:'mega' },
+    kabuterimon: { hp:[27,42], atk:[6,10], ev:[1,2], attr:'vaccine', stage:'champion' },
+    kingetemon: { hp:[66,84], atk:[12,16], ev:[5,7], attr:'virus', stage:'mega' },
+    kunemon: { hp:[9,23], atk:[2,3], ev:[0,1], attr:'virus', stage:'rookie' },
+    kuwagamon: { hp:[27,42], atk:[6,10], ev:[1,2], attr:'virus', stage:'champion' },
+    lasttyranomon: { hp:[72,84], atk:[12,14], ev:[5,6], attr:'virus', stage:'super' },
+    lekismon: { hp:[27,42], atk:[7,10], ev:[2,3], attr:'data', stage:'champion' },
+    leomon: { hp:[20,32], atk:[8,13], ev:[1,2], attr:'vaccine', stage:'champion' },
+    lunamon: { hp:[6,20], atk:[4,6], ev:[1,2], attr:'data', stage:'rookie' },
+    mamemon: { hp:[23,32], atk:[10,14], ev:[2,3], attr:'data', stage:'ultimate' },
+    megadramon: { hp:[45,63], atk:[10,14], ev:[2,3], attr:'virus', stage:'ultimate' },
+    meicoomon: { hp:[27,42], atk:[7,10], ev:[1,2], attr:'free', stage:'champion' },
+    meicrackmon: { hp:[45,63], atk:[12,14], ev:[2,3], attr:'vaccine', stage:'ultimate' },
+    meramon: { hp:[14,21], atk:[8,13], ev:[1,2], attr:'data', stage:'champion' },
+    metalgarurumon: { hp:[66,84], atk:[12,16], ev:[5,7], attr:'data', stage:'mega' },
+    metalgreymon: { hp:[38,53], atk:[8,12], ev:[2,3], attr:'virus', stage:'ultimate' },
+    metalgreymon_va: { hp:[54,72], atk:[8,12], ev:[2,3], attr:'vaccine', stage:'ultimate' },
+    metalmamemon: { hp:[23,32], atk:[10,14], ev:[2,3], attr:'data', stage:'ultimate' },
+    metaltyranomon: { hp:[33,54], atk:[8,12], ev:[4,5], attr:'vaccine', stage:'ultimate' },
+    mojyamon: { hp:[27,42], atk:[5,8], ev:[1,2], attr:'vaccine', stage:'champion' },
+    monochromon: { hp:[27,42], atk:[5,8], ev:[1,2], attr:'data', stage:'champion' },
+    monzaemon: { hp:[38,53], atk:[8,12], ev:[2,3], attr:'vaccine', stage:'ultimate' },
+    mugendramon: { hp:[66,84], atk:[12,14], ev:[4,6], attr:'virus', stage:'mega' },
+    nanimon: { hp:[14,27], atk:[3,6], ev:[0,1], attr:'virus', stage:'champion' },
+    nanomon: { hp:[45,57], atk:[10,14], ev:[3,4], attr:'virus', stage:'ultimate' },
+    numemon: { hp:[14,27], atk:[3,6], ev:[0,1], attr:'virus', stage:'champion' },
+    ogremon: { hp:[34,53], atk:[8,13], ev:[1,2], attr:'virus', stage:'champion' },
+    omegamon: { hp:[96,99], atk:[14,14], ev:[6,6], attr:'vaccine', stage:'super' },
+    omegamon_alters: { hp:[96,99], atk:[14,14], ev:[6,6], attr:'virus', stage:'super' },
+    palmon: { hp:[5,12], atk:[2,3], ev:[0,1], attr:'data', stage:'rookie' },
+    patamon: { hp:[6,15], atk:[4,4], ev:[2,3], attr:'vaccine', stage:'rookie' },
+    piccolomon: { hp:[23,32], atk:[8,12], ev:[4,5], attr:'data', stage:'ultimate' },
+    pinochimon: { hp:[69,81], atk:[10,14], ev:[4,6], attr:'virus', stage:'mega' },
+    piyomon: { hp:[5,12], atk:[2,3], ev:[2,3], attr:'vaccine', stage:'rookie' },
+    plotmon: { hp:[6,20], atk:[3,5], ev:[1,2], attr:'vaccine', stage:'rookie' },
+    raremon: { hp:[18,33], atk:[4,7], ev:[0,1], attr:'virus', stage:'champion' },
+    rasielmon: { hp:[69,87], atk:[12,16], ev:[6,7], attr:'vaccine', stage:'mega' },
+    saviorhackmon: { hp:[45,63], atk:[12,14], ev:[3,4], attr:'data', stage:'ultimate' },
+    seadramon: { hp:[27,42], atk:[5,8], ev:[1,2], attr:'data', stage:'champion' },
+    shellmon: { hp:[27,42], atk:[5,8], ev:[1,2], attr:'data', stage:'champion' },
+    skullgreymon: { hp:[38,53], atk:[10,14], ev:[2,3], attr:'virus', stage:'ultimate' },
+    skullmammon: { hp:[69,84], atk:[12,16], ev:[4,6], attr:'vaccine', stage:'mega' },
+    slayerdramon: { hp:[72,90], atk:[14,16], ev:[6,7], attr:'vaccine', stage:'mega' },
+    sukamon: { hp:[14,27], atk:[3,6], ev:[0,1], attr:'virus', stage:'champion' },
+    titamon: { hp:[72,90], atk:[14,16], ev:[4,6], attr:'virus', stage:'mega' },
+    tuskmon: { hp:[30,45], atk:[6,10], ev:[1,2], attr:'virus', stage:'champion' },
+    tyranomon: { hp:[33,48], atk:[4,6], ev:[1,2], attr:'vaccine', stage:'champion' },
+    unimon: { hp:[27,42], atk:[5,8], ev:[3,4], attr:'vaccine', stage:'champion' },
+    vademon: { hp:[38,53], atk:[8,12], ev:[2,3], attr:'virus', stage:'ultimate' },
+    vegimon: { hp:[20,32], atk:[3,5], ev:[1,2], attr:'virus', stage:'champion' },
+    wargreymon: { hp:[66,84], atk:[12,16], ev:[5,7], attr:'vaccine', stage:'mega' },
+    weregarurumon: { hp:[35,54], atk:[10,11], ev:[4,5], attr:'vaccine', stage:'ultimate' },
+    whamon: { hp:[34,53], atk:[3,5], ev:[1,2], attr:'vaccine', stage:'champion' },
+    wingdramon: { hp:[42,60], atk:[10,14], ev:[3,4], attr:'vaccine', stage:'ultimate' },
+    yukidarumon: { hp:[20,32], atk:[3,5], ev:[1,2], attr:'vaccine', stage:'champion' },
+    zubaeagermon: { hp:[27,42], atk:[8,10], ev:[1,2], attr:'vaccine', stage:'champion' },
+    zubamon: { hp:[9,23], atk:[5,7], ev:[0,1], attr:'vaccine', stage:'rookie' },
+  };
+  var BEATS = { vaccine: 'virus', virus: 'data', data: 'vaccine' };
+  var STAGE_RANK = { rookie: 1, champion: 2, ultimate: 3, mega: 4, super: 5 };
+
+  function maxLevel(start, cap) {
+    var d = (cap | 0) - (start | 0);
+    if (d <= 0) return 0;
+    return Math.ceil(d / 3);
+  }
+
+  function statAt(level, maxL, start, cap, grain) {
+    if (cap < start) cap = start;
+    if (maxL <= 0 || level >= maxL) return cap;
+    if (level <= 0) return start;
+    var steps = (cap - start) / grain;
+    var idx = Math.round(level / maxL * steps);
+    var v = start + idx * grain;
+    if (v > cap) v = cap;
+    if (v < start) v = start;
+    return v;
+  }
+
+  function points(c) {
+    c = c || {};
+    var mistakes = (c.calls || 0) + (c.sleepDist || 0);
+    var p = (c.stageTrainOk || 0) * 2 + (c.stageWins || 0) - (c.stageLosses || 0) - mistakes;
+    return p < 0 ? 0 : p;
+  }
+
+  function current(monId, counters) {
+    var b = BANDS[monId];
+    if (!b) return null;
+    var maxL = maxLevel(b.hp[0], b.hp[1]);
+    var p = points(counters);
+    var level = Math.min(maxL, Math.floor(p / 4));
+    return {
+      hp: statAt(level, maxL, b.hp[0], b.hp[1], 3),
+      atk: statAt(level, maxL, b.atk[0], b.atk[1], 2),
+      ev: statAt(level, maxL, b.ev[0], b.ev[1], 1),
+      attr: b.attr,
+      stage: b.stage,
+      level: level,
+      points: p,
+      maxLevel: maxL,
+      hpCap: b.hp[1],
+      atkCap: b.atk[1],
+      evCap: b.ev[1]
+    };
+  }
+
+  function beats(attr, foe) {
+    return !!attr && BEATS[attr] === foe;
+  }
+
+  function hit(move, atk, foeEvade, attr, foeAttr) {
+    var key = move === 'B' || move === 'C' ? move : 'A';
+    if (key === 'C') return Math.max(0, (atk | 0) - 2);
+    var mod = 0;
+    if (key === 'B') {
+      if (beats(attr, foeAttr)) mod = 2;
+      else if (beats(foeAttr, attr)) mod = -2;
+    }
+    return Math.max(0, (atk | 0) + mod - (foeEvade | 0));
+  }
+
+  function cmp(x, y) {
+    if (x > y) return 'a';
+    if (x < y) return 'b';
+    return '';
+  }
+
+  function tiebreak(a, b, seed) {
+    var steps = [cmp(a.hp, b.hp), cmp(a.atk, b.atk), cmp(a.ev, b.ev), cmp(a.dmg || 0, b.dmg || 0)];
+    var i;
+    for (i = 0; i < steps.length; i++) if (steps[i]) return steps[i];
+    var advA = beats(a.attr, b.attr);
+    var advB = beats(b.attr, a.attr);
+    if (advA && !advB) return 'a';
+    if (advB && !advA) return 'b';
+    var st = cmp(STAGE_RANK[a.stage] || 0, STAGE_RANK[b.stage] || 0);
+    if (st) return st;
+    var tr = cmp(a.train || 0, b.train || 0);
+    if (tr) return tr;
+    var w = cmp(a.wins || 0, b.wins || 0);
+    if (w) return w;
+    return ((seed || 0) % 2 === 0) ? 'a' : 'b';
+  }
+
+  function meters(lat1, lng1, lat2, lng2) {
+    var r = 6371000;
+    var p1 = lat1 * Math.PI / 180, p2 = lat2 * Math.PI / 180;
+    var dLat = (lat2 - lat1) * Math.PI / 180, dLng = (lng2 - lng1) * Math.PI / 180;
+    var s = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+      Math.cos(p1) * Math.cos(p2) * Math.sin(dLng / 2) * Math.sin(dLng / 2);
+    return 2 * r * Math.asin(Math.min(1, Math.sqrt(s)));
+  }
+
+  var api = {
+    BANDS: BANDS,
+    maxLevel: maxLevel,
+    statAt: statAt,
+    points: points,
+    current: current,
+    hit: hit,
+    beats: beats,
+    tiebreak: tiebreak,
+    meters: meters
+  };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  root.LinkStats = api;
+})(typeof globalThis !== 'undefined' ? globalThis : this);

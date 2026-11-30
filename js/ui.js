@@ -2076,6 +2076,36 @@
     }
   }
 
+  function drawLinkBattle() {
+    lcdBg();
+    var v = window.LinkRoom && window.LinkRoom.view();
+    var self = state && state.mon;
+    var foe = v && v.foe;
+    if (!v || !self || !foe) return;
+    var I = items();
+    var hop = (animTick() % 2) === 1;
+    if (v.phase === 'result') {
+      var win = v.result === 'win';
+      blitMon(self, fx(16), fy(0) + (win && hop ? -DOT : 0), MON, win ? 'happy' : 'angry', false);
+      blitMon(foe, fx(0), fy(0) + (!win && hop ? -DOT : 0), MON, win ? 'angry' : 'happy', true);
+      return;
+    }
+    var hitting = v.phase === 'hit';
+    var acting = !hitting && v.t >= 2;
+    blitMon(self, fx(16), fy(0), MON, hitting ? 'hurt' : (acting ? 'attack' : 'idle0'), false);
+    blitMon(foe, fx(0), fy(0), MON, hitting ? 'hurt' : (acting ? 'attack' : 'idle0'), true);
+    if (acting) {
+      var u = Math.min(1, (v.t - 2) / 5);
+      drawShot(false, u, 6, self);
+      drawShot(true, u, 6, foe);
+    }
+    if (I && I.drawSmallNumber) {
+      I.drawSmallNumber(ctx, v.hpFoe | 0, fx(0), fy(0), 1);
+      var digits = String(v.hpSelf | 0).length;
+      I.drawSmallNumber(ctx, v.hpSelf | 0, fx(32 - digits * 4), fy(0), 1);
+    }
+  }
+
   function drawBattleFx() {
     lcdBg();
     if (is1997Brick()) { drawBattle1997(); return; }
@@ -2173,6 +2203,7 @@
     if (!ctx) return;
     syncLcdBox();
     ctx.imageSmoothingEnabled = false;
+    if (view === 'link') { drawLinkBattle(); updateIcons(); return; }
     if (isDigivice() && window.Dv1999UI) {
       window.Dv1999UI.draw(penHost());
       updateIcons();
@@ -2217,7 +2248,7 @@
       (view === 'healMenu') ? 'MEDIC' :
       (view === 'coloMenu' || view === 'colo') ? 'COLOSSEUM' :
       (view === 'eggPick') ? 'STATUS' :
-      (view === 'battle' || view === 'battleMenu') ? 'BATTLE' : (sel >= 0 ? selectable()[sel] : null)
+      (view === 'battle' || view === 'battleMenu' || view === 'link') ? 'BATTLE' : (sel >= 0 ? selectable()[sel] : null)
     );
     // The pendulum shell's battle mark is CONNECT. BATTLE is not on that bezel.
     if (isPendulum() && current === 'BATTLE') current = 'CONNECT';
@@ -2346,7 +2377,7 @@
   }
 
   function goHome() {
-    if (view === 'evo' || view === 'battle' || view === 'dying') return;
+    if (view === 'evo' || view === 'battle' || view === 'link' || view === 'dying') return;
     if (view === 'grave') return;
     view = 'play';
     sel = -1;
@@ -2405,7 +2436,7 @@
 
   function cycleSel() {
     if (view === 'train' || view === 'clock') return;
-    if (view === 'evo' || view === 'battle' || view === 'dying' || view === 'grave') return;
+    if (view === 'evo' || view === 'battle' || view === 'link' || view === 'dying' || view === 'grave') return;
     // The icon row moves only on the home screen. A second-level screen
     // stays open, and the icon index behind it stays put. A choice list
     // (meat / protein, on / off, the battle rows) moves only its own cursor.
@@ -2876,6 +2907,7 @@
   // it is still playing. The call light and the injury skull stay off until
   // that face is done; the injury itself was already recorded.
   function battleHoldAlerts() {
+    if (view === 'link') return true;
     if (view === 'battle' && battleFx.active) return true;
     return !!(poseFx.name && poseFx.extra === 'battle' && performance.now() < poseFx.until);
   }
@@ -2910,7 +2942,7 @@
       else { fillJogress(); showOverlay('overlay-battle', true); }
       return;
     }
-    if (view === 'evo' || view === 'battle' || view === 'dying') return;
+    if (view === 'evo' || view === 'battle' || view === 'link' || view === 'dying') return;
     if (view === 'grave') return;
     if (!state || view !== 'play') return;
     if (sel < 0) { view = 'clock'; return; }
@@ -3013,6 +3045,7 @@
     if (Date.now() - chordAt < 900) return;
     lastKeyAt = Date.now();
     beep();
+    if (!anyOverlay() && view === 'link') { if (window.LinkRoom) window.LinkRoom.press('A'); return; }
     if (anyOverlay()) return;
     if (maybeNewEggCombo()) return;
     if (maybeClockSetCombo()) return;
@@ -3043,6 +3076,7 @@
     if (Date.now() - chordAt < 900) return;
     lastKeyAt = Date.now();
     beep();
+    if (!anyOverlay() && view === 'link') { if (window.LinkRoom) window.LinkRoom.press('B'); return; }
     if (anyOverlay()) return;
     if (maybeNewEggCombo()) return;
     if (v1ActionBusy()) return;
@@ -3067,6 +3101,7 @@
     if (Date.now() - chordAt < 900) return;
     lastKeyAt = Date.now();
     beep();
+    if (!anyOverlay() && view === 'link') { if (window.LinkRoom) window.LinkRoom.press('C'); return; }
     if (anyOverlay()) { hideAllOverlays(); return; }
     if (maybeNewEggCombo()) return;
     if (maybeClockSetCombo()) return;
@@ -3265,6 +3300,7 @@
         evoFx.t++;
         if (evoFx.t > 8) view = 'play';
       }
+      if (view === 'link' && window.LinkRoom) window.LinkRoom.animTick();
       if (view === 'battle') {
         battleFx.t++;
         // 1997: banner, both shots, hit burst, result (about 8 s, manual).
@@ -3782,16 +3818,100 @@
       if (status && lobbyOpen_()) status.textContent = e.message || '連不到對戰表';
     });
   }
+  var linkLoc = null;
+  function linkCard() {
+    var m = mon() || {};
+    var stats = window.LinkStats && window.LinkStats.current(state && state.mon, state);
+    return {
+      mon: (state && state.mon) || '',
+      name: m.nameZh || m.nameEn || (state && state.mon) || '',
+      hp: stats ? stats.hp : 1,
+      atk: stats ? stats.atk : 1,
+      ev: stats ? stats.ev : 0,
+      attr: stats ? stats.attr : '',
+      stage: stats ? stats.stage : (m.stage || ''),
+      train: (state && state.stageTrainOk) || 0,
+      wins: (state && state.stageWins) || 0
+    };
+  }
+  function renderNearby(rows) {
+    var box = $('lobby-list');
+    if (!box) return;
+    if (!rows || !rows.length) {
+      box.innerHTML = '<p class="steps-muted">附近還沒有其他人</p>';
+      return;
+    }
+    box.innerHTML = rows.map(function (p) {
+      var far = p.meters >= 1000 ? (Math.round(p.meters / 100) / 10) + ' 公里' : p.meters + ' 公尺';
+      return '<div class="lobby-row"><div><b>' + lobbyEsc(p.name || p.code) + '</b><span>' +
+        lobbyEsc(far) + '</span></div></div>';
+    }).join('');
+  }
+  function beginLinkFight() {
+    view = 'link';
+    hideAllOverlays();
+  }
+  function endLinkFight(result) {
+    if (result !== 'win' && result !== 'loss') return;
+    if (view !== 'link') view = 'link';
+    var rec = window.Engine.recordBattle(state, result);
+    persist();
+    view = 'play';
+    if (window.LinkRoom) window.LinkRoom.close(false);
+    if (rec && rec.ok === false) toast('勝負已定，但這隻沒記入戰績');
+    else playPose(result === 'win' ? 'happy' : 'angry', 2000, 'battle');
+  }
   function startLobby() {
     var mine = $('lobby-mycode');
     if (mine) mine.textContent = lobbyCode();
-    lobbyTick();
-    if (lobbyTimer) return;
-    lobbyTimer = setInterval(lobbyTick, 8000);
+    if (view === 'link') return;
+    var status = $('lobby-status');
+    if (!state || state.dead) {
+      if (status) status.textContent = '還沒有在育成的數碼寶貝';
+      renderNearby([]);
+      return;
+    }
+    if (!window.Engine.canBattle(state)) {
+      if (status) status.textContent = '這隻現在不能對戰（幼年期、沒有 DP，或受傷）';
+      renderNearby([]);
+      return;
+    }
+    if (!window.LinkRoom || !window.LinkRoom.configured()) {
+      if (status) status.textContent = '對戰資料庫還沒設好';
+      renderNearby([]);
+      return;
+    }
+    if (!navigator.geolocation) {
+      if (status) status.textContent = '這台沒有定位，不會進名單';
+      renderNearby([]);
+      return;
+    }
+    if (status) status.textContent = '正在問定位';
+    navigator.geolocation.getCurrentPosition(function (pos) {
+      if (!lobbyOpen_() || view === 'link') return;
+      linkLoc = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+      window.LinkRoom.open({
+        code: lobbyCode(),
+        loc: linkLoc,
+        card: linkCard,
+        onStatus: function (text) {
+          var el = $('lobby-status');
+          if (el && lobbyOpen_()) el.textContent = text;
+        },
+        onList: function (rows) { if (lobbyOpen_()) renderNearby(rows); },
+        onFight: beginLinkFight,
+        onResult: endLinkFight
+      });
+    }, function () {
+      var el = $('lobby-status');
+      if (el) el.textContent = '沒有允許定位，不會進名單';
+      renderNearby([]);
+    }, { enableHighAccuracy: true, timeout: 12000, maximumAge: 15000 });
   }
   function stopLobby() {
-    if (lobbyTimer) { clearInterval(lobbyTimer); lobbyTimer = null; }
-    lobbyCall(LOBBY_URL, lobbyLeaveParams()).catch(function () {});
+    if (view === 'link') return;
+    linkLoc = null;
+    if (window.LinkRoom) window.LinkRoom.close(false);
   }
   function onLobbyClick(e) {
     var btn = e.target.closest ? e.target.closest('[data-lobby-foe]') : null;
@@ -4376,7 +4496,7 @@
         var id = el.getAttribute('data-icon');
         if (id === 'CALL') return;
         if (anyOverlay()) return;
-        if (view === 'grave' || view === 'dying' || view === 'evo' || view === 'battle') return;
+        if (view === 'grave' || view === 'dying' || view === 'evo' || view === 'battle' || view === 'link') return;
         var idx = selectable().indexOf(id);
         if (idx < 0) return;
         if (sel === idx && view === 'play') confirmSel();
@@ -4524,7 +4644,8 @@
         if (lobbyOpen_()) startLobby();
       } else {
         persist();
-        if (lobbyOpen_()) stopLobby();
+        if (view === 'link' && window.LinkRoom) window.LinkRoom.close(true);
+        else if (lobbyOpen_()) stopLobby();
       }
     });
     // v31: iOS 15 standalone may freeze rAF/timers in the background or
@@ -4533,6 +4654,7 @@
     window.addEventListener('pagehide', function () {
       persist();
       lobbyLeaveBeacon();
+      if (window.LinkRoom) window.LinkRoom.close(view === 'link');
     });
     window.addEventListener('focus', function () { catchUpNow(); });
     setInterval(function () {

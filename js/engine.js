@@ -125,6 +125,9 @@
       weight: (data.MONSTERS[monId] && data.MONSTERS[monId].weight) || 5,
       calls: 0,
       train: 0,
+      stageTrainOk: 0,
+      stageWins: 0,
+      stageLosses: 0,
       overfeed: 0,
       sleepDist: 0,
       injuries: 0,
@@ -564,6 +567,9 @@
     // Official: care counters reset. Battles + win score + Perfect bit CARRY
     // Child→Adult (and are harmless to keep after later evos).
     state.calls = 0;
+    state.stageTrainOk = 0;
+    state.stageWins = 0;
+    state.stageLosses = 0;
     state.cmForm = 0;
     state.hungerEmptySince = null;
     state.train = 0;
@@ -1235,6 +1241,7 @@
       else if (!countsAny && success) state.train += 1;
     }
     if (success) {
+      state.stageTrainOk = (state.stageTrainOk || 0) + 1;
       state.strength = Math.min(4, state.strength + 1);
       state.weight = Math.max(m.weight || 5, state.weight - (Number(m.version) === 1 ? 1 : 2));
     } else if (attempted) {
@@ -1274,6 +1281,7 @@
     var gain = [0, 0, 1, 2][tier];
     state.weight = Math.max(minW, (state.weight || minW) - loss);
     if (tier >= 1) state.train = (state.train || 0) + 1;
+    if (tier >= 2) state.stageTrainOk = (state.stageTrainOk || 0) + 1;
     if (gain) state.strength = Math.min(4, (state.strength || 0) + gain);
     state._trainSessionCounted = false;
     clearStrengthCall(state);
@@ -1303,6 +1311,7 @@
     var gain = nHits >= 5 ? 2 : (success ? 1 : 0);
     state.weight = Math.max(minW, (state.weight || minW) - 2);
     state.train = (state.train || 0) + 1;
+    if (success) state.stageTrainOk = (state.stageTrainOk || 0) + 1;
     if (gain) state.strength = Math.min(4, (state.strength || 0) + gain);
     state.dm20TagActive = false;
     state._trainSessionCounted = false;
@@ -1420,10 +1429,12 @@
     if (result === 'win') {
       state.wins = (state.wins || 0) + 1;
       state.lifeWins = (state.lifeWins || 0) + 1;
+      state.stageWins = (state.stageWins || 0) + 1;
       state.winScore = Math.min(WIN_SCORE_MAX, (state.winScore || 0) + 1);
     } else {
       state.losses = (state.losses || 0) + 1;
       state.lifeLosses = (state.lifeLosses || 0) + 1;
+      state.stageLosses = (state.stageLosses || 0) + 1;
       state.winScore = Math.max(0, (state.winScore || 0) - 1);
     }
     var base = m.injuryBase != null ? m.injuryBase : 0;
@@ -1595,6 +1606,9 @@
     if (state.awakeUntil == null) state.awakeUntil = 0;
     if (state.hungerFreezeUntil == null) state.hungerFreezeUntil = 0;
     if (state.dm20TagRound == null) state.dm20TagRound = 0;
+    if (state.stageTrainOk == null) state.stageTrainOk = 0;
+    if (state.stageWins == null) state.stageWins = 0;
+    if (state.stageLosses == null) state.stageLosses = 0;
     if (state.sleepCalledTonight == null) state.sleepCalledTonight = false;
     if (state.cpuPlayerInitiates == null) state.cpuPlayerInitiates = true;
     if (state.emptyCallSince == null && state.emptySince != null) state.emptyCallSince = state.emptySince;
