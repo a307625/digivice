@@ -644,6 +644,9 @@
       // One angry cell, swapped with the standing cell at 2 Hz. A frozen roar is not the fail pose.
       if (poseFx.name === 'angry') return (animTick() % 2) ? 'angry' : 'idle0';
       if (poseFx.name === 'refuse') return 'refuse';
+      // A dose that does not finish the cure. Hold the pain cell; the
+      // standing injured loop (hurt / sick) is not this treatment effect.
+      if (poseFx.name === 'hurt') return 'hurt';
       // Poop reuses two existing cells: squat is refuse, then the sit is happy.
       // DVPet SpriteAnim poop() is sheet frame 4 then frame 5. No separate poop body.
       if (poseFx.name === 'poop') {
@@ -2901,12 +2904,13 @@
     if (!state) return;
     var r = window.Engine.heal(state);
     persist();
-    // A dose that counts plays happy, including a monster that still needs
-    // another shot. Healthy (nothing to treat) plays the refuse pose.
-    // v36: Bandai Ver.1 manual (治療): the cured Digimon is happy with a
-    // sun beside it. Same 2 Hz standing / happy pair as training and the
-    // flush cheer (the sun sits on the happy beat).
-    if (r && r.ok) playPose('happy', 1600, 'heal');
+    // Healthy (nothing to treat) plays the refuse pose.
+    // A dose that does not finish the cure plays the pain face; the skull
+    // stays because the monster is still injured. The dose that clears it
+    // is the happy picture with the sun (Bandai Ver.1 manual, 治療).
+    // Same 2 Hz standing / happy pair as training and the flush cheer.
+    if (r && r.ok && r.needMore) playPose('hurt', 1600, 'heal');
+    else if (r && r.ok) playPose('happy', 1600, 'heal');
     else playPose('refuse', 1200);
   }
 

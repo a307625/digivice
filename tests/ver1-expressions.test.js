@@ -165,6 +165,8 @@ console.log('3) Sun: DMC 540 verbatim, blinking');
   hm = w.mon(w.draw());
   eq([hm.fr, hm.r], ['happy', 0], 'heal odd tick: happy picture, still no hop');
   eq(w.items(w.draw(), 'sun97')[0].r, 1, 'sun sits with the happy picture');
+  ok(/r\.needMore\) playPose\('hurt', 1600, 'heal'\)/.test(src), 'a dose that does not cure plays the pain face');
+  ok(/if \(poseFx\.name === 'hurt'\) return 'hurt';/.test(src), 'that pain face is held, not the hurt/sick loop');
 }
 
 console.log('4) Flush: wave sweeps right → left, then a 3 s cheer with the sun');
