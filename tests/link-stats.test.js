@@ -59,6 +59,28 @@ eq(S.hit('B', 6, 3, 'vaccine', 'virus'), 5, 'Greymon B into Devimon is 5');
 eq(S.hit('B', 6, 1, 'virus', 'vaccine'), 3, 'Devimon B into Greymon is 3');
 eq(S.hit('C', 6, 3, 'vaccine', 'virus'), 4, 'C ignores evade and subtracts 2');
 eq(S.hit('A', 2, 9, 'data', 'data'), 0, 'damage does not go below 0');
+
+var dodgeHits = 0, dodgeN = 4000;
+for (var di = 0; di < dodgeN; di++) {
+  if (S.dodged('A', 6, 3, 'vaccine', 'virus', di, 0, 'a')) dodgeHits++;
+}
+ok(dodgeHits > dodgeN * 0.30 && dodgeHits < dodgeN * 0.37, 'Greymon A into Devimon dodges about a third (' + dodgeHits + ')');
+eq(S.dodged('C', 6, 3, 'vaccine', 'virus', 1, 0, 'a'), false, 'C is never dodged');
+eq(S.dodged('A', 6, 0, 'vaccine', 'vaccine', 1, 0, 'a'), false, 'zero evade never dodges');
+eq(S.dodged('A', 0, 3, 'data', 'data', 7, 2, 'b'), true, 'zero power against evade always dodges');
+var foundDodge = false, foundHit = false, si;
+for (si = 0; si < 40 && !(foundDodge && foundHit); si++) {
+  var gone = S.dodged('A', 6, 3, 'vaccine', 'virus', si, 1, 'a');
+  if (gone) {
+    foundDodge = true;
+    eq(S.swing('A', 6, 3, 'vaccine', 'virus', si, 1, 'a'), 0, 'a dodge deals 0');
+  } else {
+    foundHit = true;
+    eq(S.swing('A', 6, 3, 'vaccine', 'virus', si, 1, 'a'), 3, 'a connecting A still subtracts evade');
+  }
+}
+ok(foundDodge && foundHit, 'the same matchup both dodges and connects');
+eq(S.dodged('B', 6, 3, 'vaccine', 'virus', 3, 4, 'a'), S.dodged('B', 6, 3, 'vaccine', 'virus', 3, 4, 'a'), 'same seed is stable');
 eq(S.points({ stageTrainOk: 1, stageWins: 1, stageLosses: 4, calls: 3 }), 0, 'points floor at 0');
 
 var same = { hp: 10, atk: 6, ev: 1, dmg: 4, attr: 'vaccine', stage: 'champion', train: 2, wins: 1 };

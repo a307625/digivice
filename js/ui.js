@@ -2092,8 +2092,11 @@
     }
     var hitting = v.phase === 'hit';
     var acting = !hitting && v.t >= 2;
-    blitMon(self, fx(16), fy(0), MON, hitting ? 'hurt' : (acting ? 'attack' : 'idle0'), false);
-    blitMon(foe, fx(0), fy(0), MON, hitting ? 'hurt' : (acting ? 'attack' : 'idle0'), true);
+    var selfDodge = hitting && !(v.lastIn > 0);
+    var foeDodge = hitting && !(v.lastOut > 0);
+    var sideStep = (v.t % 2) === 0 ? DOT : 0;
+    blitMon(self, fx(16) + (selfDodge ? sideStep : 0), fy(0), MON, hitting ? (selfDodge ? 'idle0' : 'hurt') : (acting ? 'attack' : 'idle0'), false);
+    blitMon(foe, fx(0) - (foeDodge ? sideStep : 0), fy(0), MON, hitting ? (foeDodge ? 'idle0' : 'hurt') : (acting ? 'attack' : 'idle0'), true);
     if (acting) {
       var u = Math.min(1, (v.t - 2) / 5);
       drawShot(false, u, 6, self);

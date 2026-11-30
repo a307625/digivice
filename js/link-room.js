@@ -293,8 +293,9 @@
     var row = room.rounds && room.rounds[String(n)];
     if (!row && room.rounds) row = room.rounds[n];
     if (row && local.applied < n && row.a && row.b) {
-      var da = root.LinkStats.hit(row.a, room.a.atk, room.b.ev, room.a.attr, room.b.attr);
-      var db = root.LinkStats.hit(row.b, room.b.atk, room.a.ev, room.b.attr, room.a.attr);
+      var seed = room.seed | 0;
+      var da = root.LinkStats.swing(row.a, room.a.atk, room.b.ev, room.a.attr, room.b.attr, seed, n, 'a');
+      var db = root.LinkStats.swing(row.b, room.b.atk, room.a.ev, room.b.attr, room.a.attr, seed, n, 'b');
       local.hpB = Math.max(0, local.hpB - da);
       local.hpA = Math.max(0, local.hpA - db);
       local.dmgA += da;

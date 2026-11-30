@@ -7,7 +7,7 @@
 (function (root) {
   'use strict';
   var cfg = {
-    databaseURL: ''
+    databaseURL: 'https://digivice-68337-default-rtdb.asia-southeast1.firebasedatabase.app'
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = cfg;
   root.LINK_FIREBASE = cfg;

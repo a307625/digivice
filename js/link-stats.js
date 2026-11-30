@@ -183,6 +183,44 @@
     return Math.max(0, (atk | 0) + mod - (foeEvade | 0));
   }
 
+  // A and B can whiff. Chance is foe evade / (power + evade).
+  // A power is attack. B power adds the attribute modifier, floored at 0.
+  // C never whiffs. Both phones share the room seed, the round and the attacker.
+  function strikePower(move, atk, attr, foeAttr) {
+    var key = move === 'B' || move === 'C' ? move : 'A';
+    if (key === 'C') return null;
+    var mod = 0;
+    if (key === 'B') {
+      if (beats(attr, foeAttr)) mod = 2;
+      else if (beats(foeAttr, attr)) mod = -2;
+    }
+    return Math.max(0, (atk | 0) + mod);
+  }
+
+  function dodgeRoll(seed, round, attacker) {
+    var x = (seed | 0) >>> 0;
+    x ^= Math.imul(round | 0, 0x9e3779b1);
+    x ^= attacker === 'b' ? 0x85ebca6b : 0x27d4eb2f;
+    x = Math.imul(x ^ (x >>> 16), 0x7feb352d);
+    x = Math.imul(x ^ (x >>> 15), 0x846ca68b);
+    return (x ^ (x >>> 16)) >>> 0;
+  }
+
+  function dodged(move, atk, foeEvade, attr, foeAttr, seed, round, attacker) {
+    var power = strikePower(move, atk, attr, foeAttr);
+    if (power == null) return false;
+    var ev = foeEvade | 0;
+    var span = power + ev;
+    if (span <= 0) return false;
+    var threshold = Math.floor(ev * 4294967296 / span);
+    return dodgeRoll(seed, round, attacker) < threshold;
+  }
+
+  function swing(move, atk, foeEvade, attr, foeAttr, seed, round, attacker) {
+    if (dodged(move, atk, foeEvade, attr, foeAttr, seed, round, attacker)) return 0;
+    return hit(move, atk, foeEvade, attr, foeAttr);
+  }
+
   function cmp(x, y) {
     if (x > y) return 'a';
     if (x < y) return 'b';
@@ -222,6 +260,8 @@
     points: points,
     current: current,
     hit: hit,
+    dodged: dodged,
+    swing: swing,
     beats: beats,
     tiebreak: tiebreak,
     meters: meters
