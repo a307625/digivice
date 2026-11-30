@@ -39,7 +39,7 @@ function varBlock(name, endMark) {
 }
 const NAMES = ['walkMaxX', 'walkUpdate', 'drawMonAt', 'drawPlay', 'flush97WaveCol', 'drawFlushSweep97',
   'poopCount', 'poopCols', 'drawPoop', 'glyph97', 'blitGlyph97', 'v1HatchFrame', 'evo97Pick', 'drawEvo',
-  'battle97Phase', 'zig', 'drawHitBurst', 'drawBattle1997'];
+  'battle97Phase', 'zig', 'drawHitBurst', 'drawBattle1997', 'battleHoldAlerts'];
 const code = varBlock('GLYPHS97', '\n  };\n') +
   varBlock('SUN97_COL', '\n') + varBlock('SKULL97_COL', '\n') + varBlock('FLUSH97_MS', '\n') +
   varBlock('FLUSH97_STEPS', '\n') + varBlock('FLUSH97_HAPPY_MS', '\n') +
@@ -125,6 +125,11 @@ console.log('2) Injury skull: DMC dark skull, top right, blinking');
   const d = world({ family: 'dm20' }); d.sb.state.injured = true; d.tick = 1;
   const dl = d.draw();
   eq(d.items(dl, 'skull').length, 1, 'DM20 keeps its own skull');
+  w.sb.poseFx = { name: 'angry', until: 5000, extra: 'battle' };
+  w.tick = 0;
+  eq(w.items(w.draw(), 'skull97').length, 0, 'skull waits until the win/loss face finishes');
+  w.sb.poseFx = { name: null, until: 0, extra: null };
+  eq(w.items(w.draw(), 'skull97').length, 1, 'skull shows once that face is done');
 }
 
 console.log('3) Sun: DMC 540 verbatim, blinking');

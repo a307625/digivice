@@ -1130,7 +1130,9 @@
       else if (poseFx.extra === 'heal' || poseFx.extra === 'flush') blitGlyph97('sun97', SUN97_COL, 1);
     }
     // v96 (1997): injury skull, DMC dark skull, top-right corner, blinking.
-    if (v1 && state.injured && view !== 'dying' && !state.dead && (animTick() % 2) === 0) {
+    // A fight applies the injury at the start, but the skull waits until the
+    // win/loss face on the home screen has finished.
+    if (v1 && state.injured && !battleHoldAlerts() && view !== 'dying' && !state.dead && (animTick() % 2) === 0) {
       blitGlyph97('skull97', SKULL97_COL, SKULL97_ROW);
     }
 
@@ -2212,7 +2214,7 @@
       var id = el.getAttribute('data-icon');
       var lit = (id === current && id !== 'CALL');
       el.classList.toggle('on', lit);
-      if (id === 'CALL') el.classList.toggle('call-blink', isCalling());
+      if (id === 'CALL') el.classList.toggle('call-blink', isCalling() && !battleHoldAlerts());
       else el.classList.remove('call-blink');
     });
   }
@@ -2857,11 +2859,19 @@
     cpuBattle(tag, tier);
   }
 
+  // True while a fight is on screen, and while the win/loss face that follows
+  // it is still playing. The call light and the injury skull stay off until
+  // that face is done; the injury itself was already recorded.
+  function battleHoldAlerts() {
+    if (view === 'battle' && battleFx.active) return true;
+    return !!(poseFx.name && poseFx.extra === 'battle' && performance.now() < poseFx.until);
+  }
+
   function finishBattleFx() {
     view = 'play';
     battleFx.active = false;
     // The icon and the battle-list row stay where the fight started.
-    playPose(battleFx.result === 'win' ? 'happy' : 'angry', 2000);
+    playPose(battleFx.result === 'win' ? 'happy' : 'angry', 2000, 'battle');
   }
 
   function confirmSel() {
