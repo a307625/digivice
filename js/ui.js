@@ -1009,7 +1009,9 @@
       c = Math.floor(i / 2);
       x = FW - pw - pw * c;
       y = ((i % 2 === 0) ? pw : 0) + off;
-      if (y < FH) blitItem('poop', fx(x), fy(y), ITEM, flip);
+      // 1997 piles use DMC sprite 16 (brown swirl with a cream highlight).
+      // The old shared cell's outline is near-black, so a flush looked inked.
+      if (y < FH) blitItem(is1997Brick() && glyph97('poop97') ? 'poop97' : 'poop', fx(x), fy(y), ITEM, flip);
     }
     if (!flushAnim.on || v1f) return;
     for (c = 0; c < cols; c++) {
@@ -1110,9 +1112,10 @@
       mx = fx(Math.floor((FW - monW) / 2));
       flip = false;
       // One happy cell. The brick hops that same picture up one dot at 2 Hz.
-      if (poseFx.name === 'happy' && (poseFx.extra === 'train' || poseFx.extra === 'flush') && is1997Brick()) {
-        // Ver.1 training success: normal / happy picture at 2 Hz, the sun
-        // shown with the happy one (real-device frames), no hop.
+      if (poseFx.name === 'happy' && (poseFx.extra === 'train' || poseFx.extra === 'flush' || poseFx.extra === 'heal') && is1997Brick()) {
+        // Ver.1 training success, the flush cheer, and a dose that counts:
+        // standing / happy picture at 2 Hz, the sun shown with the happy
+        // one (real-device frames), no hop.
         if ((animTick() % 2) === 0) fr = 'idle0';
       } else if (poseFx.name === 'happy' && (animTick() % 2) === 1) my = fy(0) - DOT;
     } else if (state.injured && v1) {
@@ -1910,7 +1913,9 @@
        colours). Same 8 outer dots and ring outline as the Ver.1 manual sun.
      skull97: DMC sprite 543 (dark skull), as on the manual's medical / loss
        screens. skull97_light: DMC 544, used only on the dark hit burst.
-     wave97: DMC sprite 534, the upright flush wave column (8 x 16). */
+     wave97: DMC sprite 534, the upright flush wave column (8 x 16).
+     poop97: DMC sprite 16, the brown pile (cream highlight). Same icon the
+       flush sweeps off the glass. */
   var GLYPHS97 = {
     sun97: { w: 8, h: 8, pal: ['#00000000', '#ff6900ff', '#ff9a52ff', '#f7c6a5ff', '#ce5500ff'],
       frames: { idle0: ['00001000', '01000010', '00021000', '10231101', '00111400', '00044000', '01000001', '00010100'] }, src: 'dmc-color-540' },
@@ -1920,7 +1925,9 @@
       frames: { idle0: ['00000000', '00122330', '01444553', '02665663', '02552553', '07856583', '00858570', '00505050'] }, src: 'dmc-color-544' },
     wave97: { w: 8, h: 16, pal: ['#00000000', '#295dd6ff', '#3a8af7ff', '#def7ffff'],
       frames: { idle0: ['00123200', '01232000', '12320000', '01232000', '00123200', '01232000', '12320000', '01232000',
-        '00123200', '01232000', '12320000', '01232000', '00123200', '01232000', '12320000', '01232000'] }, src: 'dmc-color-534' }
+        '00123200', '01232000', '12320000', '01232000', '00123200', '01232000', '12320000', '01232000'] }, src: 'dmc-color-534' },
+    poop97: { w: 8, h: 8, pal: ['#00000000', '#7b5942ff', '#211408ff', '#312010ff', '#fff7f7ff', '#ffffffff'],
+      frames: { idle0: ['10000000', '01000010', '10000001', '00020010', '00022000', '00324200', '03532220', '03322220'] }, src: 'dmc-color-16' }
   };
   function glyph97(name) {
     var I = items();
@@ -2897,7 +2904,8 @@
     // A dose that counts plays happy, including a monster that still needs
     // another shot. Healthy (nothing to treat) plays the refuse pose.
     // v36: Bandai Ver.1 manual (治療): the cured Digimon is happy with a
-    // sun beside it.
+    // sun beside it. Same 2 Hz standing / happy pair as training and the
+    // flush cheer (the sun sits on the happy beat).
     if (r && r.ok) playPose('happy', 1600, 'heal');
     else playPose('refuse', 1200);
   }

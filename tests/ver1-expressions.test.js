@@ -152,6 +152,19 @@ console.log('3) Sun: DMC 540 verbatim, blinking');
     eq(s1[0].c, 24, extra + ': sun at the right edge');
   }
   eq(w.log.filter((e) => e.k === 'dots').length, 0, 'old solid star (SUN_DOTS) is no longer drawn on the play screen');
+  // A dose that counts: standing picture, then happy, sun on the happy beat, no hop.
+  w.sb.monFrame = function () {
+    return (w.sb.poseFx && w.sb.poseFx.name === 'happy') ? 'happy' : 'idle0';
+  };
+  w.sb.poseFx = { name: 'happy', until: 1e12, extra: 'heal' };
+  w.tick = 0;
+  let hm = w.mon(w.draw());
+  eq([hm.fr, hm.r, hm.c], ['idle0', 0, 8], 'heal even tick: standing picture, centred, no hop');
+  eq(w.items(w.draw(), 'sun97').length, 0, 'sun is off on the standing beat');
+  w.tick = 1;
+  hm = w.mon(w.draw());
+  eq([hm.fr, hm.r], ['happy', 0], 'heal odd tick: happy picture, still no hop');
+  eq(w.items(w.draw(), 'sun97')[0].r, 1, 'sun sits with the happy picture');
 }
 
 console.log('4) Flush: wave sweeps right → left, then a 3 s cheer with the sun');
@@ -177,8 +190,15 @@ console.log('4) Flush: wave sweeps right → left, then a 3 s cheer with the sun
   const clip = log.filter((e) => e.k === 'clip')[0];
   eq(clip && clip.x, 20, 'everything right of the wave (cols 20..31) is wiped');
   ok(log.findIndex((e) => e.k === 'backdrop') > log.findIndex((e) => e.k === 'mon'), 'wipe happens after the Digimon is drawn, so it is swept too');
-  const piles = w.items(log, 'poop');
+  const piles = w.items(log, 'poop97');
   ok(piles.every((p) => p.r === 0 || p.r === 8), 'piles do not slide down on 1997');
+  eq(w.items(log, 'poop').length, 0, '1997 flush does not use the near-black shared pile');
+  const poop = w.G.poop97;
+  eq(poop.src, 'dmc-color-16', 'pile is DMC sprite 16');
+  eq(poop.pal[1], '#7b5942ff', 'pile brown is the DMC mid tone, not ink');
+  eq(poop.frames.idle0[6], '03532220', 'cream highlight on the swirl');
+  const atk = fs.readFileSync(path.join(__dirname, '../js/attack-dots.js'), 'utf8');
+  ok(/'un': \{ pal: \['#00000000', '#7b5942ff', '#fff7f7ff'\]/.test(atk), 'the poop shot uses the DMC brown, not black ink');
   ok(/if \(eatAnim\.on \|\| flushAnim\.on \|\| feedReturnPending\) return true;/.test(src), 'keys stay locked during the sweep (v90 action lock)');
   ok(/return !!\(poseFx\.name && performance\.now\(\) < poseFx\.until\);/.test(src), 'and during the cheer');
   w.sb.flushAnim = { on: false, n: 0, off: 0 };
