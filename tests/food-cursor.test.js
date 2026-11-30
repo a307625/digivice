@@ -1,10 +1,9 @@
 #!/usr/bin/env node
 /**
- * Food submenu cursor: after feeding a pill, the cursor stays on
- * protein (the last-chosen item) and the menu comes back so the next
- * B feeds another pill. Official manuals we found do not spell this
- * out; this is the original-device pattern and the v27 fallback.
- * Applies to 1997, DM20, and Pendulum (same two-item meat/protein menu).
+ * Food submenu cursor. 1997 opens on meat every time the menu is
+ * entered from the home screen. A meal that returns to the same menu
+ * keeps the arrow, so the next B feeds another of that item.
+ * DM20 and Pendulum still keep the last choice across opens.
  */
 'use strict';
 
@@ -29,15 +28,14 @@ function eq(a, b, msg) {
 console.log('Food submenu cursor');
 console.log('===================\n');
 
-console.log('1) 1997 / DM20 ui.js: openFood no longer resets to meat; eat returns to food');
+console.log('1) 1997 openFood starts on meat; a meal still returns to the same menu');
 {
   const src = fs.readFileSync(path.join(__dirname, '../js/ui.js'), 'utf8');
-  // The openFood body must not assign foodSel = 0 (init and applyShot may).
   const openIdx = src.indexOf('function openFood');
   ok(openIdx > 0, 'openFood exists');
   const openBody = src.slice(openIdx, src.indexOf('function doFeed', openIdx));
-  ok(!/foodSel\s*=\s*0/.test(openBody), 'openFood does not reset foodSel to meat');
-  ok(/Keep the last-chosen/.test(openBody) || /last-chosen item/.test(openBody), 'openFood documents keep-last policy');
+  ok(/if \(is1997Brick\(\)\) foodSel = 0;/.test(openBody), '1997 openFood starts the arrow on meat');
+  ok(!/foodSel\s*=\s*0/.test(openBody.replace(/if \(is1997Brick\(\)\) foodSel = 0;/, '')), 'DM20 openFood still keeps the last choice');
   ok(/returnToFood:\s*true/.test(src), 'successful feed sets returnToFood');
   ok(/eatAnim\.returnToFood/.test(src), 'eat-anim end checks returnToFood');
   const endIdx = src.indexOf('eatAnim.t >= maxT');

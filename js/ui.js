@@ -2446,9 +2446,11 @@
     if (!m || m.stage === 'egg') { playPose('refuse', 900); return; }
     if (dm20Asleep()) return;
     disturb('food');
-    // Keep the last-chosen item (meat or protein). Official manuals we
-    // found do not spell the cursor out; the original-device pattern and
-    // the v27 fallback is to keep it so several pills can be fed in a row.
+    // 1997: opening the meal menu from the home screen starts on エサ.
+    // A meal that returns to this same menu does not call openFood, so the
+    // arrow stays and the next B feeds another of the same item.
+    // DM20 still keeps the last choice.
+    if (is1997Brick()) foodSel = 0;
     view = 'food';
   }
 
