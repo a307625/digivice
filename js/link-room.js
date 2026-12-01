@@ -3,14 +3,16 @@
  * Nearest pair is matched first. No distance cap. A phone that has not
  * shared a location never writes a lobby row. The room only carries keys.
  * A fight starts only after the other phone is in the room. Each exchange
- * locks the last A/B/C mash before the hit; after four exchanges both phones
- * know who won, then the fourth outgoing shows one or two shots.
+ * locks the last A/B/C mash each round. Round four keys lock when exchange
+ * four is about to start; then both phones settle and that outgoing plays one
+ * or two shots.
  */
 (function (root) {
   'use strict';
-  /* Four mash rounds (training is five on the brick). Last A/B/C each window;
-     default A. Once round three locks, both phones settle; exchange four
-     fires one or two shots for the winner. */
+  /* Four mash rounds (training is five). Last A/B/C each window, else A.
+     Rounds one to three lock during their hit beat. Round four mashes in the
+     gap before exchange four animates; both keys plus the first three rounds
+     settle win/loss, then exchange four fires one or two shots. */
   var LINK_ROUNDS = 4;
   var STALE_MS = 20000;
   var GONE_MS = 12000;
@@ -289,8 +291,10 @@
     return rounds[String(n)] || rounds[n] || null;
   }
   function lockMs(n) {
-  /* Mash through the incoming leg; lock just before that exchange's hit flash. */
-    return [9500, 13500, 17500, 18500][n] | 0;
+    /* Exchange n hit flash: 7500 + n*4000 + 2000. Round four locks at the
+       start of exchange four (19500 ms), not during exchange three. */
+    if (n === 3) return 19500;
+    return 7500 + n * 4000 + 2000;
   }
   function activeRound(ms) {
     var n;

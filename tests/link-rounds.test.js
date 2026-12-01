@@ -14,7 +14,8 @@ ok(/local\.keys\[n\] = key[\s\S]{0,80}put\('rooms\/' \+ roomId/.test(src), 'last
 ok(!/if \(local\.keys\[n\]\) continue/.test(src), 'does not stop after the first press');
 ok(/for \(n = 0; n < LINK_ROUNDS; n\+\+\)/.test(src), 'sync walks all four rounds');
 ok(/settleWinner[\s\S]{0,120}frozen\[LINK_ROUNDS - 1\]/.test(src), 'settle after the fourth round locks');
-ok(/return 19499/.test(src), 'hold the reel before the fourth outgoing if needed');
+ok(/if \(n === 3\) return 19500/.test(src), 'round four locks when exchange four starts');
+ok(/return 19499/.test(src), 'hold the reel until win/loss is settled');
 
 console.log(passed + ' passed, ' + failed + ' failed');
 if (failed) process.exit(1);
