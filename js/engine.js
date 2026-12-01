@@ -384,17 +384,28 @@
     return isDm20(state) ? DM20_POOP_CAP : POOP_CAP;
   }
 
-  /* Stages that may train, battle, or link-battle (1997 + DM20 Mega).
-     Baby I / Baby II / Egg cannot. Child (rookie) and up, including
-     Perfect, Mega and Super Ultimate, can (battle also needs DP and no injury). */
+  /* Stages that may battle or link-battle (1997 + DM20 Mega).
+     Baby I / Baby II / Egg cannot battle. Child (rookie) and up,
+     including Perfect, Mega and Super Ultimate, can (battle also needs
+     DP and no injury).
+     1997 training is not this gate. Strength exists from Baby I, and
+     NHOKO writes 成長期以降 only on the battle command. A real Ver.1
+     session trains Koromon (ASCII.jp). Egg still cannot. DM20 training
+     stays on this gate (Humulos: Stage III). */
   var STAGE_TRAIN_BATTLE = {
     rookie: 1, champion: 1, ultimate: 1, mega: 1, super: 1
   };
 
+  function trainTooYoung(state) {
+    var m = mon(state);
+    if (!m || m.stage === 'egg') return true;
+    if (m.stage === 'baby1' || m.stage === 'baby2') return !is1997Brick(state);
+    return !STAGE_TRAIN_BATTLE[m.stage];
+  }
+
   function canTrain(state) {
     if (!state || state.dead) return false;
-    var m = mon(state);
-    return !!(m && STAGE_TRAIN_BATTLE[m.stage]);
+    return !trainTooYoung(state);
   }
 
   function satietyOf(state) {
@@ -1204,10 +1215,8 @@
   function noteTrainingOpened(state) {
     if (asleepInDark(state)) return { ok: false, reason: 'asleep-dark' };
     if (!state || state.dead) return { ok: false };
+    if (trainTooYoung(state)) return { ok: false, reason: 'too-young' };
     var m = mon(state);
-    if (!m || m.stage === 'egg' || m.stage === 'baby1' || m.stage === 'baby2') {
-      return { ok: false, reason: 'too-young' };
-    }
     var countsAny = m.trainCounts === 'any' || Number(m.version) === 1;
     if (countsAny && !state._trainSessionCounted) {
       state.train = (state.train || 0) + 1;
@@ -1230,8 +1239,8 @@
   function finishTraining(state, success, attempted) {
     if (state.dead) return { ok: false };
     if (asleepInDark(state)) return { ok: false, reason: 'asleep-dark' };
+    if (trainTooYoung(state)) return { ok: false, reason: 'too-young' };
     var m = mon(state);
-    if (!m || m.stage === 'egg' || m.stage === 'baby1' || m.stage === 'baby2') return { ok: false, reason: 'too-young' };
     wakePenalty(state, 'train');
     var countsAny = m.trainCounts === 'any' || Number(m.version) === 1;
     if (state._trainSessionCounted) {

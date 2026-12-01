@@ -1516,7 +1516,7 @@
      【Ver.３式】): 5 s limit, 幼年期 7 presses, 究極体 (Mega) about 20;
      Humulos DMC manual: fill it before the time runs out. The stages in
      between are not published: rookie 10, champion 13, ultimate 16 are an
-     even spread between 7 and 20 (1997 babies cannot train). */
+     even spread between the published 7 and 20. */
   var V25_MASH_BY_STAGE = { baby1: 7, baby2: 7, rookie: 10, champion: 13, ultimate: 16, mega: 20 };
   function v25MashNeed(stage) { return V25_MASH_BY_STAGE[stage] || V25.mashNeed; }
   function v25Level(mode, t) {
@@ -2644,8 +2644,8 @@
     var m = mon();
     if (dm20Asleep()) { view = 'play'; return; }
     disturb('train');
-    // Official: Egg / Baby I / Baby II cannot train — refuse animation.
-    // Child and up, including DM20 Mega, can (Engine.canTrain).
+    // 1997: Baby I and Baby II can train. The egg cannot, and neither can
+    // a DM20 baby (Engine.canTrain). Battle stays Child and up.
     if (!window.Engine.canTrain(state)) {
       playPose('refuse', 2000);
       view = 'play';

@@ -2,7 +2,9 @@
 /**
  * 1997 + DM20 stage gates for training, CPU battle, link battle, and Jogress.
  * Sources: Wikimon Digital Monster ("Baby I / Baby II cannot battle");
- *          Humulos DMC / DM20 ("Stage III or higher", "at least one DP");
+ *          NHOKO writes 成長期以降 only on battle. 1997 Baby I and Baby II
+ *          can train (strength exists from Baby I; ASCII.jp trains Koromon).
+ *          DM20 training stays Stage III (Humulos). Egg cannot train.
  *          Wikimon: injured Digimon must be healed before battling again.
  * Documented in /workspace/ui-research/stage-gates.md.
  */
@@ -45,8 +47,8 @@ function form(id, extra) {
 }
 
 const CASES = [
-  { id: 'botamon', stage: 'baby1', train: false, battle: false, label: 'Baby I (1997 Botamon)' },
-  { id: 'koromon', stage: 'baby2', train: false, battle: false, label: 'Baby II (1997 Koromon)' },
+  { id: 'botamon', stage: 'baby1', train: true, battle: false, label: 'Baby I (1997 Botamon)' },
+  { id: 'koromon', stage: 'baby2', train: true, battle: false, label: 'Baby II (1997 Koromon)' },
   { id: 'agumon', stage: 'rookie', train: true, battle: true, label: 'Child / Rookie (1997 Agumon)' },
   { id: 'greymon', stage: 'champion', train: true, battle: true, label: 'Adult / Champion (1997 Greymon)' },
   { id: 'metalgreymon', stage: 'ultimate', train: true, battle: true, label: 'Perfect / Ultimate (1997 MetalGreymon)' },
@@ -65,6 +67,14 @@ CASES.forEach((c) => {
     ok(r && r.ok === false && r.reason === 'too-young', c.label + ' finishTraining refuses');
     const o = Engine.noteTrainingOpened(s);
     ok(o && o.ok === false && o.reason === 'too-young', c.label + ' noteTrainingOpened refuses');
+  } else if (c.stage === 'baby1' || c.stage === 'baby2') {
+    s.strength = 1;
+    s.weight = 10;
+    const o = Engine.noteTrainingOpened(s);
+    ok(o && o.ok && o.train === 1, c.label + ' opening training counts on Ver.1');
+    const r = Engine.finishTraining(s, true, true);
+    ok(r && r.ok, c.label + ' finishTraining runs');
+    eq(s.strength, 2, c.label + ' a success restores one strength heart');
   }
   if (!c.battle) {
     const r = Engine.recordBattle(s, 'win', () => 0.99);
