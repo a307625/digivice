@@ -1,4 +1,4 @@
-/* Offline cache for 數碼怪獸對打機 — v125 (1997 CPU battle LCD matches resolveBattle)
+/* Offline cache for 數碼怪獸對打機 — v126 (dm1997 sprite pack, cache-first)
  * - Precaches every file index.html loads plus ALL device shells (WebP,
  *   ~2.4 MB), so any device works on an offline first launch.
  * - Precache requests bypass the HTTP cache (cache: 'reload'), so a new
@@ -9,7 +9,7 @@
  * - Only same-origin, non-redirected, 200 'basic' responses are cached.
  * - Old caches are deleted only after the new one is complete.
  */
-var CACHE = 'digivice-v125'; // v125 1997 CPU battle LCD matches resolveBattle
+var CACHE = 'digivice-v126'; // v126 dm1997 sprite pack, cache-first
 var APP_SHELL = './index.html';
 var ASSETS = [
   './',
@@ -19,8 +19,11 @@ var ASSETS = [
   './js/evolution-data.js',
   './js/evolution.js',
   './js/sprites.js',
+  './js/sprites-pack.js',
   './js/user-sprites.js',
   './assets/user-sprites/manifest.json',
+  './assets/user-sprites/revision.json',
+  './assets/user-sprites/dm1997.pack',
   './js/items.js',
   './js/attack-dots.js',
   './js/lcd-kana.js',
@@ -115,7 +118,7 @@ self.addEventListener('install', function (event) {
           if (!res || !res.ok) throw new Error('precache ' + url + ' ' + (res && res.status));
           return Promise.resolve(cleanResponse(res)).then(function (clean) { return cache.put(url, clean); });
         });
-      })).then(function () { return precacheUserSprites(cache); });
+      })).then(function () { return precacheSpritePack(cache); });
     }).then(function () { return self.skipWaiting(); })
   );
 });
@@ -143,20 +146,18 @@ function cacheable(res) {
   return res && res.status === 200 && res.type === 'basic' && !res.redirected;
 }
 
-// v35: user-supplied sprite PNGs (assets/user-sprites/, listed in its
-// manifest.json). Best effort: a missing or broken file never blocks install.
+// v126: user sprites ship as dm1997.pack + revision.json (one pack fetch, not 1000+ PNGs).
 var USER_SPRITES_DIR = './assets/user-sprites/';
-function userSpriteUrls(manifest) {
-  var files = (manifest && Array.isArray(manifest.files)) ? manifest.files : [];
-  return files.filter(function (f) {
-    return typeof f === 'string' && /^[a-z0-9_-]+\/[a-z0-9_-]+_[a-z0-9]+\.png$/i.test(f);
-  }).map(function (f) { return USER_SPRITES_DIR + f; });
-}
-function precacheUserSprites(cache) {
-  return fetch(new Request(USER_SPRITES_DIR + 'manifest.json', { cache: 'reload' })).then(function (res) {
-    return res.ok ? res.json() : null;
-  }).then(function (m) {
-    return Promise.all(userSpriteUrls(m).map(function (url) {
+function precacheSpritePack(cache) {
+  var urls = [
+    USER_SPRITES_DIR + 'revision.json',
+    USER_SPRITES_DIR + 'manifest.json'
+  ];
+  return fetch(new Request(USER_SPRITES_DIR + 'revision.json', { cache: 'reload' })).then(function (res) {
+    return res.ok ? res.json() : {};
+  }).then(function (rev) {
+    if (rev && rev.pack) urls.push(USER_SPRITES_DIR + rev.pack);
+    return Promise.all(urls.map(function (url) {
       return fetch(new Request(url, { cache: 'reload' })).then(function (res) {
         if (cacheable(res)) return cache.put(url, res);
       }).catch(function () {});
@@ -194,19 +195,19 @@ self.addEventListener('fetch', function (event) {
     return;
   }
   if (isUserSprite(url)) {
-    // Network first so a newly uploaded PNG or manifest shows up on the next
-    // online launch; the cached copy serves offline.
+    // Cache-first: use local pack/revision; bump revision.json + sw cache to ship new art.
     event.respondWith(
-      fetch(new Request(req, { cache: 'no-cache' })).then(function (res) {
-        if (cacheable(res)) {
-          var copy = res.clone();
-          caches.open(CACHE).then(function (cache) { cache.put(req, copy); });
-        }
-        return res;
-      }).catch(function () {
-        return caches.match(req, { ignoreSearch: true }).then(function (cached) {
-          return cached || new Response('', { status: 504, statusText: 'offline' });
+      caches.match(req, { ignoreSearch: true }).then(function (cached) {
+        if (cached) return cached;
+        return fetch(req).then(function (res) {
+          if (cacheable(res)) {
+            var copy = res.clone();
+            caches.open(CACHE).then(function (cache) { cache.put(req, copy); });
+          }
+          return res;
         });
+      }).catch(function () {
+        return new Response('', { status: 504, statusText: 'offline' });
       })
     );
     return;

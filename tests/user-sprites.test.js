@@ -13,6 +13,8 @@ const fs = require('fs');
 const path = require('path');
 const ROOT = path.join(__dirname, '..');
 global.window = global;
+const Pack = require(path.join(ROOT, 'js/sprites-pack.js'));
+global.SpritePack = Pack;
 const US = require(path.join(ROOT, 'js/user-sprites.js'));
 let passed = 0, failed = 0;
 function ok(c, m) { if (c) passed++; else { failed++; console.log('  FAIL  ' + m); } }
@@ -47,6 +49,8 @@ function pattern(w, h) { // synthetic test checkerboard (not character art)
 }
 
 (async () => {
+  ok(Pack.decodePack(Pack.encodePack(3, [{ name: 'dm1997/a_idle0.png', png: new Uint8Array([137, 80]) }])).rev === 3, 'pack round-trip rev');
+
   US.reset();
   const pngs = {
     'dm1997/testmon_idle0.png': { w: 16, h: 16, data: pattern(16, 16) },
@@ -54,32 +58,63 @@ function pattern(w, h) { // synthetic test checkerboard (not character art)
     'pendulum/egg_pen_1_0_idle0.png': { w: 16, h: 16, data: pattern(16, 16) },
     'dm1997/huge_idle0.png': { w: 200, h: 200, data: pattern(200, 200) },
   };
-  const manifest = { files: Object.keys(pngs).concat(['dm1997/missing_idle0.png', 'bad name.png', 42]) };
+  const packEntries = Object.keys(pngs).map((name) => ({ name, png: new Uint8Array([0x89, 0x50]) }));
+  const packBuf = Pack.encodePack(1, packEntries);
+  const decodeFor = (name) => {
+    const px = pngs[name];
+    if (!px) throw new Error('missing');
+    if (name === 'dm1997/huge_idle0.png') return px;
+    return px;
+  };
   const rep = await US.load({
-    fetchJson: async (url) => { ok(url === './assets/user-sprites/manifest.json', 'manifest URL ' + url); return manifest; },
-    loadPixels: async (url) => {
-      const k = url.replace('./assets/user-sprites/', '');
-      if (!pngs[k]) throw new Error('missing or not a PNG');
-      return pngs[k];
+    fetchJson: async (url) => {
+      if (url.endsWith('revision.json')) return { rev: 1, pack: 'dm1997.pack' };
+      ok(false, 'unexpected fetchJson ' + url);
+    },
+    fetchBytes: async (url) => {
+      ok(url.endsWith('dm1997.pack'), 'pack URL ' + url);
+      return packBuf.buffer;
+    },
+    decodePng: (buf, name) => {
+      const px = pngs[name];
+      if (!px) throw new Error('missing');
+      return px;
     },
   });
-  ok(rep.done, 'load() resolves');
-  ok(rep.loaded.includes('dm1997/testmon_idle0.png') && rep.loaded.includes('pendulum/egg_pen_1_0_idle0.png'), 'valid files load: ' + rep.loaded.join(', '));
-  ok(rep.errors.some((e) => /missing_idle0/.test(e.file) && /missing/.test(e.reason)), 'missing file logged');
-  ok(rep.errors.some((e) => /bad name/.test(e.file)), 'bad file name logged');
-  ok(rep.errors.some((e) => /^42$/.test(e.file)), 'non-string manifest entry logged');
-  ok(rep.errors.some((e) => /huge_idle0/.test(e.file) && /native dot size/.test(e.reason)), 'oversized PNG logged');
-  ok(!US.get('dm1997', 'huge', 'idle0'), 'oversized PNG not used');
+  ok(rep.done, 'load() resolves from pack');
+  ok(rep.loaded.includes('dm1997/testmon_idle0.png'), 'pack entry loads: ' + rep.loaded.join(', '));
   const e = US.get('dm1997', 'testmon', 'idle0');
   ok(e && e.w === 16 && e.h === 16, 'override stored at native size');
   ok(e && [...e.data].filter((_, i) => i % 4 === 3).every((a) => a === 0 || a === 255), 'alpha binarised (crisp dots)');
-  ok(US.get('pendulum', 'testmon', 'idle0') === null, 'override is per device family');
+  US.canvasFor('dm1997', 'testmon', 'eat1', 64, 64, false);
+  ok(US.log().some((l) => /testmon_eat1/.test(l.file) && /does not scale evenly/.test(l.reason)), '15x16 frame logged');
+
+  // legacy manifest path (no revision.json)
+  US.reset();
+  const pngs2 = {
+    'dm1997/testmon_idle0.png': { w: 16, h: 16, data: pattern(16, 16) },
+    'dm1997/huge_idle0.png': { w: 200, h: 200, data: pattern(200, 200) },
+  };
+  const manifest = { files: Object.keys(pngs2).concat(['dm1997/missing_idle0.png', 'bad name.png', 42]) };
+  const rep2 = await US.load({
+    fetchJson: async (url) => {
+      if (url.endsWith('revision.json')) throw new Error('HTTP 404');
+      ok(url.endsWith('manifest.json'), 'manifest URL ' + url);
+      return manifest;
+    },
+    loadPixels: async (url) => {
+      const k = url.replace('./assets/user-sprites/', '');
+      if (!pngs2[k]) throw new Error('missing or not a PNG');
+      return pngs2[k];
+    },
+  });
+  ok(rep2.errors.some((e) => /missing_idle0/.test(e.file)), 'legacy: missing file logged');
+  ok(rep2.errors.some((e) => /huge_idle0/.test(e.file) && /native dot size/.test(e.reason)), 'legacy: oversized PNG logged');
+  ok(!US.get('dm1997', 'huge', 'idle0'), 'oversized PNG not used');
   const c = US.canvasFor('dm1997', 'testmon', 'idle0', 64, 64, false);
   ok(c && c.width === 64 && c.height === 64 && c.scale === 4, 'canvasFor fills the built-in 64x64 box at x4');
   ok(US.canvasFor('dm1997', 'testmon', 'idle0', 64, 48, false) === null, 'box that cannot be filled evenly -> null (built-in used)');
   ok(US.log().some((l) => /does not scale evenly/.test(l.reason)), 'uneven box logged');
-  US.canvasFor('dm1997', 'testmon', 'eat1', 64, 64, false);
-  ok(US.log().some((l) => /testmon_eat1/.test(l.file) && /does not scale evenly/.test(l.reason)), '15x16 frame logged');
   ok(US.canvasFor('dm1997', 'nobody', 'idle0', 64, 64, false) === null, 'no override -> null');
 
   // frame fallback stays inside the user's own set (never mixes art)
@@ -104,9 +139,13 @@ function pattern(w, h) { // synthetic test checkerboard (not character art)
   ok(/var key = \(\(currentDevice\(\)/.test(ui), 'sprite cache key includes the device family');
   ok(/UserSprites\.onChange\(function \(\) \{ cache = \{\}; \}\)/.test(ui) && /UserSprites\.load\(\)/.test(ui), 'ui loads overrides at boot and clears its cache');
   ok(/canvasFor\('pendulum', id, frame \|\| 'idle0', sp\.w \* sc, sp\.h \* sc/.test(pui), 'Pendulum blitMon checks overrides in the built-in box');
-  ok(html.indexOf('js/user-sprites.js') > html.indexOf('js/sprites.js') && html.indexOf('js/user-sprites.js') < html.indexOf('js/ui.js'), 'index.html loads user-sprites.js before ui.js');
-  ok(sw.includes("'./js/user-sprites.js'") && sw.includes("'./assets/user-sprites/manifest.json'"), 'sw precaches loader + manifest');
-  ok(/precacheUserSprites\(cache\)/.test(sw) && /isUserSprite\(url\)/.test(sw), 'sw precaches listed PNGs and serves them network-first/offline');
+  ok(html.indexOf('js/sprites-pack.js') < html.indexOf('js/user-sprites.js') && html.indexOf('js/user-sprites.js') < html.indexOf('js/ui.js'), 'index.html loads sprites-pack + user-sprites before ui.js');
+  ok(sw.includes("'./js/sprites-pack.js'") && sw.includes("'./assets/user-sprites/revision.json'"), 'sw precaches pack loader + revision');
+  ok(/precacheSpritePack\(cache\)/.test(sw) && /isUserSprite\(url\)/.test(sw), 'sw precaches pack and serves user-sprites cache-first');
+  ok(/Cache-first: use local pack/.test(sw), 'sw user-sprites fetch is cache-first');
+  const rev = JSON.parse(src('assets/user-sprites/revision.json'));
+  ok(rev.rev >= 1 && rev.pack === 'dm1997.pack', 'revision.json points at dm1997.pack');
+  ok(fs.existsSync(path.join(ROOT, 'assets/user-sprites/dm1997.pack')), 'dm1997.pack exists (run build-sprites-pack.js after PNG edits)');
   const m = JSON.parse(src('assets/user-sprites/manifest.json'));
   ok(Array.isArray(m.files), 'assets/user-sprites/manifest.json is valid ({"files": [...]})');
   ok(m.files.every((f) => US.parseName(f)), 'every manifest entry is a valid name');

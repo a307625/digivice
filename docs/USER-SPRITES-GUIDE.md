@@ -94,6 +94,13 @@ Pendulum 1.0 數碼蛋 `egg_pen_1_0`：`idle0`、`idle1`。
 - 每一行用雙引號，行與行之間用逗號，**最後一行後面不要有逗號**。
 - 小技巧：打開 `docs/user-sprites-list.csv`，第 3 欄就是要寫進清單的檔名，可以直接複製。
 
+**1997 實際載入（v126）**：`dm1997/` 的 PNG 仍放在 repo 裡維護，但遊戲**一次**下載 `dm1997.pack`（由 `node scripts/build-sprites-pack.js` 從 manifest 產生）。改版流程：
+
+1. 改 PNG、更新 `manifest.json`（若新增檔）。
+2. 在本機執行 `node scripts/build-sprites-pack.js`（會自動把 `assets/user-sprites/revision.json` 的 `rev` +1，或手動 `--rev N`）。
+3. 一併 commit：`dm1997/*.png`、`manifest.json`、`revision.json`、`dm1997.pack`，並 bump `sw.js` 的 cache 版號。
+4. 只改圖、沒 bump `revision.rev` 時，玩家會繼續用快取裡的舊 pack；**要換圖務必跑 build**。
+
 ## 5. 用 GitHub 網頁上傳（不用裝任何程式）
 
 1. 打開 repo（`https://github.com/a307625/digivice`），進入 `assets/user-sprites/dm1997`（或 `pendulum`）資料夾。

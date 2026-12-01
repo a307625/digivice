@@ -1,35 +1,28 @@
-/* User sprite overrides (v35).
+/* User sprite overrides (v35, v126 pack).
  *
- * The owner places his own PNG files in assets/user-sprites/<family>/ and
- * lists them in assets/user-sprites/manifest.json:
- *   { "files": ["dm1997/agumon_idle0.png", "pendulum/tentomon_eat1.png"] }
- * File name = <speciesId>_<frame>.png (the species id may contain "_"; the
- * frame is the part after the LAST "_").
+ * dm1997 sprites ship as one pack (assets/user-sprites/dm1997.pack) with a
+ * separate revision in revision.json. Bump revision.rev when art changes; the
+ * game refetches the pack once, then serves it cache-first (no 1000+ PNG hits).
  *
- * A listed file replaces that one built-in frame on that device family. It
- * is drawn at the device's uniform dot size: the PNG is read at its native
- * dot resolution (one PNG pixel = one LCD dot, e.g. 16x16 or 32x16) and
- * scaled by an integer so it lands on exactly the box the built-in sprite
- * uses. Anything that cannot do that (missing file, not a PNG, wrong size)
- * is logged and the built-in sprite is used instead.
+ * Pendulum / loose files: if revision.json is missing, falls back to
+ * manifest.json and per-file PNGs (cache-first via sw.js).
  *
- * Offline: sw.js precaches the manifest and every listed PNG, and refreshes
- * them network-first, so the files keep working with no connection.
- * Check: open user-sprites-check.html, or run UserSprites.report() in the
- * console.
+ * A bad PNG inside a pack triggers a single-file network retry; a corrupt pack
+ * triggers one full pack re-download.
  */
 (function (root) {
   'use strict';
 
   var DIR = './assets/user-sprites/';
   var NAME_RE = /^([a-z0-9-]+)\/([a-z0-9_-]+)_([a-z0-9]+)\.png$/i;
-  var ALPHA_CUT = 128; // below = transparent; at/above = solid dot
+  var ALPHA_CUT = 128;
+  var LS_REV = 'digivice-sprites-rev';
 
-  var store = {};      // family -> id -> frame -> { w, h, data: Uint8ClampedArray RGBA }
-  var log = [];        // { file, status: 'loaded'|'error'|'skipped', reason }
+  var store = {};
+  var log = [];
   var warned = {};
   var listeners = [];
-  var state = { manifest: null, done: false, error: null };
+  var state = { manifest: null, revision: null, done: false, error: null };
 
   function parseName(file) {
     var m = NAME_RE.exec(String(file || ''));
@@ -37,7 +30,6 @@
     return { family: m[1].toLowerCase(), id: m[2].toLowerCase(), frame: m[3] };
   }
 
-  /* Integer scale k so that (w*k, h*k) == (targetW, targetH); 0 if none. */
   function fitScale(w, h, targetW, targetH) {
     if (!(w > 0 && h > 0 && targetW > 0 && targetH > 0)) return 0;
     if (targetW % w || targetH % h) return 0;
@@ -45,7 +37,6 @@
     return (kx === ky && kx >= 1) ? kx : 0;
   }
 
-  /* Make every pixel either fully transparent or fully opaque. */
   function binarize(data) {
     for (var i = 3; i < data.length; i += 4) data[i] = data[i] >= ALPHA_CUT ? 255 : 0;
     return data;
@@ -69,9 +60,6 @@
     return true;
   }
 
-  // When a species has user files but not the requested frame, use the
-  // nearest user frame (same idea as the built-in fallbacks) so user art and
-  // built-in art are never mixed on one monster. idle0 is the last resort.
   var FALLBACK = {
     eat: 'eat1', eat1: 'eat0', eat0: 'idle0',
     sleep: 'sleep0', sleep1: 'sleep0', sleep0: 'idle0',
@@ -101,9 +89,6 @@
     return !!(f && f[String(id || '').toLowerCase()]);
   }
 
-  /* Canvas of exactly targetW x targetH (the built-in sprite's box at the
-   * device dot size), or null when there is no usable override. */
-  /* First user frame on the fallback chain that fits the box exactly. */
   function fitting(family, id, frame, targetW, targetH) {
     var f = store[family]; var s = f && f[String(id || '').toLowerCase()];
     if (!s) return null;
@@ -166,20 +151,101 @@
     return x.getImageData(0, 0, c.width, c.height).data;
   }
 
-  /* opts: { fetchJson(url) -> Promise<obj>, loadPixels(url) -> Promise<{w,h,data}> }
-   * (injectable for tests; browser defaults otherwise). */
-  function load(opts) {
-    opts = opts || {};
+  function packApi() {
+    return root.SpritePack || null;
+  }
+
+  function invalidateUrlCache(url) {
+    if (typeof caches === 'undefined') return Promise.resolve();
+    return caches.keys().then(function (keys) {
+      return Promise.all(keys.map(function (k) {
+        return caches.open(k).then(function (c) { return c.delete(url, { ignoreSearch: true }); });
+      }));
+    });
+  }
+
+  function pngToPixels(pngBuf, opts, fileName) {
+    if (opts && opts.decodePng) return Promise.resolve(opts.decodePng(pngBuf, fileName));
+    return new Promise(function (resolve, reject) {
+      if (typeof document === 'undefined') {
+        reject(new Error('no document'));
+        return;
+      }
+      var blob = new Blob([pngBuf], { type: 'image/png' });
+      var url = URL.createObjectURL(blob);
+      loadImage(url).then(function (im) {
+        URL.revokeObjectURL(url);
+        resolve({ w: im.naturalWidth, h: im.naturalHeight, data: pixelsOf(im) });
+      }, function (err) {
+        URL.revokeObjectURL(url);
+        reject(err);
+      });
+    });
+  }
+
+  function loadPixelsUrl(url, forceNetwork) {
+    return loadImage(url + (forceNetwork ? (url.indexOf('?') >= 0 ? '&' : '?') + '_=' + Date.now() : '')).then(function (im) {
+      return { w: im.naturalWidth, h: im.naturalHeight, data: pixelsOf(im) };
+    });
+  }
+
+  function ingestOneFile(name, pngBuf, opts, triedNet) {
+    return pngToPixels(pngBuf, opts, name).then(function (px) {
+      if (!put(name, px.w, px.h, px.data)) throw new Error('put rejected');
+    }).catch(function () {
+      if (triedNet) {
+        record(name, 'error', 'bad png');
+        return;
+      }
+      var url = DIR + name;
+      return invalidateUrlCache(url).then(function () {
+        return loadPixelsUrl(url, true);
+      }).then(function (px) {
+        put(name, px.w, px.h, px.data);
+      }, function (err) {
+        record(name, 'error', (err && err.message) || 'bad png');
+      });
+    });
+  }
+
+  function loadPackBody(revDoc, opts, attempt) {
+    attempt = attempt || 0;
+    var Pack = packApi();
+    if (!Pack) throw new Error('SpritePack missing (load js/sprites-pack.js)');
+    var fetchBytes = opts.fetchBytes || function (url, force) {
+      var init = force ? { cache: 'reload' } : {};
+      return fetch(url, init).then(function (r) {
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        return r.arrayBuffer();
+      });
+    };
+    var packUrl = DIR + revDoc.pack;
+    var force = attempt > 0;
+    return fetchBytes(packUrl, force).then(function (ab) {
+      var decoded = Pack.decodePack(ab);
+      if (decoded.rev !== revDoc.rev) throw new Error('pack rev mismatch');
+      return Promise.all(decoded.entries.map(function (ent) {
+        return ingestOneFile(ent.name, ent.png, opts, false);
+      }));
+    }).catch(function (err) {
+      if (attempt < 1) {
+        return invalidateUrlCache(packUrl).then(function () {
+          return loadPackBody(revDoc, opts, attempt + 1);
+        });
+      }
+      throw err;
+    });
+  }
+
+  function loadLegacyManifest(opts) {
     var fetchJson = opts.fetchJson || function (url) {
-      return fetch(url, { cache: 'no-cache' }).then(function (r) {
+      return fetch(url).then(function (r) {
         if (!r.ok) throw new Error('HTTP ' + r.status);
         return r.json();
       });
     };
     var loadPixels = opts.loadPixels || function (url) {
-      return loadImage(url).then(function (im) {
-        return { w: im.naturalWidth, h: im.naturalHeight, data: pixelsOf(im) };
-      });
+      return loadPixelsUrl(url, false);
     };
     return fetchJson(DIR + 'manifest.json').then(function (m) {
       state.manifest = m;
@@ -195,28 +261,65 @@
     }, function (err) {
       state.error = 'manifest: ' + ((err && err.message) || err);
       if (root.console) console.info('[user-sprites] no manifest (' + state.error + '); built-in sprites only');
+    });
+  }
+
+  function load(opts) {
+    opts = opts || {};
+    log = [];
+    var fetchJson = opts.fetchJson || function (url) {
+      return fetch(url).then(function (r) {
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        return r.json();
+      });
+    };
+    return fetchJson(DIR + 'revision.json').then(function (revDoc) {
+      if (!revDoc || !revDoc.pack || !revDoc.rev) return loadLegacyManifest(opts);
+      state.revision = revDoc;
+      state.manifest = { files: [], pack: revDoc.pack, rev: revDoc.rev };
+      return loadPackBody(revDoc, opts).then(function () {
+        try { root.localStorage && root.localStorage.setItem(LS_REV, String(revDoc.rev)); } catch (e) {}
+      });
+    }, function () {
+      return loadLegacyManifest(opts);
     }).then(function () {
       state.done = true;
       changed();
       return report();
+    }, function (err) {
+      state.error = String((err && err.message) || err);
+      if (root.console) console.warn('[user-sprites] pack load failed: ' + state.error + '; trying manifest');
+      return loadLegacyManifest(opts).then(function () {
+        state.done = true;
+        changed();
+        return report();
+      });
     });
   }
 
   function report() {
     var loaded = log.filter(function (l) { return l.status === 'loaded'; }).map(function (l) { return l.file; });
     var errors = log.filter(function (l) { return l.status === 'error'; });
-    return { done: state.done, manifestError: state.error, loaded: loaded, errors: errors };
+    return { done: state.done, manifestError: state.error, loaded: loaded, errors: errors, revision: state.revision };
   }
 
   function reset() {
-    store = {}; log = []; warned = {}; state = { manifest: null, done: false, error: null };
+    store = {}; log = []; warned = {}; state = { manifest: null, revision: null, done: false, error: null };
+  }
+
+  function storedRev() {
+    try { return root.localStorage ? parseInt(root.localStorage.getItem(LS_REV), 10) : 0; } catch (e) { return 0; }
   }
 
   var api = {
-    DIR: DIR, parseName: parseName, fitScale: fitScale, put: put, get: get, has: has,
+    DIR: DIR, LS_REV: LS_REV, parseName: parseName, fitScale: fitScale, put: put, get: get, has: has,
     canvasFor: canvasFor, load: load, getExact: getExact, FALLBACK: FALLBACK, report: report, onChange: onChange, reset: reset,
+    storedRev: storedRev,
     log: function () { return log.slice(); },
-    manifest: function () { var m = state.manifest; return (m && Array.isArray(m.files)) ? m.files.slice() : []; }
+    manifest: function () {
+      var m = state.manifest;
+      return (m && Array.isArray(m.files)) ? m.files.slice() : [];
+    }
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.UserSprites = api;
