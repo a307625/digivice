@@ -8,10 +8,10 @@
  */
 (function (root) {
   'use strict';
-  /* Damage: five mash rounds. Each window keeps the last A/B/C press (default A).
-     LCD: four exchanges; once all five keys are locked the phones share the
-     winner, then exchange four picks one or two outgoing shots. */
-  var LINK_ROUNDS = 5;
+  /* Four mash rounds (training is five on the brick). Last A/B/C each window;
+     default A. Once round three locks, both phones settle; exchange four
+     fires one or two shots for the winner. */
+  var LINK_ROUNDS = 4;
   var STALE_MS = 20000;
   var GONE_MS = 12000;
   var PULSE_MS = 3000;
@@ -290,7 +290,7 @@
   }
   function lockMs(n) {
   /* Mash through the incoming leg; lock just before that exchange's hit flash. */
-    return [9500, 13500, 17500, 18500, 19500][n] | 0;
+    return [9500, 13500, 17500, 18500][n] | 0;
   }
   function activeRound(ms) {
     var n;
@@ -393,9 +393,9 @@
       side = data.a.code === code ? 'a' : 'b';
       var existing = data.pulse && data.pulse[otherSide()];
       local = {
-        keys: [null, null, null, null, null],
-        frozen: [null, null, null, null, null],
-        hits: [false, false, false, false, false],
+        keys: [null, null, null, null],
+        frozen: [null, null, null, null],
+        hits: [false, false, false, false],
         result: '',
         winner: '',
         hpA: data.a.hp | 0,

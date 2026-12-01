@@ -8,12 +8,12 @@ var passed = 0, failed = 0;
 function ok(c, m) { if (c) passed++; else { failed++; console.log('  FAIL  ' + m); } }
 function eq(a, b, m) { ok(a === b, m + (a !== b ? ' (got ' + a + ')' : '')); }
 
-ok(/var LINK_ROUNDS = 5/.test(src), 'five damage rounds');
+ok(/var LINK_ROUNDS = 4/.test(src), 'four link battle rounds');
 ok(/function activeRound\(ms\)/.test(src), 'active mash window per round');
 ok(/local\.keys\[n\] = key[\s\S]{0,80}put\('rooms\/' \+ roomId/.test(src), 'last press overwrites each round');
 ok(!/if \(local\.keys\[n\]\) continue/.test(src), 'does not stop after the first press');
-ok(/for \(n = 0; n < LINK_ROUNDS; n\+\+\)/.test(src), 'sync walks all five rounds');
-ok(/settleWinner[\s\S]{0,120}frozen\[LINK_ROUNDS - 1\]/.test(src), 'settle after the fifth round locks');
+ok(/for \(n = 0; n < LINK_ROUNDS; n\+\+\)/.test(src), 'sync walks all four rounds');
+ok(/settleWinner[\s\S]{0,120}frozen\[LINK_ROUNDS - 1\]/.test(src), 'settle after the fourth round locks');
 ok(/return 19499/.test(src), 'hold the reel before the fourth outgoing if needed');
 
 console.log(passed + ' passed, ' + failed + ' failed');
