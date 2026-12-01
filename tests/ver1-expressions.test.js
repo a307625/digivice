@@ -196,11 +196,11 @@ console.log('4) Flush: wave sweeps right → left, then a 3 s cheer with the sun
   ok(piles.every((p) => p.r === 0 || p.r === 8), 'piles do not slide down on 1997');
   eq(w.items(log, 'poop').length, 0, '1997 flush does not use the near-black shared pile');
   const poop = w.G.poop97;
-  eq(poop.src, 'dmc-color-16', 'pile is DMC sprite 16');
-  eq(poop.pal[1], '#7b5942ff', 'pile brown is the DMC mid tone, not ink');
-  eq(poop.frames.idle0[6], '03532220', 'cream highlight on the swirl');
+  eq(poop.src, 'dmc-color-533', 'pile is DMC sprite 533 (on-glass stack)');
+  eq(poop.pal[1], '#6b5931ff', 'pile brown is the DMC mid tone, not ink');
+  ok(/03422320/.test(poop.frames.idle0[6]), 'swirl uses mid brown and cream, not near-black ink');
   const atk = fs.readFileSync(path.join(__dirname, '../js/attack-dots.js'), 'utf8');
-  ok(/'un': \{ pal: \['#00000000', '#7b5942ff', '#fff7f7ff'\]/.test(atk), 'the poop shot uses the DMC brown, not black ink');
+  ok(/'un': \{ pal: \['#00000000', '#6b5931ff', '#ded7ceff'\]/.test(atk), 'the poop shot uses the DMC brown, not black ink');
   ok(/if \(eatAnim\.on \|\| flushAnim\.on \|\| feedReturnPending\) return true;/.test(src), 'keys stay locked during the sweep (v90 action lock)');
   ok(/return !!\(poseFx\.name && performance\.now\(\) < poseFx\.until\);/.test(src), 'and during the cheer');
   w.sb.flushAnim = { on: false, n: 0, off: 0 };

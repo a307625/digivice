@@ -1012,9 +1012,9 @@
       c = Math.floor(i / 2);
       x = FW - pw - pw * c;
       y = ((i % 2 === 0) ? pw : 0) + off;
-      // 1997 piles use DMC sprite 16 (brown swirl with a cream highlight).
-      // The old shared cell's outline is near-black, so a flush looked inked.
-      if (y < FH) blitItem(is1997Brick() && glyph97('poop97') ? 'poop97' : 'poop', fx(x), fy(y), ITEM, flip);
+      // 1997 piles use DMC sprite 533 (the brown stack on the COLOR glass).
+      // The shared poop cell is near-black ink on a colour brick.
+      if (y < FH) blitItem(is1997Brick() ? 'poop97' : 'poop', fx(x), fy(y), ITEM, flip);
     }
     if (!flushAnim.on || v1f) return;
     for (c = 0; c < cols; c++) {
@@ -1919,8 +1919,8 @@
      skull97: DMC sprite 543 (dark skull), as on the manual's medical / loss
        screens. skull97_light: DMC 544, used only on the dark hit burst.
      wave97: DMC sprite 534, the upright flush wave column (8 x 16).
-     poop97: DMC sprite 16, the brown pile (cream highlight). Same icon the
-       flush sweeps off the glass. */
+     poop97: DMC sprite 533, the brown pile on the glass (cream highlight).
+       Sprite 16 is the smaller menu icon; 533 is what sits on the field. */
   var GLYPHS97 = {
     sun97: { w: 8, h: 8, pal: ['#00000000', '#ff6900ff', '#ff9a52ff', '#f7c6a5ff', '#ce5500ff'],
       frames: { idle0: ['00001000', '01000010', '00021000', '10231101', '00111400', '00044000', '01000001', '00010100'] }, src: 'dmc-color-540' },
@@ -1931,9 +1931,15 @@
     wave97: { w: 8, h: 16, pal: ['#00000000', '#295dd6ff', '#3a8af7ff', '#def7ffff'],
       frames: { idle0: ['00123200', '01232000', '12320000', '01232000', '00123200', '01232000', '12320000', '01232000',
         '00123200', '01232000', '12320000', '01232000', '00123200', '01232000', '12320000', '01232000'] }, src: 'dmc-color-534' },
-    poop97: { w: 8, h: 8, pal: ['#00000000', '#7b5942ff', '#211408ff', '#312010ff', '#fff7f7ff', '#ffffffff'],
-      frames: { idle0: ['10000000', '01000010', '10000001', '00020010', '00022000', '00324200', '03532220', '03322220'] }, src: 'dmc-color-16' }
+    poop97: { w: 8, h: 8, pal: ['#00000000', '#6b5931ff', '#6b5a31ff', '#211508ff', '#312110ff', '#ded7ceff'],
+      frames: { idle0: ['00000001', '01000010', '12000001', '01030000', '00032000', '00034200', '03422320', '03423320'] }, src: 'dmc-color-533' }
   };
+  function registerGlyphs97() {
+    var I = items();
+    if (!I || !I.ITEMS) return;
+    var n;
+    for (n in GLYPHS97) if (!I.ITEMS[n]) I.ITEMS[n] = GLYPHS97[n];
+  }
   function glyph97(name) {
     var I = items();
     if (!I || !I.ITEMS) return null;
@@ -4482,6 +4488,7 @@
   }
 
   function bind() {
+    registerGlyphs97();
     applyDebugUi();
     canvas = $('screen');
     canvas.width = LCD_W;
