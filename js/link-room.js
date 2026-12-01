@@ -8,6 +8,10 @@
  */
 (function (root) {
   'use strict';
+  /* Damage: five mash rounds. Each window keeps the last A/B/C press (default A).
+     LCD: four exchanges; once all five keys are locked the phones share the
+     winner, then exchange four picks one or two outgoing shots. */
+  var LINK_ROUNDS = 5;
   var STALE_MS = 20000;
   var GONE_MS = 12000;
   var PULSE_MS = 3000;
@@ -285,12 +289,13 @@
     return rounds[String(n)] || rounds[n] || null;
   }
   function lockMs(n) {
-    if (n < 3) return 7500 + n * 4000 + 2000;
-    return 18500;
+  /* Mash through the incoming leg; lock just before that exchange's hit flash. */
+    return [9500, 13500, 17500, 18500, 19500][n] | 0;
   }
   function activeRound(ms) {
     var n;
-    for (n = 0; n < 4; n++) {
+    if (ms < 7500) return -1;
+    for (n = 0; n < LINK_ROUNDS; n++) {
       if (ms < lockMs(n)) return n;
     }
     return -1;
@@ -301,10 +306,14 @@
     local.result = w === side ? 'win' : 'loss';
   }
   function movieMs() {
-    return Date.now() - room.liveAt;
+    var elapsed = Date.now() - room.liveAt;
+    if (!local || !local.winner) {
+      if (elapsed >= 19500) return 19499;
+    }
+    return elapsed;
   }
   function settleWinner() {
-    if (!local || !room || local.winner || !local.frozen[3]) return;
+    if (!local || !room || local.winner || !local.frozen[LINK_ROUNDS - 1]) return;
     var w = root.LinkStats.tiebreak(pack('a'), pack('b'), room.seed | 0);
     applyWinner(w);
     if (side === 'a' && !winnerSent && roomId) {
@@ -316,7 +325,7 @@
     if (!local || !room || !room.liveAt || finished) return;
     var elapsed = Date.now() - room.liveAt;
     var n;
-    for (n = 0; n < 4; n++) {
+    for (n = 0; n < LINK_ROUNDS; n++) {
       if (local.frozen[n]) continue;
       if (elapsed < lockMs(n)) break;
       if (!local.keys[n]) {
@@ -384,9 +393,9 @@
       side = data.a.code === code ? 'a' : 'b';
       var existing = data.pulse && data.pulse[otherSide()];
       local = {
-        keys: [null, null, null, null],
-        frozen: [null, null, null, null],
-        hits: [false, false, false, false],
+        keys: [null, null, null, null, null],
+        frozen: [null, null, null, null, null],
+        hits: [false, false, false, false, false],
         result: '',
         winner: '',
         hpA: data.a.hp | 0,
