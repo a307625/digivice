@@ -1,4 +1,4 @@
-/* Offline cache for 數碼怪獸對打機 — v110 (partial heal shows the pain face)
+/* Offline cache for 數碼怪獸對打機 — v111 (link fight uses the original screen)
  * - Precaches every file index.html loads plus ALL device shells (WebP,
  *   ~2.4 MB), so any device works on an offline first launch.
  * - Precache requests bypass the HTTP cache (cache: 'reload'), so a new
@@ -9,7 +9,7 @@
  * - Only same-origin, non-redirected, 200 'basic' responses are cached.
  * - Old caches are deleted only after the new one is complete.
  */
-var CACHE = 'digivice-v110'; // v110 partial heal shows the pain face
+var CACHE = 'digivice-v111'; // v111 link fight uses the original screen
 var APP_SHELL = './index.html';
 var ASSETS = [
   './',

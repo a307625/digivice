@@ -1,8 +1,9 @@
 /**
  * Two-player link lobby on Firebase Realtime Database.
  * Nearest pair is matched first. No distance cap. A phone that has not
- * shared a location never writes a lobby row. The room only carries keys;
- * both phones run the same five-round rules.
+ * shared a location never writes a lobby row. The room only carries keys.
+ * A fight starts only after the other phone is in the room. Both then play
+ * the original four-exchange screen from one shared clock.
  */
 (function (root) {
   'use strict';
@@ -28,6 +29,10 @@
   var pairing = false;
   var fightStarted = false;
   var seenPulse = { val: null, at: 0 };
+  var openedAt = 0;
+  var enteredAt = 0;
+  var waitTimer = null;
+  var liveSent = 0;
 
   function configured() {
     var c = root.LINK_FIREBASE || {};
@@ -55,6 +60,9 @@
   }
   function del(path) {
     return fetch(url(path), { method: 'DELETE' }).catch(function () { return null; });
+  }
+  function get(path) {
+    return fetch(url(path)).then(function (r) { return r.json(); }).catch(function () { return null; });
   }
   function setPath(tree, path, data) {
     if (!path || path === '/') return data;
@@ -205,7 +213,8 @@
       rounds: {},
       left: { a: false, b: false },
       winner: '',
-      pulse: { a: Date.now(), b: Date.now() }
+      at: Date.now(),
+      pulse: {}
     };
     return claimEmpty('assign/' + first.code, id).then(function (okA) {
       if (!okA) return;
@@ -262,14 +271,53 @@
   function finishLocal(winner) {
     if (finished || !local) return;
     finished = true;
-    var w = winner || (room && room.winner) || '';
-    if (!w && room) {
-      w = root.LinkStats.tiebreak(pack('a'), pack('b'), room.seed | 0);
-      put('rooms/' + roomId + '/winner', w);
-    }
-    local.phase = 'result';
+    var w = winner || local.winner || (room && room.winner) || '';
+    if (!w && room) w = root.LinkStats.tiebreak(pack('a'), pack('b'), room.seed | 0);
+    if (w && roomId) put('rooms/' + roomId + '/winner', w);
     local.result = w === side ? 'win' : 'loss';
-    if (hooks.onResult) hooks.onResult(local.result);
+    if (w && hooks.onResult) hooks.onResult(local.result);
+  }
+  function roundRow(n) {
+    var rounds = room && room.rounds;
+    if (!rounds) return null;
+    return rounds[String(n)] || rounds[n] || null;
+  }
+  function lockMs(n) {
+    return n < 3 ? (7500 + n * 4000 + 2000) : 19500;
+  }
+  function sync() {
+    if (!local || !room || !room.liveAt || finished) return;
+    var ms = Date.now() - room.liveAt;
+    var n;
+    for (n = 0; n < 4; n++) {
+      if (local.frozen[n]) continue;
+      if (ms < lockMs(n)) break;
+      if (!local.keys[n]) {
+        local.keys[n] = 'A';
+        put('rooms/' + roomId + '/rounds/' + n + '/' + side, 'A');
+      }
+      var row = roundRow(n);
+      var theirs = row && row[otherSide()];
+      if (theirs !== 'A' && theirs !== 'B' && theirs !== 'C') theirs = 'A';
+      var mine = local.keys[n];
+      var ka = side === 'a' ? mine : theirs;
+      var kb = side === 'b' ? mine : theirs;
+      local.frozen[n] = { a: ka, b: kb };
+      var seed = room.seed | 0;
+      var da = root.LinkStats.swing(ka, room.a.atk, room.b.ev, room.a.attr, room.b.attr, seed, n, 'a');
+      var db = root.LinkStats.swing(kb, room.b.atk, room.a.ev, room.b.attr, room.a.attr, seed, n, 'b');
+      local.hpB = Math.max(0, local.hpB - da);
+      local.hpA = Math.max(0, local.hpA - db);
+      local.dmgA += da;
+      local.dmgB += db;
+      local.hits[n] = (side === 'a' ? db : da) > 0;
+    }
+    if (!local.winner && local.frozen[3]) {
+      local.winner = root.LinkStats.tiebreak(pack('a'), pack('b'), room.seed | 0);
+      local.result = local.winner === side ? 'win' : 'loss';
+    }
+    if (opponentGone()) finishLocal(local.winner || '');
+    else if (ms >= 26500) finishLocal(local.winner || '');
   }
   function notePulse() {
     if (!room || !side) return;
@@ -286,42 +334,43 @@
     if (room.left && room.left[other]) return true;
     return Date.now() - seenPulse.at > GONE_MS;
   }
-  function maybeResolve() {
-    if (!local || finished || !room) return;
-    if (room.winner) { finishLocal(room.winner); return; }
-    var n = local.round;
-    var row = room.rounds && room.rounds[String(n)];
-    if (!row && room.rounds) row = room.rounds[n];
-    if (row && local.applied < n && row.a && row.b) {
-      var seed = room.seed | 0;
-      var da = root.LinkStats.swing(row.a, room.a.atk, room.b.ev, room.a.attr, room.b.attr, seed, n, 'a');
-      var db = root.LinkStats.swing(row.b, room.b.atk, room.a.ev, room.b.attr, room.a.attr, seed, n, 'b');
-      local.hpB = Math.max(0, local.hpB - da);
-      local.hpA = Math.max(0, local.hpA - db);
-      local.dmgA += da;
-      local.dmgB += db;
-      local.applied = n;
-      local.lastOut = side === 'a' ? da : db;
-      local.lastIn = side === 'a' ? db : da;
-      local.phase = 'hit';
-      local.t = 0;
-    } else if (opponentGone() && !(row && row.a && row.b)) {
-      finishLocal('');
-    }
+  function livePair(data) {
+    if (!data || !data.a || !data.b || data.winner) return false;
+    if (!data.a.code || !data.b.code || data.a.code === data.b.code) return false;
+    if (data.a.code !== code && data.b.code !== code) return false;
+    if (!data.at || data.at < openedAt - 5000) return false;
+    return true;
+  }
+  function considerAssign(id) {
+    if (!opened || finished || fightStarted) return;
+    get('rooms/' + id).then(function (data) {
+      if (!opened || finished || fightStarted) return;
+      if (livePair(data)) { enterRoom(id); return; }
+      get('assign/' + code).then(function (cur) {
+        if (cur === id && opened && !fightStarted) del('assign/' + code);
+      });
+    });
   }
   function onRoom(data) {
     if (!data || !data.a || !data.b) return;
+    if (data.a.code !== code && data.b.code !== code) return;
     room = data;
     if (!local) {
       side = data.a.code === code ? 'a' : 'b';
+      var existing = data.pulse && data.pulse[otherSide()];
       local = {
-        phase: 'round', round: 0, t: 0, key: null, sent: false,
-        hpA: data.a.hp | 0, hpB: data.b.hp | 0, dmgA: 0, dmgB: 0,
-        applied: -1, lastIn: 0, lastOut: 0, result: ''
+        keys: [null, null, null, null],
+        frozen: [null, null, null, null],
+        hits: [false, false, false, false],
+        result: '',
+        winner: '',
+        hpA: data.a.hp | 0,
+        hpB: data.b.hp | 0,
+        dmgA: 0,
+        dmgB: 0
       };
-      seenPulse.at = Date.now();
-      seenPulse.val = data.pulse ? data.pulse[otherSide()] : null;
-      if (!fightStarted && hooks.onFight) { fightStarted = true; hooks.onFight(); }
+      seenPulse.val = existing == null ? null : existing;
+      seenPulse.at = existing == null ? 0 : Date.now();
       if (pulseTimer) clearInterval(pulseTimer);
       pulseTimer = setInterval(function () {
         if (!roomId || !side || finished) return;
@@ -331,15 +380,60 @@
       }, PULSE_MS);
     }
     notePulse();
-    maybeResolve();
+    if (!data.liveAt && side === 'a' && seenPulse.at) {
+      if (!liveSent || Date.now() - liveSent > 2000) {
+        liveSent = Date.now();
+        put('rooms/' + roomId + '/liveAt', Date.now());
+      }
+    }
+    if (data.liveAt && !fightStarted) {
+      fightStarted = true;
+      if (waitTimer) { clearInterval(waitTimer); waitTimer = null; }
+      if (hooks.onFight) hooks.onFight();
+    }
+    sync();
+  }
+  function leaveUnstarted() {
+    var stale = roomId;
+    if (waitTimer) { clearInterval(waitTimer); waitTimer = null; }
+    if (roomES) { roomES.close(); roomES = null; }
+    if (pulseTimer) { clearInterval(pulseTimer); pulseTimer = null; }
+    roomId = '';
+    room = null;
+    local = null;
+    side = '';
+    fightStarted = false;
+    seenPulse.val = null;
+    seenPulse.at = 0;
+    if (stale) del('rooms/' + stale);
+    if (code) del('assign/' + code);
+    if (hooks.onStatus) hooks.onStatus('對方沒有進來。繼續等下一個人。');
+    put('lobby/' + code, myRow());
+    if (!lobbyTimer) {
+      lobbyTimer = setInterval(function () {
+        if (!opened || roomId) return;
+        put('lobby/' + code, myRow());
+        tryPair();
+      }, 5000);
+    }
   }
   function enterRoom(id) {
     if (!id || (roomId === id && roomES)) return;
     roomId = id;
-    if (lobbyTimer) { clearInterval(lobbyTimer); lobbyTimer = null; }
+    enteredAt = Date.now();
+    liveSent = 0;
     if (roomES) roomES.close();
     roomES = listen('rooms/' + id, onRoom);
-    if (hooks.onStatus) hooks.onStatus('已接上，開始對打');
+    if (waitTimer) clearInterval(waitTimer);
+    waitTimer = setInterval(function () {
+      if (!opened || fightStarted || finished) {
+        clearInterval(waitTimer);
+        waitTimer = null;
+        return;
+      }
+      if (Date.now() - enteredAt > 15000) leaveUnstarted();
+    }, 1000);
+    if (hooks.onStatus) hooks.onStatus('等人進來');
   }
   function open(opts) {
     close(false);
@@ -355,12 +449,16 @@
     loc = { lat: opts.loc.lat, lng: opts.loc.lng };
     hooks = opts;
     opened = true;
+    openedAt = Date.now();
     finished = false;
     fightStarted = false;
     room = null;
     roomId = '';
     local = null;
     side = '';
+    seenPulse.val = null;
+    seenPulse.at = 0;
+    liveSent = 0;
     put('lobby/' + code, myRow());
     if (hooks.onStatus) hooks.onStatus('已進名單。距離近的人先配對。');
     lobbyES = listen('lobby', function (data) {
@@ -369,7 +467,7 @@
       tryPair();
     });
     assignES = listen('assign/' + code, function (id) {
-      if (typeof id === 'string' && id) enterRoom(id);
+      if (typeof id === 'string' && id) considerAssign(id);
     });
     lobbyTimer = setInterval(function () {
       if (!opened || roomId) return;
@@ -382,64 +480,51 @@
     }, 5000);
   }
   function close(markLeft) {
-    if (markLeft && local && room && !finished) {
+    if (markLeft && local && room && room.liveAt && !finished) {
       var body = {};
       body[side] = true;
       patch('rooms/' + roomId + '/left', body);
-      finishLocal('');
+      finishLocal(local.winner || '');
       return;
     }
     if (pulseTimer) { clearInterval(pulseTimer); pulseTimer = null; }
     if (lobbyTimer) { clearInterval(lobbyTimer); lobbyTimer = null; }
-    if (opened && code) del('lobby/' + code);
+    if (waitTimer) { clearInterval(waitTimer); waitTimer = null; }
+    if (code) {
+      del('assign/' + code);
+      del('lobby/' + code);
+    }
+    if (roomId) del('rooms/' + roomId);
     if (lobbyES) { lobbyES.close(); lobbyES = null; }
     if (assignES) { assignES.close(); assignES = null; }
     if (roomES) { roomES.close(); roomES = null; }
     opened = false;
+    roomId = '';
+    room = null;
   }
   function press(key) {
-    if (!local || finished || local.phase !== 'round' || local.key) return;
+    if (!local || finished || !room || !room.liveAt) return;
     if (key !== 'A' && key !== 'B' && key !== 'C') return;
-    local.key = key;
-  }
-  function animTick() {
-    if (!local || finished) return;
-    if (local.phase === 'round') {
-      local.t++;
-      if (local.t >= 8 && !local.sent) {
-        local.sent = true;
-        put('rooms/' + roomId + '/rounds/' + local.round + '/' + side, local.key || 'A');
-        local.phase = 'wait';
-      }
-    } else if (local.phase === 'hit') {
-      local.t++;
-      if (local.t >= 4) {
-        if (local.round >= 4) finishLocal(room && room.winner);
-        else {
-          local.round++;
-          local.t = 0;
-          local.key = null;
-          local.sent = false;
-          local.phase = 'round';
-        }
-      }
-    } else if (local.phase === 'wait') {
-      maybeResolve();
+    var ms = Date.now() - room.liveAt;
+    var n;
+    for (n = 0; n < 4; n++) {
+      if (local.keys[n]) continue;
+      if (ms >= lockMs(n)) return;
+      local.keys[n] = key;
+      put('rooms/' + roomId + '/rounds/' + n + '/' + side, key);
+      return;
     }
   }
+  function animTick() { sync(); }
   function view() {
-    if (!local || !room) return null;
+    sync();
+    if (!local || !room || !room.liveAt || finished) return null;
     var foe = side === 'a' ? room.b : room.a;
     return {
-      phase: local.phase,
-      t: local.t,
-      round: local.round,
+      ms: Date.now() - room.liveAt,
       foe: foe && foe.mon,
-      hpSelf: side === 'a' ? local.hpA : local.hpB,
-      hpFoe: side === 'a' ? local.hpB : local.hpA,
-      lastIn: local.lastIn,
-      lastOut: local.lastOut,
-      result: local.result
+      result: local.result,
+      hits: local.hits
     };
   }
 

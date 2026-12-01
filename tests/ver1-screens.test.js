@@ -221,8 +221,10 @@ console.log('10) 1997 battle: banner, four rounds, shot steps, suns / loss marks
   eq(ph(21500, true), 'hit', 'the winner still flashes on the last hit');
   eq(ph(23500, true), 'result', 'result after four rounds');
   ok(/battle97Done\(battle97Clock\(\)\)/.test(ui), 'battle ends on the real-LCD clock');
-  ok(/8 - step \* 4, false/.test(ui), 'outgoing attack steps left and stays right-pointing');
-  ok(/-4 \+ step \* 4, true/.test(ui), 'incoming attack steps right, flipped');
+  ok(/8 - step \* 4, 0, false/.test(ui), 'outgoing attack steps left and stays right-pointing');
+  ok(/-4 \+ step \* 4, 0, true/.test(ui), 'incoming attack steps right, flipped');
+  ok(/round === 3 && !win/.test(ui), 'the loser fires a second shot on the fourth exchange');
+  ok(/round === 3 && win/.test(ui), 'the winner receives that second shot');
   ok(/four\(win \? sun : lossMark\)/.test(ui), 'win blinks four suns, loss blinks four corner marks');
 }
 

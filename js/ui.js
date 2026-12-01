@@ -1708,7 +1708,7 @@
     ctx.fillStyle = INK;
     for (var r = 0; r < rows.length; r++) {
       for (var c = 0; c < rows[r].length; c++) {
-        if (rows[r].charAt(c) === '1') ctx.fillRect(fx(col + c), fy(row + r), DOT, DOT);
+        if (rows[r].charAt(c) === '1' || rows[r].charAt(c) === '#') ctx.fillRect(fx(col + c), fy(row + r), DOT, DOT);
       }
     }
   }
@@ -1907,7 +1907,9 @@
      (x = 8, 4, 0, -4, art stays right-pointing), the foe's attack steps
      in from the left flipped (x = -4, 0, 4, 8), then the two full-screen
      hit pictures alternate at 200 ms. The loser skips the last hit flash.
-     Win blinks four round suns; loss blinks the four corner marks. */
+     On the fourth exchange the loser fires a second copy eight dots lower;
+     the winner still fires one, so the winner's incoming flight is the
+     pair. Win blinks four round suns; loss blinks the four corner marks. */
   var BATTLE97_MS = 26500;
   var SUN_DOTS = ['1001001', '0101010', '0011100', '1111111', '0011100', '0101010', '1001001'];
   /* v96: 1997 system glyphs in official Digital Monster COLOR colours
@@ -2095,17 +2097,22 @@
       drawDots(rows, 0, 0); drawDots(rows, 24, 0);
       drawDots(rows, 0, 8); drawDots(rows, 24, 8);
     }
-    function shotAt(name, col, flip) {
+    function shotAt(name, col, y, flip) {
       ctx.save();
       ctx.beginPath();
       ctx.rect(fx(0), fy(0), 32 * DOT, 16 * DOT);
       ctx.clip();
-      blitItem(name, fx(col), fy(0), ITEM, flip);
+      blitItem(name, fx(col), fy(y), ITEM, flip);
       ctx.restore();
     }
     if (ph === 'banner') { drawDots(banner, 0, 0); return; }
     if (ph === 'vs') { drawDots(vs, 0, 0); return; }
     if (ph === 'hit') {
+      var hitRound = Math.floor((ms - 7500) / 4000);
+      if (battleFx.hits && !battleFx.hits[hitRound]) {
+        blitMon(self, fx(17), fy(0), MON, 'idle0', false);
+        return;
+      }
       var bu = (ms - 7500) % 4000 - 2000;
       drawDots((Math.floor(bu / 200) % 2) === 0 ? burstA : burstB, 0, 0);
       return;
@@ -2122,14 +2129,18 @@
       return;
     }
     var step = 0;
+    var round = 0;
     if (ph === 'shot' || ph === 'incoming') {
       var rel = (ms - 7500) % 4000;
       var local = ph === 'shot' ? rel : rel - 1000;
       step = Math.min(3, Math.floor(local / 250));
+      round = Math.floor((ms - 7500) / 4000);
     }
     blitMon(self, fx(16), fy(0), MON, ph === 'shot' ? 'attack' : 'idle0', false);
-    if (ph === 'shot') shotAt(attackItem(self), 8 - step * 4, false);
-    else if (ph === 'incoming') shotAt(attackItem(battleFx.foe), -4 + step * 4, true);
+    if (ph === 'shot') shotAt(attackItem(self), 8 - step * 4, 0, false);
+    if (ph === 'shot' && round === 3 && !win) shotAt(attackItem(self), 8 - step * 4, 8, false);
+    if (ph === 'incoming') shotAt(attackItem(battleFx.foe), -4 + step * 4, 0, true);
+    if (ph === 'incoming' && round === 3 && win) shotAt(attackItem(battleFx.foe), -4 + step * 4, 8, true);
   }
 
   function drawHpTicks(x, y, hp, maxHp) {
@@ -2189,34 +2200,17 @@
   function drawLinkBattle() {
     lcdBg();
     var v = window.LinkRoom && window.LinkRoom.view();
-    var self = state && state.mon;
-    var foe = v && v.foe;
-    if (!v || !self || !foe) return;
-    var I = items();
-    var hop = (animTick() % 2) === 1;
-    if (v.phase === 'result') {
-      var win = v.result === 'win';
-      blitMon(self, fx(16), fy(0) + (win && hop ? -DOT : 0), MON, win ? 'happy' : 'angry', false);
-      blitMon(foe, fx(0), fy(0) + (!win && hop ? -DOT : 0), MON, win ? 'angry' : 'happy', true);
-      return;
-    }
-    var hitting = v.phase === 'hit';
-    var acting = !hitting && v.t >= 2;
-    var selfDodge = hitting && !(v.lastIn > 0);
-    var foeDodge = hitting && !(v.lastOut > 0);
-    var sideStep = (v.t % 2) === 0 ? DOT : 0;
-    blitMon(self, fx(16) + (selfDodge ? sideStep : 0), fy(0), MON, hitting ? (selfDodge ? 'idle0' : 'hurt') : (acting ? 'attack' : 'idle0'), false);
-    blitMon(foe, fx(0) - (foeDodge ? sideStep : 0), fy(0), MON, hitting ? (foeDodge ? 'idle0' : 'hurt') : (acting ? 'attack' : 'idle0'), true);
-    if (acting) {
-      var u = Math.min(1, (v.t - 2) / 5);
-      drawShot(false, u, 6, self);
-      drawShot(true, u, 6, foe);
-    }
-    if (I && I.drawSmallNumber) {
-      I.drawSmallNumber(ctx, v.hpFoe | 0, fx(0), fy(0), 1);
-      var digits = String(v.hpSelf | 0).length;
-      I.drawSmallNumber(ctx, v.hpSelf | 0, fx(32 - digits * 4), fy(0), 1);
-    }
+    if (!v || !(state && state.mon) || !v.foe) return;
+    var prev = battleFx;
+    battleFx = {
+      ms: v.ms,
+      foe: v.foe,
+      result: v.result === 'win' ? 'win' : 'loss',
+      hits: v.hits,
+      at: 0
+    };
+    drawBattle1997();
+    battleFx = prev;
   }
 
   function drawBattleFx() {
