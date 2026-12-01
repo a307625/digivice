@@ -33,6 +33,7 @@
   var enteredAt = 0;
   var waitTimer = null;
   var liveSent = 0;
+  var winnerSent = false;
 
   function configured() {
     var c = root.LINK_FIREBASE || {};
@@ -283,15 +284,29 @@
     return rounds[String(n)] || rounds[n] || null;
   }
   function lockMs(n) {
-    return n < 3 ? (7500 + n * 4000 + 2000) : 19500;
+    if (n < 3) return 7500 + n * 4000 + 2000;
+    return 18500;
+  }
+  function applyWinner(w) {
+    if (!local || !w || local.winner) return;
+    local.winner = w;
+    local.result = w === side ? 'win' : 'loss';
+  }
+  function movieMs() {
+    var elapsed = Date.now() - room.liveAt;
+    if (local.result) {
+      if (local.skew == null) local.skew = Math.max(0, elapsed - 19500);
+      return elapsed - local.skew;
+    }
+    return Math.min(elapsed, 19499);
   }
   function sync() {
     if (!local || !room || !room.liveAt || finished) return;
-    var ms = Date.now() - room.liveAt;
+    var elapsed = Date.now() - room.liveAt;
     var n;
     for (n = 0; n < 4; n++) {
       if (local.frozen[n]) continue;
-      if (ms < lockMs(n)) break;
+      if (elapsed < lockMs(n)) break;
       if (!local.keys[n]) {
         local.keys[n] = 'A';
         put('rooms/' + roomId + '/rounds/' + n + '/' + side, 'A');
@@ -312,12 +327,14 @@
       local.dmgB += db;
       local.hits[n] = (side === 'a' ? db : da) > 0;
     }
-    if (!local.winner && local.frozen[3]) {
-      local.winner = root.LinkStats.tiebreak(pack('a'), pack('b'), room.seed | 0);
-      local.result = local.winner === side ? 'win' : 'loss';
+    if (room.winner) applyWinner(room.winner);
+    else if (side === 'a' && local.frozen[3] && !winnerSent) {
+      winnerSent = true;
+      applyWinner(root.LinkStats.tiebreak(pack('a'), pack('b'), room.seed | 0));
+      put('rooms/' + roomId + '/winner', local.winner);
     }
     if (opponentGone()) finishLocal(local.winner || '');
-    else if (ms >= 26500) finishLocal(local.winner || '');
+    else if (movieMs() >= 26500) finishLocal(local.winner || '');
   }
   function notePulse() {
     if (!room || !side) return;
@@ -422,6 +439,7 @@
     roomId = id;
     enteredAt = Date.now();
     liveSent = 0;
+    winnerSent = false;
     if (roomES) roomES.close();
     roomES = listen('rooms/' + id, onRoom);
     if (waitTimer) clearInterval(waitTimer);
@@ -459,6 +477,7 @@
     seenPulse.val = null;
     seenPulse.at = 0;
     liveSent = 0;
+    winnerSent = false;
     put('lobby/' + code, myRow());
     if (hooks.onStatus) hooks.onStatus('已進名單。距離近的人先配對。');
     lobbyES = listen('lobby', function (data) {
@@ -521,7 +540,7 @@
     if (!local || !room || !room.liveAt || finished) return null;
     var foe = side === 'a' ? room.b : room.a;
     return {
-      ms: Date.now() - room.liveAt,
+      ms: movieMs(),
       foe: foe && foe.mon,
       result: local.result,
       hits: local.hits
