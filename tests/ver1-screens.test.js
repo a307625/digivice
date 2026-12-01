@@ -217,15 +217,19 @@ console.log('10) 1997 battle: banner, four rounds, shot steps, suns / loss marks
   eq(ph(7500, true), 'shot', 'first attack leaves');
   eq(ph(8500, true), 'incoming', 'foe attack comes in');
   eq(ph(9500, true), 'hit', 'hit flash');
-  eq(ph(21500, false), 'hold', 'the loser skips the last hit flash');
-  eq(ph(21500, true), 'hit', 'the winner still flashes on the last hit');
-  eq(ph(23500, true), 'result', 'result after four rounds');
+  eq(ph(21500, false, true), 'hold', 'the loser skips the last hit flash');
+  eq(ph(21500, true, false), 'hit', 'the winner still flashes on the last hit');
+  eq(ph(23500, true, false), 'result', 'result after four rounds');
+  eq(ph(23500, false, false), 'hold', 'no corner marks until win or loss is known');
   ok(/battle97Done\(battle97Clock\(\)\)/.test(ui), 'battle ends on the real-LCD clock');
   ok(/8 - step \* 4, 0, false/.test(ui), 'outgoing attack steps left and stays right-pointing');
   ok(/-4 \+ step \* 4, 0, true/.test(ui), 'incoming attack steps right, flipped');
   ok(/ph === 'shot' && round === 3 && win/.test(ui), 'the winner fires a second shot on the fourth exchange');
-  ok(/ph === 'incoming' && round === 3 && !win/.test(ui), 'the loser receives that second shot');
+  ok(/ph === 'incoming' && round === 3 && loss/.test(ui), 'the loser receives that second shot');
   ok(/four\(win \? sun : lossMark\)/.test(ui), 'win blinks four suns, loss blinks four corner marks');
+  ok(/v\.result === 'win' \|\| v\.result === 'loss'/.test(ui), 'link battle never treats empty result as loss');
+  ok(/if \(!is1997Brick\(\)\) \{[\s\S]*playPose\(battleFx\.result/.test(ui), '1997 CPU battle skips the second pose hop');
+  ok(/if \(is1997Brick\(\)\) linkBattleDone = true/.test(ui), '1997 link fight ends on the LCD timeline');
 }
 
 console.log('11) lights off, heal sun, grave number, integer dots');

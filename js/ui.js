@@ -1949,18 +1949,18 @@
   var FLUSH97_STEPS = 40;
   var FLUSH97_HAPPY_MS = 3000;
   var LCD_LIGHT = '#e8eef0';
-  function battle97Phase(ms, win) {
+  function battle97Phase(ms, win, loss) {
     if (ms < 3000) return 'banner';
     if (ms < 5500) return 'intro';
     if (ms < 6500) return 'vs';
     if (ms < 7500) return 'ready';
     var rel = ms - 7500;
     var round = Math.floor(rel / 4000);
-    if (round >= 4) return 'result';
+    if (round >= 4) return (win || loss) ? 'result' : 'hold';
     var u = rel - round * 4000;
     if (u < 1000) return 'shot';
     if (u < 2000) return 'incoming';
-    if (u < 3000) return (round === 3 && !win) ? 'hold' : 'hit';
+    if (u < 3000) return (round === 3 && loss) ? 'hold' : 'hit';
     return 'hold';
   }
   function battle97Done(ms) { return ms >= BATTLE97_MS; }
@@ -2018,7 +2018,8 @@
       : (battleFx && battleFx.at) ? (Date.now() - battleFx.at)
       : (((battleFx && battleFx.t) || 0) * 500);
     var win = battleFx.result === 'win';
-    var ph = battle97Phase(ms, win);
+    var loss = battleFx.result === 'loss';
+    var ph = battle97Phase(ms, win, loss);
     var banner = [
       '##....##.....#...#.....#....#..#',
       '###..####...###.###...###..##.##',
@@ -2128,6 +2129,10 @@
       if (on) four(win ? sun : lossMark);
       return;
     }
+    if (ph === 'hold' && ms >= 23500) {
+      blitMon(self, fx(8), fy(0), MON, 'idle0', false);
+      return;
+    }
     var step = 0;
     var round = 0;
     if (ph === 'shot' || ph === 'incoming') {
@@ -2140,7 +2145,7 @@
     if (ph === 'shot') shotAt(attackItem(self), 8 - step * 4, 0, false);
     if (ph === 'shot' && round === 3 && win) shotAt(attackItem(self), 8 - step * 4, 8, false);
     if (ph === 'incoming') shotAt(attackItem(battleFx.foe), -4 + step * 4, 0, true);
-    if (ph === 'incoming' && round === 3 && !win) shotAt(attackItem(battleFx.foe), -4 + step * 4, 8, true);
+    if (ph === 'incoming' && round === 3 && loss) shotAt(attackItem(battleFx.foe), -4 + step * 4, 8, true);
   }
 
   function drawHpTicks(x, y, hp, maxHp) {
@@ -2197,15 +2202,20 @@
     }
   }
 
+  var linkBattleDone = false;
   function drawLinkBattle() {
     lcdBg();
     var v = window.LinkRoom && window.LinkRoom.view();
-    if (!v || !(state && state.mon) || !v.foe) return;
+    if (!v || !(state && state.mon) || !v.foe) {
+      if (linkBattleDone) view = 'play';
+      return;
+    }
     var prev = battleFx;
+    var res = v.result === 'win' || v.result === 'loss' ? v.result : '';
     battleFx = {
       ms: v.ms,
       foe: v.foe,
-      result: v.result === 'win' ? 'win' : 'loss',
+      result: res,
       hits: v.hits,
       at: 0
     };
@@ -3024,8 +3034,9 @@
   function finishBattleFx() {
     view = 'play';
     battleFx.active = false;
-    // The icon and the battle-list row stay where the fight started.
-    playPose(battleFx.result === 'win' ? 'happy' : 'angry', 2000, 'battle');
+    if (!is1997Brick()) {
+      playPose(battleFx.result === 'win' ? 'happy' : 'angry', 2000, 'battle');
+    }
   }
 
   function confirmSel() {
@@ -3958,18 +3969,21 @@
     }).join('');
   }
   function beginLinkFight() {
+    linkBattleDone = false;
     view = 'link';
     hideAllOverlays();
   }
   function endLinkFight(result) {
     if (result !== 'win' && result !== 'loss') return;
-    if (view !== 'link') view = 'link';
     var rec = window.Engine.recordBattle(state, result);
     persist();
-    view = 'play';
     if (window.LinkRoom) window.LinkRoom.close(false);
     if (rec && rec.ok === false) toast('勝負已定，但這隻沒記入戰績');
-    else playPose(result === 'win' ? 'happy' : 'angry', 2000, 'battle');
+    if (is1997Brick()) linkBattleDone = true;
+    else {
+      view = 'play';
+      if (rec && rec.ok !== false) playPose(result === 'win' ? 'happy' : 'angry', 2000, 'battle');
+    }
   }
   function startLobby() {
     var mine = $('lobby-mycode');

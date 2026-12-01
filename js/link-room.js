@@ -14,6 +14,7 @@
      mash the next round during the previous exchange. Locks default to A when
      idle; the LCD clock never waits on the network. */
   var LINK_ROUNDS = 4;
+  var BATTLE97_MS = 26500;
   var STALE_MS = 20000;
   var GONE_MS = 12000;
   var PULSE_MS = 3000;
@@ -283,7 +284,12 @@
     if (!w && room) w = root.LinkStats.tiebreak(pack('a'), pack('b'), room.seed | 0);
     if (w && roomId) put('rooms/' + roomId + '/winner', w);
     local.result = w === side ? 'win' : 'loss';
-    if (w && hooks.onResult) hooks.onResult(local.result);
+  }
+  function notifyResultIfReady() {
+    if (!local || !finished || local.notified || !local.result) return;
+    if (movieMs() < BATTLE97_MS) return;
+    local.notified = true;
+    if (hooks.onResult) hooks.onResult(local.result);
   }
   function roundRow(n) {
     var rounds = room && room.rounds;
@@ -323,36 +329,39 @@
     }
   }
   function sync() {
-    if (!local || !room || !room.liveAt || finished) return;
-    var elapsed = Date.now() - room.liveAt;
-    var n;
-    for (n = 0; n < LINK_ROUNDS; n++) {
-      if (local.frozen[n]) continue;
-      if (elapsed < lockMs(n)) break;
-      if (!local.keys[n]) {
-        local.keys[n] = 'A';
-        put('rooms/' + roomId + '/rounds/' + n + '/' + side, 'A');
+    if (!local || !room || !room.liveAt) return;
+    if (!finished) {
+      var elapsed = Date.now() - room.liveAt;
+      var n;
+      for (n = 0; n < LINK_ROUNDS; n++) {
+        if (local.frozen[n]) continue;
+        if (elapsed < lockMs(n)) break;
+        if (!local.keys[n]) {
+          local.keys[n] = 'A';
+          put('rooms/' + roomId + '/rounds/' + n + '/' + side, 'A');
+        }
+        var row = roundRow(n);
+        var theirs = row && row[otherSide()];
+        if (theirs !== 'A' && theirs !== 'B' && theirs !== 'C') theirs = 'A';
+        var mine = local.keys[n];
+        var ka = side === 'a' ? mine : theirs;
+        var kb = side === 'b' ? mine : theirs;
+        local.frozen[n] = { a: ka, b: kb };
+        var seed = room.seed | 0;
+        var da = root.LinkStats.swing(ka, room.a.atk, room.b.ev, room.a.attr, room.b.attr, seed, n, 'a');
+        var db = root.LinkStats.swing(kb, room.b.atk, room.a.ev, room.b.attr, room.a.attr, seed, n, 'b');
+        local.hpB = Math.max(0, local.hpB - da);
+        local.hpA = Math.max(0, local.hpA - db);
+        local.dmgA += da;
+        local.dmgB += db;
+        local.hits[n] = (side === 'a' ? db : da) > 0;
       }
-      var row = roundRow(n);
-      var theirs = row && row[otherSide()];
-      if (theirs !== 'A' && theirs !== 'B' && theirs !== 'C') theirs = 'A';
-      var mine = local.keys[n];
-      var ka = side === 'a' ? mine : theirs;
-      var kb = side === 'b' ? mine : theirs;
-      local.frozen[n] = { a: ka, b: kb };
-      var seed = room.seed | 0;
-      var da = root.LinkStats.swing(ka, room.a.atk, room.b.ev, room.a.attr, room.b.attr, seed, n, 'a');
-      var db = root.LinkStats.swing(kb, room.b.atk, room.a.ev, room.b.attr, room.a.attr, seed, n, 'b');
-      local.hpB = Math.max(0, local.hpB - da);
-      local.hpA = Math.max(0, local.hpA - db);
-      local.dmgA += da;
-      local.dmgB += db;
-      local.hits[n] = (side === 'a' ? db : da) > 0;
-    }
-    if (room.winner) applyWinner(room.winner);
-    settleWinner();
-    if (opponentGone()) finishLocal(local.winner || '');
-    else if (movieMs() >= 26500) finishLocal(local.winner || '');
+      if (room.winner) applyWinner(room.winner);
+      settleWinner();
+      if (opponentGone()) finishLocal(local.winner || '');
+      else if (movieMs() >= BATTLE97_MS) finishLocal(local.winner || '');
+    } else if (room && room.winner) applyWinner(room.winner);
+    notifyResultIfReady();
   }
   function notePulse() {
     if (!room || !side) return;
@@ -399,6 +408,7 @@
         hits: [false, false, false, false],
         result: '',
         winner: '',
+        notified: false,
         hpA: data.a.hp | 0,
         hpB: data.b.hp | 0,
         dmgA: 0,
@@ -551,13 +561,15 @@
   function animTick() { sync(); }
   function view() {
     sync();
-    if (!local || !room || !room.liveAt || finished) return null;
+    if (!local || !room || !room.liveAt) return null;
+    if (finished && local.notified) return null;
     var foe = side === 'a' ? room.b : room.a;
     return {
       ms: movieMs(),
       foe: foe && foe.mon,
       result: local.result,
-      hits: local.hits
+      hits: local.hits,
+      finished: finished
     };
   }
 
