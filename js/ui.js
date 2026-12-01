@@ -1907,8 +1907,8 @@
      (x = 8, 4, 0, -4, art stays right-pointing), the foe's attack steps
      in from the left flipped (x = -4, 0, 4, 8), then the two full-screen
      hit pictures alternate at 200 ms. The loser skips the last hit flash.
-     On the fourth exchange the loser fires a second copy eight dots lower;
-     the winner still fires one, so the winner's incoming flight is the
+     On the fourth exchange the winner fires a second copy eight dots lower;
+     the loser still fires one, so the loser's incoming flight is the
      pair. Win blinks four round suns; loss blinks the four corner marks. */
   var BATTLE97_MS = 26500;
   var SUN_DOTS = ['1001001', '0101010', '0011100', '1111111', '0011100', '0101010', '1001001'];
@@ -2138,9 +2138,9 @@
     }
     blitMon(self, fx(16), fy(0), MON, ph === 'shot' ? 'attack' : 'idle0', false);
     if (ph === 'shot') shotAt(attackItem(self), 8 - step * 4, 0, false);
-    if (ph === 'shot' && round === 3 && !win) shotAt(attackItem(self), 8 - step * 4, 8, false);
+    if (ph === 'shot' && round === 3 && win) shotAt(attackItem(self), 8 - step * 4, 8, false);
     if (ph === 'incoming') shotAt(attackItem(battleFx.foe), -4 + step * 4, 0, true);
-    if (ph === 'incoming' && round === 3 && win) shotAt(attackItem(battleFx.foe), -4 + step * 4, 8, true);
+    if (ph === 'incoming' && round === 3 && !win) shotAt(attackItem(battleFx.foe), -4 + step * 4, 8, true);
   }
 
   function drawHpTicks(x, y, hp, maxHp) {
