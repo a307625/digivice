@@ -114,6 +114,31 @@
     return rng() < chance ? 'win' : 'loss';
   }
 
+  /* Firmware 0x0D7A: initiator wins when the battle RNG beats (16−t)/16.
+     Build per-round hit flashes for the 26.5 s LCD (does not change outcome). */
+  function build1997CpuHits(result, seed) {
+    var rng = mulberry((seed ^ 0x97a5d) >>> 0);
+    var win = result === 'win';
+    var hits = [];
+    var n;
+    for (n = 0; n < 4; n++) {
+      if (n < 3) hits.push(rng() < 0.45);
+      else hits.push(win ? rng() < 0.35 : false);
+    }
+    return hits;
+  }
+
+  function start1997CpuBattle(selfId, foeId, selfExtra, foeExtra, seed) {
+    seed = (seed >>> 0) || 0;
+    var result = resolveBattle(selfId, foeId, seed, selfExtra, foeExtra);
+    return {
+      seed: seed,
+      result: result,
+      foe: foeId,
+      hits: build1997CpuHits(result, seed)
+    };
+  }
+
   /* DM20 single battle "!" charge (v32). Humulos: the mash sets the attack
      order Weak < Strong < Double Weak < Double Strong < Critical; Wikimon:
      about 10 presses gives the Critical order. Tiers 0–4 by presses; only the
@@ -387,6 +412,8 @@
 
   root.Battle = {
     resolveBattle: resolveBattle,
+    start1997CpuBattle: start1997CpuBattle,
+    build1997CpuHits: build1997CpuHits,
     resolveDm20: resolveDm20,
     dm20SinglePattern: dm20SinglePattern,
     dm20BattlePower: dm20BattlePower,

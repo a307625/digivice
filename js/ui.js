@@ -2216,6 +2216,7 @@
 
   var linkBattleDone = false;
   var linkEndPending = false;
+  var cpuBattleCloseAt = 0;
   function drawLinkBattle() {
     lcdBg();
     var v = window.LinkRoom && window.LinkRoom.view();
@@ -3006,11 +3007,17 @@
     if (isTag && charge.shots && window.Battle.chargeBoost) boost += window.Battle.chargeBoost(4);
     if (charge.shotBonus) boost += charge.shotBonus;
     if (boost) selfSnap.enhancement = (selfSnap.enhancement || 0) + boost;
-    var result = window.Battle.resolveBattle(state.mon, foe, Date.now() >>> 0, selfSnap, { mon: foe, enhancement: 0 });
+    var seed = Date.now() >>> 0;
+    var foeExtra = { enhancement: 0 };
+    var fight = window.Battle.start1997CpuBattle(state.mon, foe, selfSnap, foeExtra, seed);
     hideAllOverlays();
-    battleFx = { t: 0, at: Date.now(), foe: foe, result: result, active: true, shots: charge.shots || null, recorded: false };
+    cpuBattleCloseAt = 0;
+    battleFx = {
+      t: 0, at: Date.now(), foe: fight.foe, result: fight.result, hits: fight.hits,
+      seed: fight.seed, active: true, shots: charge.shots || null, recorded: false
+    };
     view = 'battle';
-    if (isTag && result === 'win') window.Engine.addTagWin(state);
+    if (isTag && fight.result === 'win') window.Engine.addTagWin(state);
     persist();
   }
 
@@ -3544,7 +3551,6 @@
     }
     /* evo / dying, and DM20 battles, advance on the 2 Hz clock above.
        The 1997 battle follows the real-LCD millisecond trace. */
-    if (view === 'battle' && is1997Brick() && battleFx.active && battle97Done(battle97Clock())) finishBattleFx();
     // Official idle timeout: 60s returns menus 2–8 to home (disassembly 0x0866)
     if (!anyOverlay() && sel >= 0 && view === 'play' && Date.now() - lastKeyAt > 60000) sel = -1;
     // v90 (Eric: follow the original): the same idle count also closes any
@@ -3554,6 +3560,16 @@
     if (!anyOverlay() && Date.now() - lastKeyAt > 60000) v1IdleHome();
 
     draw();
+    if (view === 'battle' && is1997Brick() && battleFx.active) {
+      var ms97 = battle97Clock();
+      if (ms97 >= BATTLE97_MS) {
+        if (!cpuBattleCloseAt) cpuBattleCloseAt = Date.now() + 500;
+        if (Date.now() >= cpuBattleCloseAt) {
+          cpuBattleCloseAt = 0;
+          finishBattleFx();
+        }
+      }
+    }
   }
 
   /* ---- save / steps / pvp (extra functions) ---- */
