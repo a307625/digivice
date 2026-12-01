@@ -277,13 +277,28 @@
       attr: c.attr, stage: c.stage, train: c.train, wins: c.wins
     };
   }
+  function battleLocked() {
+    return !!(local && local.frozen && local.frozen[LINK_ROUNDS - 1]);
+  }
+  function commitBattleOutcome() {
+    if (!local || !room || !battleLocked()) return '';
+    var w = root.LinkStats.tiebreak(pack('a'), pack('b'), room.seed | 0);
+    local.winner = w;
+    local.result = w === side ? 'win' : 'loss';
+    if (side === 'a' && w && roomId && !winnerSent) {
+      winnerSent = true;
+      put('rooms/' + roomId + '/winner', w);
+    }
+    return w;
+  }
   function finishLocal(winner) {
     if (finished || !local) return;
+    commitBattleOutcome();
     finished = true;
-    var w = winner || local.winner || (room && room.winner) || '';
+    var w = winner || local.winner || '';
     if (!w && room) w = root.LinkStats.tiebreak(pack('a'), pack('b'), room.seed | 0);
-    if (w && roomId) put('rooms/' + roomId + '/winner', w);
-    local.result = w === side ? 'win' : 'loss';
+    if (w && roomId && room && room.winner !== w) put('rooms/' + roomId + '/winner', w);
+    if (w) local.result = w === side ? 'win' : 'loss';
   }
   function notifyResultIfReady() {
     if (!local || !finished || local.notified || !local.result) return;
@@ -311,22 +326,8 @@
     }
     return -1;
   }
-  function applyWinner(w) {
-    if (!local || !w || local.winner) return;
-    local.winner = w;
-    local.result = w === side ? 'win' : 'loss';
-  }
   function movieMs() {
     return Date.now() - room.liveAt;
-  }
-  function settleWinner() {
-    if (!local || !room || local.winner || !local.frozen[LINK_ROUNDS - 1]) return;
-    var w = root.LinkStats.tiebreak(pack('a'), pack('b'), room.seed | 0);
-    applyWinner(w);
-    if (side === 'a' && !winnerSent && roomId) {
-      winnerSent = true;
-      put('rooms/' + roomId + '/winner', w);
-    }
   }
   function sync() {
     if (!local || !room || !room.liveAt) return;
@@ -356,11 +357,10 @@
         local.dmgB += db;
         local.hits[n] = (side === 'a' ? db : da) > 0;
       }
-      if (room.winner) applyWinner(room.winner);
-      settleWinner();
+      commitBattleOutcome();
       if (opponentGone()) finishLocal(local.winner || '');
       else if (movieMs() >= BATTLE97_MS) finishLocal(local.winner || '');
-    } else if (room && room.winner) applyWinner(room.winner);
+    } else if (battleLocked()) commitBattleOutcome();
     notifyResultIfReady();
   }
   function notePulse() {
@@ -548,6 +548,11 @@
     opened = false;
     roomId = '';
     room = null;
+    local = null;
+    side = '';
+    finished = false;
+    fightStarted = false;
+    winnerSent = false;
   }
   function press(key) {
     if (!local || finished || !room || !room.liveAt) return;
@@ -562,12 +567,11 @@
   function view() {
     sync();
     if (!local || !room || !room.liveAt) return null;
-    if (finished && local.notified) return null;
     var foe = side === 'a' ? room.b : room.a;
     return {
       ms: movieMs(),
       foe: foe && foe.mon,
-      result: local.result,
+      result: battleLocked() ? local.result : '',
       hits: local.hits,
       finished: finished
     };

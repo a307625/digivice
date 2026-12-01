@@ -13,6 +13,10 @@ ok(/return 7500 \+ n \* 4000/.test(src), 'lock each round when that exchange sta
 ok(!/movieCapMs/.test(src), 'the LCD does not pause for keys');
 ok(/function movieMs\(\) \{\s*return Date\.now\(\) - room\.liveAt;\s*\}/.test(src), 'movie tracks wall clock only');
 ok(/local\.keys\[n\] = key[\s\S]{0,80}put\('rooms\/' \+ roomId/.test(src), 'last press overwrites each round');
+ok(/function commitBattleOutcome/.test(src), 'winner comes from local tiebreak after round four locks');
+ok(!/function applyWinner/.test(src), 'firebase winner does not paint the LCD early');
+ok(/result: battleLocked\(\) \? local\.result : ''/.test(src), 'no win/loss on screen until exchange four is locked');
+ok(!/finished && local\.notified\) return null/.test(src), 'LCD keeps painting until the room is closed');
 
 console.log(passed + ' passed, ' + failed + ' failed');
 if (failed) process.exit(1);

@@ -1949,6 +1949,11 @@
   var FLUSH97_STEPS = 40;
   var FLUSH97_HAPPY_MS = 3000;
   var LCD_LIGHT = '#e8eef0';
+  function normalizeBattleResult(tag) {
+    if (tag === 'win') return 'win';
+    if (tag === 'loss' || tag === 'lose') return 'loss';
+    return '';
+  }
   function battle97Phase(ms, win, loss) {
     if (ms < 3000) return 'banner';
     if (ms < 5500) return 'intro';
@@ -2017,8 +2022,9 @@
     var ms = (battleFx && typeof battleFx.ms === 'number') ? battleFx.ms
       : (battleFx && battleFx.at) ? (Date.now() - battleFx.at)
       : (((battleFx && battleFx.t) || 0) * 500);
-    var win = battleFx.result === 'win';
-    var loss = battleFx.result === 'loss';
+    var res = normalizeBattleResult(battleFx.result);
+    var win = res === 'win';
+    var loss = res === 'loss';
     var ph = battle97Phase(ms, win, loss);
     var banner = [
       '##....##.....#...#.....#....#..#',
@@ -2203,6 +2209,7 @@
   }
 
   var linkBattleDone = false;
+  var linkEndPending = false;
   function drawLinkBattle() {
     lcdBg();
     var v = window.LinkRoom && window.LinkRoom.view();
@@ -2211,7 +2218,7 @@
       return;
     }
     var prev = battleFx;
-    var res = v.result === 'win' || v.result === 'loss' ? v.result : '';
+    var res = normalizeBattleResult(v.result);
     battleFx = {
       ms: v.ms,
       foe: v.foe,
@@ -2221,6 +2228,11 @@
     };
     drawBattle1997();
     battleFx = prev;
+    if (linkEndPending && v.ms >= BATTLE97_MS) {
+      linkEndPending = false;
+      linkBattleDone = true;
+      if (window.LinkRoom) window.LinkRoom.close(false);
+    }
   }
 
   function drawBattleFx() {
@@ -3970,17 +3982,20 @@
   }
   function beginLinkFight() {
     linkBattleDone = false;
+    linkEndPending = false;
+    poseFx = { name: null, until: 0, extra: null, started: 0 };
     view = 'link';
     hideAllOverlays();
   }
   function endLinkFight(result) {
+    result = normalizeBattleResult(result);
     if (result !== 'win' && result !== 'loss') return;
     var rec = window.Engine.recordBattle(state, result);
     persist();
-    if (window.LinkRoom) window.LinkRoom.close(false);
     if (rec && rec.ok === false) toast('勝負已定，但這隻沒記入戰績');
-    if (is1997Brick()) linkBattleDone = true;
+    if (is1997Brick()) linkEndPending = true;
     else {
+      if (window.LinkRoom) window.LinkRoom.close(false);
       view = 'play';
       if (rec && rec.ok !== false) playPose(result === 'win' ? 'happy' : 'angry', 2000, 'battle');
     }
