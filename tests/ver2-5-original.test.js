@@ -177,9 +177,11 @@ for (const v of [2, 3, 4, 5]) {
   const mode = MODE[v];
   // Running screen.
   const sc = A.scene(mode, null, 0, 6, false);
-  ok(sc.some((e) => e.kind === 'text' && e.s === 'POWER'), `Ver.${v}: "POWER" on the meter screen`);
+  ok(sc.some((e) => e.kind === 'text' && e.s === 'POWER' && e.col === 3), `Ver.${v}: centered "POWER" on the meter screen`);
   if (mode === 'number') {
-    ok(sc.some((e) => e.kind === 'number' && e.n === 60) && sc.some((e) => e.kind === 'icon' && e.name === 'percent'), 'Ver.4: shows "60%" at level 6');
+    const numE = sc.find((e) => e.kind === 'number' && e.n === 60);
+    const pctE = sc.find((e) => e.kind === 'icon' && e.name === 'percent');
+    ok(!!numE && !!pctE && numE.row === 9 && pctE.row === 8, 'Ver.4: shows "60%" at level 6 with aligned rows');
     const full = A.scene(mode, null, 0, 10, false);
     ok(full.some((e) => e.kind === 'number' && e.n === 100 && e.col === 9), 'Ver.4: "100%" fits the 32-dot glass (digits from col 9, % at col 24)');
   } else {
@@ -255,6 +257,19 @@ console.log('4) the rest of Ver.1\'s rules are family-wide');
   const ch = fs.readFileSync(path.join(ROOT, 'js/clock-hold.js'), 'utf8');
   ok(/dm1997/.test(ch) && /hold: true/.test(ch), 'clock SET hold-repeat for the 1997 family');
   ok(!/#5a8a38|#c8b040/.test(ui), 'old non-DMC green / yellow meter colours removed');
+  const glyphsBlock = varBlock('GLYPHS97', '\n  };');
+  for (const v of [2, 3, 4, 5]) {
+    for (const suf of ['', '_broken']) {
+      const key = `train_v${v}${suf}`;
+      ok(glyphsBlock.indexOf(key + ':') >= 0, `Ver.${v}: distinct target glyph ${key} defined`);
+    }
+  }
+  const drawV25 = fn('drawVer25Train');
+  ok(/blitItem\(attackItem\(state\.mon\), fx\(e\.col\), fy\(e\.row\), ITEM, false\)/.test(drawV25), 'Ver.2-5: shot faces left toward the target (flip = false)');
+  const drawTgt = fn('drawV25Target');
+  ok(/var gName = 'train_v' \+ ver/.test(drawTgt), 'Ver.2-5: drawV25Target dispatches per version target');
+  const startFn = fn('startTrain');
+  ok(startFn.indexOf('state.dead') < startFn.indexOf('canTrain'), 'startTrain exits early on dead pet before canTrain refuse');
 }
 
 console.log('\n' + passed + ' passed, ' + failed + ' failed');

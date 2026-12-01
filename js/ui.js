@@ -1528,11 +1528,12 @@
   function ver25TrainScene(mode, phase, ms, level, success) {
     var o = [];
     if (!phase) {
-      o.push({ kind: 'text', s: 'POWER', col: 1, row: 1 });
+      o.push({ kind: 'text', s: 'POWER', col: 3, row: 1 });
       if (mode === 'number') {
         var n = level * 10;
         var len = String(n).length;
-        o.push({ kind: 'number', n: n, col: 24 - 5 * len, row: 8 });
+        // 7-row digits at row 9 align bottom-to-bottom with 8-row percent at row 8 (top row blank).
+        o.push({ kind: 'number', n: n, col: 24 - 5 * len, row: 9 });
         o.push({ kind: 'icon', name: 'percent', col: 24, row: 8 });
       } else {
         o.push({ kind: 'bar', level: level, col: 0, row: 9 });
@@ -1577,14 +1578,16 @@
   function drawV25Target(ver, frame, col) {
     var art = v25TargetCanvas(ver, frame);
     if (art && art.getContext) { ctx.drawImage(art, fx(col), fy(0)); return; }
-    // Placeholder: whole outline, or only its bottom when broken.
+    var gName = 'train_v' + ver + (frame === 'broken' ? '_broken' : '');
+    if (glyph97(gName)) { blitGlyph97(gName, col, 0); return; }
+    // Fallback outline only if item renderer is absent.
     drawDots(frame === 'broken' ? V25_BAG.slice(11) : V25_BAG, col, frame === 'broken' ? 11 : 0);
   }
   function drawV25Bar(level, col, row) {
     ctx.fillStyle = INK;
-    for (var x = col; x < col + 32; x++) { ctx.fillRect(fx(x), fy(row), DOT, DOT); ctx.fillRect(fx(x), fy(row + 5), DOT, DOT); }
-    for (var y = row; y <= row + 5; y++) { ctx.fillRect(fx(col), fy(y), DOT, DOT); ctx.fillRect(fx(col + 31), fy(y), DOT, DOT); }
-    for (var i = 0; i < level; i++) ctx.fillRect(fx(col + 1 + i * 3), fy(row + 2), 2 * DOT, 2 * DOT);
+    for (var x = col; x < col + 32; x++) { ctx.fillRect(fx(x), fy(row), DOT, DOT); ctx.fillRect(fx(x), fy(row + 6), DOT, DOT); }
+    for (var y = row; y <= row + 6; y++) { ctx.fillRect(fx(col), fy(y), DOT, DOT); ctx.fillRect(fx(col + 31), fy(y), DOT, DOT); }
+    for (var i = 0; i < level; i++) ctx.fillRect(fx(col + 1 + i * 3), fy(row + 2), 2 * DOT, 3 * DOT);
   }
   function drawVer25Train() {
     var I = items();
@@ -1601,7 +1604,7 @@
       else if (e.kind === 'bar') drawV25Bar(e.level, e.col, e.row);
       else if (e.kind === 'target') drawV25Target(ver, e.frame, e.col);
       else if (e.kind === 'mon') blitMon(state.mon, fx(e.x), fy(0), MON, e.frame, e.flip);
-      else if (e.kind === 'shot') blitItem(attackItem(state.mon), fx(e.col), fy(e.row), ITEM, true);
+      else if (e.kind === 'shot') blitItem(attackItem(state.mon), fx(e.col), fy(e.row), ITEM, false);
       else if (e.kind === 'burst') drawHitBurst(!!e.dark);
     }
   }
@@ -1932,7 +1935,65 @@
       frames: { idle0: ['00123200', '01232000', '12320000', '01232000', '00123200', '01232000', '12320000', '01232000',
         '00123200', '01232000', '12320000', '01232000', '00123200', '01232000', '12320000', '01232000'] }, src: 'dmc-color-534' },
     poop97: { w: 8, h: 8, pal: ['#00000000', '#6b5931ff', '#6b5a31ff', '#211508ff', '#312110ff', '#ded7ceff'],
-      frames: { idle0: ['00000001', '01000010', '12000001', '01030000', '00032000', '00034200', '03422320', '03423320'] }, src: 'dmc-color-533' }
+      frames: { idle0: ['00000001', '01000010', '12000001', '01030000', '00032000', '00034200', '03422320', '03423320'] }, src: 'dmc-color-533' },
+    // Ver.2-5 1997 training targets (8x16, left slot cols 0-7):
+    // Ver.2 hanging punching bag, Ver.3 brick wall, Ver.4 boulder, Ver.5 log tower.
+    train_v2: { w: 8, h: 16, pal: ['#00000000', '#1a1c16ff', '#6a3018ff', '#c05028ff', '#e88850ff', '#8a94a0ff'],
+      frames: { idle0: [
+        '00015000', '00051000', '00155100', '01433320',
+        '01433320', '01222220', '01443320', '01443320',
+        '01433320', '01433320', '01222220', '01433320',
+        '01333220', '00122100', '00000000', '00000000'
+      ] }, src: 'v2-sandbag' },
+    train_v2_broken: { w: 8, h: 16, pal: ['#00000000', '#1a1c16ff', '#6a3018ff', '#c05028ff', '#e88850ff', '#8a94a0ff'],
+      frames: { idle0: [
+        '00015000', '00051000', '00155100', '00120100',
+        '00000000', '00000000', '00000000', '00000000',
+        '00000000', '01001000', '01200210', '01430320',
+        '01433220', '01222210', '01322121', '00111100'
+      ] }, src: 'v2-sandbag-broken' },
+    train_v3: { w: 8, h: 16, pal: ['#00000000', '#1a1c16ff', '#7a2c1cff', '#b84830ff', '#e07858ff', '#d8ccb8ff'],
+      frames: { idle0: [
+        '00000000', '01111110', '01435431', '01325321',
+        '01555551', '01354351', '01253251', '01555551',
+        '01435431', '01325321', '01555551', '01354351',
+        '01253251', '01555551', '01435431', '01111111'
+      ] }, src: 'v3-bricks' },
+    train_v3_broken: { w: 8, h: 16, pal: ['#00000000', '#1a1c16ff', '#7a2c1cff', '#b84830ff', '#e07858ff', '#d8ccb8ff'],
+      frames: { idle0: [
+        '00000000', '00000000', '00000000', '00000000',
+        '00000000', '00000000', '00000000', '00000000',
+        '00000000', '01410000', '01210141', '01510121',
+        '01431151', '01321431', '01225321', '01111111'
+      ] }, src: 'v3-bricks-broken' },
+    train_v4: { w: 8, h: 16, pal: ['#00000000', '#1a1c16ff', '#4a525cff', '#7c8694ff', '#b8c2ceff', '#30363eff'],
+      frames: { idle0: [
+        '00000000', '00011000', '00144100', '01443210',
+        '01433221', '01335321', '14353321', '14333221',
+        '13325221', '13222521', '13222221', '12252221',
+        '12222251', '01222210', '01522510', '00111100'
+      ] }, src: 'v4-rock' },
+    train_v4_broken: { w: 8, h: 16, pal: ['#00000000', '#1a1c16ff', '#4a525cff', '#7c8694ff', '#b8c2ceff', '#30363eff'],
+      frames: { idle0: [
+        '00000000', '00000000', '00000000', '00000000',
+        '00000000', '00000000', '00000000', '00000000',
+        '00000000', '00000000', '01100000', '01410110',
+        '14311431', '13211321', '12510121', '01100010'
+      ] }, src: 'v4-rock-broken' },
+    train_v5: { w: 8, h: 16, pal: ['#00000000', '#1a1c16ff', '#4a2810ff', '#7a4824ff', '#a86a38ff', '#3a8430ff'],
+      frames: { idle0: [
+        '00155100', '01555510', '01433210', '01423210',
+        '01433210', '01432215', '01423210', '01433210',
+        '01432210', '01423210', '01433210', '01432210',
+        '01423210', '01433221', '14332221', '11111111'
+      ] }, src: 'v5-tree' },
+    train_v5_broken: { w: 8, h: 16, pal: ['#00000000', '#1a1c16ff', '#4a2810ff', '#7a4824ff', '#a86a38ff', '#3a8430ff'],
+      frames: { idle0: [
+        '00000000', '00000000', '00000000', '00000000',
+        '00000000', '00000000', '00000000', '00000000',
+        '00000000', '00000000', '01001000', '01401200',
+        '01433210', '01423221', '14332221', '11111111'
+      ] }, src: 'v5-tree-broken' }
   };
   function registerGlyphs97() {
     var I = items();
@@ -2670,6 +2731,7 @@
   }
 
   function startTrain() {
+    if (!state || state.dead) return;
     var m = mon();
     if (dm20Asleep()) { view = 'play'; return; }
     disturb('train');
@@ -2680,7 +2742,6 @@
       view = 'play';
       return;
     }
-    if (state.dead) return;
     if (window.Engine.noteTrainingOpened) window.Engine.noteTrainingOpened(state);
     var d = currentDevice();
     var mode = 'meter';
