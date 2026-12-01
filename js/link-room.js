@@ -2,8 +2,9 @@
  * Two-player link lobby on Firebase Realtime Database.
  * Nearest pair is matched first. No distance cap. A phone that has not
  * shared a location never writes a lobby row. The room only carries keys.
- * A fight starts only after the other phone is in the room. Both then play
- * the original four-exchange screen from one shared clock.
+ * A fight starts only after the other phone is in the room. Each exchange
+ * locks the last A/B/C mash before the hit; after four exchanges both phones
+ * know who won, then the fourth outgoing shows one or two shots.
  */
 (function (root) {
   'use strict';
@@ -287,18 +288,29 @@
     if (n < 3) return 7500 + n * 4000 + 2000;
     return 18500;
   }
+  function activeRound(ms) {
+    var n;
+    for (n = 0; n < 4; n++) {
+      if (ms < lockMs(n)) return n;
+    }
+    return -1;
+  }
   function applyWinner(w) {
     if (!local || !w || local.winner) return;
     local.winner = w;
     local.result = w === side ? 'win' : 'loss';
   }
   function movieMs() {
-    var elapsed = Date.now() - room.liveAt;
-    if (local.result) {
-      if (local.skew == null) local.skew = Math.max(0, elapsed - 19500);
-      return elapsed - local.skew;
+    return Date.now() - room.liveAt;
+  }
+  function settleWinner() {
+    if (!local || !room || local.winner || !local.frozen[3]) return;
+    var w = root.LinkStats.tiebreak(pack('a'), pack('b'), room.seed | 0);
+    applyWinner(w);
+    if (side === 'a' && !winnerSent && roomId) {
+      winnerSent = true;
+      put('rooms/' + roomId + '/winner', w);
     }
-    return Math.min(elapsed, 19499);
   }
   function sync() {
     if (!local || !room || !room.liveAt || finished) return;
@@ -328,11 +340,7 @@
       local.hits[n] = (side === 'a' ? db : da) > 0;
     }
     if (room.winner) applyWinner(room.winner);
-    else if (side === 'a' && local.frozen[3] && !winnerSent) {
-      winnerSent = true;
-      applyWinner(root.LinkStats.tiebreak(pack('a'), pack('b'), room.seed | 0));
-      put('rooms/' + roomId + '/winner', local.winner);
-    }
+    settleWinner();
     if (opponentGone()) finishLocal(local.winner || '');
     else if (movieMs() >= 26500) finishLocal(local.winner || '');
   }
@@ -525,14 +533,10 @@
     if (!local || finished || !room || !room.liveAt) return;
     if (key !== 'A' && key !== 'B' && key !== 'C') return;
     var ms = Date.now() - room.liveAt;
-    var n;
-    for (n = 0; n < 4; n++) {
-      if (local.keys[n]) continue;
-      if (ms >= lockMs(n)) return;
-      local.keys[n] = key;
-      put('rooms/' + roomId + '/rounds/' + n + '/' + side, key);
-      return;
-    }
+    var n = activeRound(ms);
+    if (n < 0 || local.frozen[n]) return;
+    local.keys[n] = key;
+    put('rooms/' + roomId + '/rounds/' + n + '/' + side, key);
   }
   function animTick() { sync(); }
   function view() {
