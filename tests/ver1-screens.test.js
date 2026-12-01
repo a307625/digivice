@@ -230,6 +230,7 @@ console.log('10) 1997 battle: banner, four rounds, shot steps, suns / loss marks
   ok(/v\.result === 'win' \|\| v\.result === 'loss'/.test(ui), 'link battle never treats empty result as loss');
   ok(/if \(!is1997Brick\(\)\) \{[\s\S]*playPose\(battleFx\.result/.test(ui), '1997 CPU battle skips the second pose hop');
   ok(/linkEndPending && v\.ms >= BATTLE97_MS/.test(ui), '1997 link closes only after the LCD battle ends');
+  ok(/!battleFx\.recorded/.test(ui), '1997 CPU battle records when the LCD fight ends, not at start');
   ok(/function normalizeBattleResult/.test(ui), 'loss and lose share the same battle sprites');
 }
 

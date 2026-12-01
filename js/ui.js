@@ -3008,9 +3008,8 @@
     if (boost) selfSnap.enhancement = (selfSnap.enhancement || 0) + boost;
     var result = window.Battle.resolveBattle(state.mon, foe, Date.now() >>> 0, selfSnap, { mon: foe, enhancement: 0 });
     hideAllOverlays();
-    battleFx = { t: 0, at: Date.now(), foe: foe, result: result, active: true, shots: charge.shots || null };
+    battleFx = { t: 0, at: Date.now(), foe: foe, result: result, active: true, shots: charge.shots || null, recorded: false };
     view = 'battle';
-    window.Engine.recordBattle(state, result);
     if (isTag && result === 'win') window.Engine.addTagWin(state);
     persist();
   }
@@ -3050,6 +3049,14 @@
   }
 
   function finishBattleFx() {
+    if (is1997Brick() && battleFx.active && !battleFx.recorded) {
+      var r = normalizeBattleResult(battleFx.result);
+      if (r === 'win' || r === 'loss') {
+        window.Engine.recordBattle(state, r);
+        battleFx.recorded = true;
+        persist();
+      }
+    }
     view = 'play';
     battleFx.active = false;
     if (!is1997Brick()) {

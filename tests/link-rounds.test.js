@@ -17,6 +17,8 @@ ok(/function commitBattleOutcome/.test(src), 'winner comes from local tiebreak a
 ok(!/function applyWinner/.test(src), 'firebase winner does not paint the LCD early');
 ok(/result: battleLocked\(\) \? local\.result : ''/.test(src), 'no win/loss on screen until exchange four is locked');
 ok(!/finished && local\.notified\) return null/.test(src), 'LCD keeps painting until the room is closed');
+ok(/function replayFight/.test(src), 'HP and winner recompute from Firebase rows each sync');
+ok(/KEY_GRACE_MS/.test(src), 'brief grace before defaulting a missing opponent mash');
 
 console.log(passed + ' passed, ' + failed + ' failed');
 if (failed) process.exit(1);

@@ -1,4 +1,4 @@
-/* Offline cache for 數碼怪獸對打機 — v123 (1997 DMC 533 brown poop piles)
+/* Offline cache for 數碼怪獸對打機 — v124 (link battle LCD matches tiebreak)
  * - Precaches every file index.html loads plus ALL device shells (WebP,
  *   ~2.4 MB), so any device works on an offline first launch.
  * - Precache requests bypass the HTTP cache (cache: 'reload'), so a new
@@ -9,7 +9,7 @@
  * - Only same-origin, non-redirected, 200 'basic' responses are cached.
  * - Old caches are deleted only after the new one is complete.
  */
-var CACHE = 'digivice-v123'; // v123 1997 DMC 533 brown poop piles
+var CACHE = 'digivice-v124'; // v124 link battle replay keys before LCD result
 var APP_SHELL = './index.html';
 var ASSETS = [
   './',

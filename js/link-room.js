@@ -15,6 +15,9 @@
      idle; the LCD clock never waits on the network. */
   var LINK_ROUNDS = 4;
   var BATTLE97_MS = 26500;
+  /* After a round lock the LCD keeps moving. Wait briefly for the other phone
+     to write its mash before defaulting to A so sun/corner marks match tiebreak. */
+  var KEY_GRACE_MS = 3000;
   var STALE_MS = 20000;
   var GONE_MS = 12000;
   var PULSE_MS = 3000;
@@ -329,34 +332,55 @@
   function movieMs() {
     return Date.now() - room.liveAt;
   }
+  function validKey(k) {
+    return k === 'A' || k === 'B' || k === 'C';
+  }
+  function keyOrDefault(k) {
+    return validKey(k) ? k : 'A';
+  }
+  /* Recompute HP from the room rows every sync so a late Firebase mash cannot
+     leave the LCD on the opposite win/loss from tiebreak. */
+  function replayFight(elapsed) {
+    if (!local || !room) return;
+    local.hpA = room.a.hp | 0;
+    local.hpB = room.b.hp | 0;
+    local.dmgA = 0;
+    local.dmgB = 0;
+    local.hits = [false, false, false, false];
+    local.frozen = [null, null, null, null];
+    var n;
+    for (n = 0; n < LINK_ROUNDS; n++) {
+      if (elapsed < lockMs(n)) break;
+      var row = roundRow(n);
+      var other = otherSide();
+      var theirs = row && row[other];
+      var mine = local.keys[n];
+      if (!mine && elapsed >= lockMs(n)) {
+        local.keys[n] = 'A';
+        put('rooms/' + roomId + '/rounds/' + n + '/' + side, 'A');
+        mine = 'A';
+      }
+      if (!validKey(theirs) && elapsed < lockMs(n) + KEY_GRACE_MS) break;
+      mine = keyOrDefault(mine);
+      theirs = keyOrDefault(theirs);
+      var ka = side === 'a' ? mine : theirs;
+      var kb = side === 'b' ? mine : theirs;
+      local.frozen[n] = { a: ka, b: kb };
+      var seed = room.seed | 0;
+      var da = root.LinkStats.swing(ka, room.a.atk, room.b.ev, room.a.attr, room.b.attr, seed, n, 'a');
+      var db = root.LinkStats.swing(kb, room.b.atk, room.a.ev, room.b.attr, room.a.attr, seed, n, 'b');
+      local.hpB = Math.max(0, local.hpB - da);
+      local.hpA = Math.max(0, local.hpA - db);
+      local.dmgA += da;
+      local.dmgB += db;
+      local.hits[n] = (side === 'a' ? db : da) > 0;
+    }
+  }
   function sync() {
     if (!local || !room || !room.liveAt) return;
     if (!finished) {
       var elapsed = Date.now() - room.liveAt;
-      var n;
-      for (n = 0; n < LINK_ROUNDS; n++) {
-        if (local.frozen[n]) continue;
-        if (elapsed < lockMs(n)) break;
-        if (!local.keys[n]) {
-          local.keys[n] = 'A';
-          put('rooms/' + roomId + '/rounds/' + n + '/' + side, 'A');
-        }
-        var row = roundRow(n);
-        var theirs = row && row[otherSide()];
-        if (theirs !== 'A' && theirs !== 'B' && theirs !== 'C') theirs = 'A';
-        var mine = local.keys[n];
-        var ka = side === 'a' ? mine : theirs;
-        var kb = side === 'b' ? mine : theirs;
-        local.frozen[n] = { a: ka, b: kb };
-        var seed = room.seed | 0;
-        var da = root.LinkStats.swing(ka, room.a.atk, room.b.ev, room.a.attr, room.b.attr, seed, n, 'a');
-        var db = root.LinkStats.swing(kb, room.b.atk, room.a.ev, room.b.attr, room.a.attr, seed, n, 'b');
-        local.hpB = Math.max(0, local.hpB - da);
-        local.hpA = Math.max(0, local.hpA - db);
-        local.dmgA += da;
-        local.dmgB += db;
-        local.hits[n] = (side === 'a' ? db : da) > 0;
-      }
+      replayFight(elapsed);
       commitBattleOutcome();
       if (opponentGone()) finishLocal(local.winner || '');
       else if (movieMs() >= BATTLE97_MS) finishLocal(local.winner || '');
