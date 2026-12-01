@@ -11,8 +11,8 @@
   'use strict';
   /* Four mash rounds (training is five). Mashing starts as soon as the fight
      clocks in. Round n is the last A/B/C before exchange n animates; you may
-     mash the next round during the previous exchange. Each lock must finish
-     before that exchange plays so hit/dodge can use frozen[n]. */
+     mash the next round during the previous exchange. Locks default to A when
+     idle; the LCD clock never waits on the network. */
   var LINK_ROUNDS = 4;
   var STALE_MS = 20000;
   var GONE_MS = 12000;
@@ -305,25 +305,13 @@
     }
     return -1;
   }
-  function movieCapMs() {
-    if (!local) return null;
-    var elapsed = Date.now() - room.liveAt;
-    var n;
-    for (n = 0; n < LINK_ROUNDS; n++) {
-      if (!local.frozen[n] && elapsed >= lockMs(n)) return lockMs(n) - 1;
-    }
-    return null;
-  }
   function applyWinner(w) {
     if (!local || !w || local.winner) return;
     local.winner = w;
     local.result = w === side ? 'win' : 'loss';
   }
   function movieMs() {
-    var elapsed = Date.now() - room.liveAt;
-    var cap = movieCapMs();
-    if (cap != null) return cap;
-    return elapsed;
+    return Date.now() - room.liveAt;
   }
   function settleWinner() {
     if (!local || !room || local.winner || !local.frozen[LINK_ROUNDS - 1]) return;
