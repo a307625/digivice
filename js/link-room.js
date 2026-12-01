@@ -9,10 +9,10 @@
  */
 (function (root) {
   'use strict';
-  /* Four mash rounds (training is five). Last A/B/C each window, else A.
-     Rounds one to three lock during their hit beat. Round four mashes in the
-     gap before exchange four animates; both keys plus the first three rounds
-     settle win/loss, then exchange four fires one or two shots. */
+  /* Four mash rounds (training is five). Mashing starts as soon as the fight
+     clocks in. Round n is the last A/B/C before exchange n animates; you may
+     mash the next round during the previous exchange. Each lock must finish
+     before that exchange plays so hit/dodge can use frozen[n]. */
   var LINK_ROUNDS = 4;
   var STALE_MS = 20000;
   var GONE_MS = 12000;
@@ -290,19 +290,29 @@
     if (!rounds) return null;
     return rounds[String(n)] || rounds[n] || null;
   }
+  function roundStart(n) {
+    if (n <= 0) return 0;
+    return 7500 + (n - 1) * 4000;
+  }
   function lockMs(n) {
-    /* Exchange n hit flash: 7500 + n*4000 + 2000. Round four locks at the
-       start of exchange four (19500 ms), not during exchange three. */
-    if (n === 3) return 19500;
-    return 7500 + n * 4000 + 2000;
+    return 7500 + n * 4000;
   }
   function activeRound(ms) {
     var n;
-    if (ms < 7500) return -1;
+    if (ms < 0) return -1;
     for (n = 0; n < LINK_ROUNDS; n++) {
-      if (ms < lockMs(n)) return n;
+      if (ms >= roundStart(n) && ms < lockMs(n)) return n;
     }
     return -1;
+  }
+  function movieCapMs() {
+    if (!local) return null;
+    var elapsed = Date.now() - room.liveAt;
+    var n;
+    for (n = 0; n < LINK_ROUNDS; n++) {
+      if (!local.frozen[n] && elapsed >= lockMs(n)) return lockMs(n) - 1;
+    }
+    return null;
   }
   function applyWinner(w) {
     if (!local || !w || local.winner) return;
@@ -311,9 +321,8 @@
   }
   function movieMs() {
     var elapsed = Date.now() - room.liveAt;
-    if (!local || !local.winner) {
-      if (elapsed >= 19500) return 19499;
-    }
+    var cap = movieCapMs();
+    if (cap != null) return cap;
     return elapsed;
   }
   function settleWinner() {
