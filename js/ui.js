@@ -2077,6 +2077,24 @@
       blitItem('skull', fx(12), fy(4), ITEM);
     }
   }
+  var BATTLE_BANNER_97 = [
+    '##....##.....#...#.....#....#..#',
+    '###..####...###.###...###..##.##',
+    '##########.#########.####.######',
+    '################################',
+    '##...###..##...#...##.####....##',
+    '##....#....#...#...##.####....##',
+    '##.##.#.##.##.###.###.####.#####',
+    '##....#.##.##.###.###.####...###',
+    '##....#....##.###.###.####...###',
+    '##.##.#.##.##.###.###.####.#####',
+    '##....#.##.##.###.###....#....##',
+    '##...##.##.##.###.###....#....##',
+    '################################',
+    '####.######.######.#############',
+    '###..#.###...####...####..###.##',
+    '##......#.....##.....##....#...#'
+  ];
   function drawBattle1997() {
     var self = state && state.mon;
     var ms = (battleFx && typeof battleFx.ms === 'number') ? battleFx.ms
@@ -2086,24 +2104,6 @@
     var win = res === 'win';
     var loss = res === 'loss';
     var ph = battle97Phase(ms, win, loss);
-    var banner = [
-      '##....##.....#...#.....#....#..#',
-      '###..####...###.###...###..##.##',
-      '##########.#########.####.######',
-      '################################',
-      '##...###..##...#...##.####....##',
-      '##....#....#...#...##.####....##',
-      '##.##.#.##.##.###.###.####.#####',
-      '##....#.##.##.###.###.####...###',
-      '##....#....##.###.###.####...###',
-      '##.##.#.##.##.###.###.####.#####',
-      '##....#.##.##.###.###....#....##',
-      '##...##.##.##.###.###....#....##',
-      '################################',
-      '####.######.######.#############',
-      '###..#.###...####...####..###.##',
-      '##......#.....##.....##....#...#'
-    ];
     var vs = [
       '................................',
       '.........####..#...#..#.........',
@@ -2172,7 +2172,7 @@
       blitItem(name, fx(col), fy(y), ITEM, flip);
       ctx.restore();
     }
-    if (ph === 'banner') { drawDots(banner, 0, 0); return; }
+    if (ph === 'banner') { drawDots(BATTLE_BANNER_97, 0, 0); return; }
     if (ph === 'vs') { drawDots(vs, 0, 0); return; }
     if (ph === 'hit') {
       var hitRound = Math.floor((ms - 7500) / 4000);
@@ -2282,7 +2282,7 @@
       linkEndPose = null;
       view = 'play';
       if (pose && typeof playPose === 'function') {
-        playPose(pose);
+        playPose(pose, 2000, 'battle');
       }
       drawPlay(); // 立即重繪主畫面，避免 lcdBg() 清空後出現一幀空白
       return;
@@ -2310,44 +2310,18 @@
     }
   }
 
-  var LINK_WAIT_GLYPHS = {
-    W: ['101', '101', '101', '111', '101'],
-    A: ['010', '101', '111', '101', '101'],
-    I: ['111', '010', '010', '010', '111'],
-    T: ['111', '010', '010', '010', '010'],
-    E: ['111', '100', '110', '100', '111'],
-    R: ['110', '101', '110', '101', '101']
-  };
-
   function drawLinkWait() {
     lcdBg();
-    if (!state || !state.mon) return;
-    var isErr = linkWaitMsg === 'ERR';
-    var tick = animTick();
-    // 左側 (cols 0..15)：玩家怪獸朝右待機（錯誤時顯示生氣）
-    var fr = isErr ? ((tick % 2) ? 'angry' : 'idle0') : idleFrame();
-    blitMon(state.mon, fx(0), fy(0), MON, fr, true);
-
-    // 右側上方 (cols 17..31, rows 2..6)：3x5 點陣 WAIT 或 ERR
-    var word = isErr ? 'ERR' : 'WAIT';
-    var startCol = isErr ? 19 : 17;
-    for (var i = 0; i < word.length; i++) {
-      var g = LINK_WAIT_GLYPHS[word.charAt(i)];
-      if (g) drawDots(g, startCol + i * 4, 2);
+    var I = items();
+    if (linkWaitMsg === 'ERR') {
+      if (I && I.drawText) I.drawText(ctx, 'ERROR', fx(4), fy(5), ITEM);
+      return;
     }
-
-    // 右側下方 (rows 10..13)：2 Hz 循環亮起的連線進度點
-    if (!isErr) {
-      var phase = tick % 4;
-      ctx.fillStyle = INK;
-      for (var d = 0; d < 3; d++) {
-        if (d < phase) {
-          ctx.fillRect(fx(19 + d * 4), fy(11), 2 * DOT, 2 * DOT);
-        } else {
-          ctx.fillRect(fx(19 + d * 4), fy(12), DOT, DOT);
-        }
-      }
+    if (is1997Brick()) {
+      drawDots(BATTLE_BANNER_97, 0, 0);
+      return;
     }
+    if (I && I.drawText) I.drawText(ctx, 'WAIT', fx(6), fy(5), ITEM);
   }
 
   function drawBattleFx() {
@@ -2536,7 +2510,16 @@
     sel = -1;
   }
 
+  function cleanupLinkSession() {
+    if ((view === 'linkWait' || view === 'link') && window.LinkRoom) {
+      window.LinkRoom.close(view === 'link' && !linkEndPending);
+    }
+    linkEndPending = false;
+    linkEndPose = null;
+  }
+
   function loadGame(s) {
+    cleanupLinkSession();
     state = (window.Devices && window.Devices.migrate) ? window.Devices.migrate(s)
       : ((window.Engine && window.Engine.migrateState) ? window.Engine.migrateState(s) : s);
     settlePendingSteps(state);
@@ -2557,6 +2540,7 @@
   }
 
   function newEgg(version, special, randomize) {
+    cleanupLinkSession();
     if (!eggAllowed(special || String(version))) { toast('這個版本目前暫停使用'); return; }
     if (window.Devices && window.Devices.hatchEgg) {
       state = window.Devices.hatchEgg(state, version, !!randomize, special || null);
@@ -3608,10 +3592,12 @@
       var r = (window.Devices && window.Devices.tick) ? window.Devices.tick(state, Date.now()) : window.Engine.tick(state, Date.now());
       notePoop();
       if (r.evolved) {
+        if (view === 'linkWait' && window.LinkRoom) window.LinkRoom.close(false);
         evoFx = { t: 0, from: prevMon, to: state.mon };
         view = 'evo';
       }
       if (r.died) {
+        if (view === 'linkWait' && window.LinkRoom) window.LinkRoom.close(false);
         dyingT = 0;
         view = 'dying';
       }
