@@ -2186,8 +2186,18 @@
     if (ph === 'result') {
       var on = (Math.floor((ms - 23500) / 500) % 2) === 0;
       blitMon(self, fx(8), fy(0), MON, on ? (win ? 'happy' : 'idle0') : (win ? 'idle0' : 'idle1'), false);
-      if (win && on) blitGlyph97('sun97', SUN97_COL, 0);
-      else if (!win && on) blitGlyph97('skull97', SKULL97_COL, SKULL97_ROW);
+      if (on) {
+        var glyph = win ? 'sun97' : 'skull97';
+        var corners = [
+          [0, 0],
+          [24, 0],
+          [0, 8],
+          [24, 8]
+        ];
+        for (var ci = 0; ci < corners.length; ci++) {
+          blitGlyph97(glyph, corners[ci][0], corners[ci][1]);
+        }
+      }
       return;
     }
     if (ph === 'hold' && ms >= 23500) {
