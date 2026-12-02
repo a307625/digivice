@@ -2049,7 +2049,7 @@
     var u = rel - round * 4000;
     if (u < 1000) return 'shot';
     if (u < 2000) return 'incoming';
-    if (u < 3000) return (round === 3 && loss) ? 'hold' : 'hit';
+    if (u < 3000) return 'hit';
     return 'hold';
   }
   function battle97Done(ms) { return ms >= BATTLE97_MS; }
@@ -2406,7 +2406,7 @@
     sel = -1;
     toast(res ? 'VICTORY!' : 'DEFEAT...', 1800);
   }
-  
+
   function endLinkFight(won) {
     if (linkBattleDone) return;
     if (won !== undefined && won !== null) {
