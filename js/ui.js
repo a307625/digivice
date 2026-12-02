@@ -3008,7 +3008,12 @@
     // 1997 has no battle menu. B on the battle icon starts the fight.
     // A does not open a second list, and LINK stays in 其他功能.
     // DM20 keeps Single / Tag / Link.
-    if (is1997Brick()) { cpuBattle(false); return; }
+    if (is1997Brick()) {
+      fillJogress();
+      showOverlay('overlay-battle', true);
+      return;
+    }
+    battleSel = 0;
     view = 'battleMenu';
   }
 
@@ -3147,7 +3152,11 @@
     if (view === 'albumView' || view === 'albumRecord') { view = 'album'; return; }
     if (view === 'connect') { confirmConnect(); return; }
     if (view === 'battleMenu') {
-      if (is1997Brick()) { cpuBattle(false); return; }
+      if (is1997Brick()) {
+        fillJogress();
+        showOverlay('overlay-battle', true);
+        return;
+      }
       var itemsB = battleMenuItems();
       var pick = itemsB[battleSel];
       if (pick === '1P' || pick === 'SINGLE') cpuBattle(false);

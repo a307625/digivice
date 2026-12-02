@@ -283,25 +283,74 @@
   function battleLocked() {
     return !!(local && local.frozen && local.frozen[LINK_ROUNDS - 1]);
   }
+  /* 統一勝負判定：優先比剩餘 HP，平手再用 tiebreak，並確保回傳 'a' 或 'b' */
+  function decideWinner() {
+    if (local.hpA !== local.hpB) {
+      return local.hpA > local.hpB ? 'a' : 'b';
+    }
+    if (root.LinkStats && typeof root.LinkStats.tiebreak === 'function') {
+      var tb = root.LinkStats.tiebreak(pack('a'), pack('b'), room.seed | 0);
+      if (tb === 'a' || tb === 'b') return tb;
+      if (tb === 'win') return 'a';
+      if (tb === 'loss') return 'b';
+    }
+    return ((room.seed | 0) & 1) === 0 ? 'a' : 'b';
+  }
+
+  function applyAuthoritativeOutcome(outcome) {
+    if (!local || !outcome || (outcome.winner !== 'a' && outcome.winner !== 'b')) return false;
+    local.winner = outcome.winner;
+    local.result = (outcome.winner === side) ? 'win' : 'loss';
+    if (side === 'a' && Array.isArray(outcome.hitsA)) local.hits = outcome.hitsA;
+    if (side === 'b' && Array.isArray(outcome.hitsB)) local.hits = outcome.hitsB;
+    return true;
+  }
+
   function commitBattleOutcome() {
-    if (!local || !room || !battleLocked()) return '';
-    var w = root.LinkStats.tiebreak(pack('a'), pack('b'), room.seed | 0);
+    if (!local || !room) return '';
+    // 若 Firebase 已有房主寫入的最終結果，直接採用，確保雙方畫面一致
+    if (room.outcome && applyAuthoritativeOutcome(room.outcome)) {
+      return local.winner;
+    }
+    if (!battleLocked()) return '';
+    var w = decideWinner();
     local.winner = w;
-    local.result = w === side ? 'win' : 'loss';
-    if (side === 'a' && w && roomId && !winnerSent) {
+    local.result = (w === side) ? 'win' : 'loss';
+    local.hits = (side === 'a') ? local.hitsA.slice() : local.hitsB.slice();
+
+    if (side === 'a' && roomId && !winnerSent) {
       winnerSent = true;
-      put('rooms/' + roomId + '/winner', w);
+      var payload = {
+        winner: w,
+        hitsA: local.hitsA.slice(),
+        hitsB: local.hitsB.slice()
+      };
+      room.outcome = payload;
+      put('rooms/' + roomId + '/outcome', payload);
     }
     return w;
   }
   function finishLocal(winner) {
     if (finished || !local) return;
+    if (room && room.outcome && applyAuthoritativeOutcome(room.outcome)) {
+      finished = true;
+      return;
+    }
     commitBattleOutcome();
     finished = true;
-    var w = winner || local.winner || '';
-    if (!w && room) w = root.LinkStats.tiebreak(pack('a'), pack('b'), room.seed | 0);
-    if (w && roomId && room && room.winner !== w) put('rooms/' + roomId + '/winner', w);
-    if (w) local.result = w === side ? 'win' : 'loss';
+    var w = winner || local.winner || decideWinner();
+    local.winner = w;
+    local.result = (w === side) ? 'win' : 'loss';
+    if (roomId && !winnerSent && (!room || !room.outcome)) {
+      winnerSent = true;
+      var payload = {
+        winner: w,
+        hitsA: local.hitsA.slice(),
+        hitsB: local.hitsB.slice()
+      };
+      if (room) room.outcome = payload;
+      put('rooms/' + roomId + '/outcome', payload);
+    }
   }
   function notifyResultIfReady() {
     if (!local || !finished || local.notified || !local.result) return;
@@ -346,7 +395,8 @@
     local.hpB = room.b.hp | 0;
     local.dmgA = 0;
     local.dmgB = 0;
-    local.hits = [false, false, false, false];
+    local.hitsA = [false, false, false, false];
+    local.hitsB = [false, false, false, false];
     local.frozen = [null, null, null, null];
     var n;
     for (n = 0; n < LINK_ROUNDS; n++) {
@@ -373,18 +423,26 @@
       local.hpA = Math.max(0, local.hpA - db);
       local.dmgA += da;
       local.dmgB += db;
-      local.hits[n] = (side === 'a' ? db : da) > 0;
+      // 修正：da 是 a 擊中 b 的傷害；db 是 b 擊中 a 的傷害
+      local.hitsA[n] = da > 0;
+      local.hitsB[n] = db > 0;
+    }
+    if (!room.outcome) {
+      local.hits = (side === 'a') ? local.hitsA.slice() : local.hitsB.slice();
     }
   }
   function sync() {
     if (!local || !room || !room.liveAt) return;
+    if (room.outcome) applyAuthoritativeOutcome(room.outcome);
     if (!finished) {
       var elapsed = Date.now() - room.liveAt;
       replayFight(elapsed);
       commitBattleOutcome();
-      if (opponentGone()) finishLocal(local.winner || '');
+      if (opponentGone() && movieMs() < BATTLE97_MS - 1500) finishLocal(side);
       else if (movieMs() >= BATTLE97_MS) finishLocal(local.winner || '');
-    } else if (battleLocked()) commitBattleOutcome();
+    } else {
+      commitBattleOutcome();
+    }
     notifyResultIfReady();
   }
   function notePulse() {
@@ -565,7 +623,7 @@
       del('assign/' + code);
       del('lobby/' + code);
     }
-    if (roomId) del('rooms/' + roomId);
+    if (roomId && !fightStarted) del('rooms/' + roomId);
     if (lobbyES) { lobbyES.close(); lobbyES = null; }
     if (assignES) { assignES.close(); assignES = null; }
     if (roomES) { roomES.close(); roomES = null; }
@@ -592,15 +650,15 @@
     sync();
     if (!local || !room || !room.liveAt) return null;
     var foe = side === 'a' ? room.b : room.a;
+    var hasOutcome = !!(room.outcome && (room.outcome.winner === 'a' || room.outcome.winner === 'b'));
     return {
       ms: movieMs(),
       foe: foe && foe.mon,
-      result: battleLocked() ? local.result : '',
+      result: (hasOutcome || battleLocked() || finished) ? local.result : '',
       hits: local.hits,
       finished: finished
     };
   }
-
   root.LinkRoom = {
     configured: configured,
     open: open,
