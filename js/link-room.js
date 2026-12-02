@@ -37,6 +37,7 @@
   var enteredAt = 0;
   var liveSent = 0;
   var outcomeSent = false;
+  var outcomeInFlight = false;
 
   function configured() {
     var c = root.LINK_FIREBASE || {};
@@ -342,8 +343,6 @@
     return ((room.seed | 0) & 1) === 0 ? 'a' : 'b';
   }
 
-  var outcomeInFlight = false;
-
   function applyAuthoritativeOutcome(outcome) {
     if (!local || !outcome || (outcome.winner !== 'a' && outcome.winner !== 'b')) return false;
     local.winner = outcome.winner;
@@ -361,11 +360,16 @@
       return;
     }
     if (!battleLocked()) return;
-    if (local.pendingFinalRound) return;
-    var w = local.winner || decideWinner();
+
+    var ms = movieMs();
+    if (ms < 23500) return;
+    if (local.pendingFinalRound && ms < 24200) return;
+
+    replayFight(ms);
+    var w = decideWinner();
+    local.winner = w;
     if (!w) return;
-    var canPublish = side === 'a' ? true : (movieMs() >= 23500);
-    if (!canPublish) return;
+
     outcomeInFlight = true;
     var payload = {
       winner: w,
@@ -388,6 +392,12 @@
             outcomeSent = true;
             room.outcome = remoteOutcome;
             applyAuthoritativeOutcome(remoteOutcome);
+            sync();
+          } else if (side === 'a') {
+            outcomeSent = true;
+            room.outcome = payload;
+            applyAuthoritativeOutcome(payload);
+            put('rooms/' + roomId + '/outcome', payload);
             sync();
           }
         }).catch(function () {});
@@ -532,7 +542,6 @@
       if (!validMove(theirs)) {
         if (elapsed < lockMs(n) + grace) {
           if (n === LINK_ROUNDS - 1) local.pendingFinalRound = true;
-          break;
         }
         theirs = moveOrDefault(null);
       }
@@ -544,8 +553,12 @@
       local.frozen[n] = { a: ka, b: kb };
 
       var seed = room.seed | 0;
-      var da = root.LinkStats.swing(ka, room.a.atk, room.b.ev, room.a.attr, room.b.attr, seed, n, 'a');
-      var db = root.LinkStats.swing(kb, room.b.atk, room.a.ev, room.b.attr, room.a.attr, seed, n, 'b');
+      var da = (root.LinkStats && typeof root.LinkStats.swing === 'function')
+        ? root.LinkStats.swing(ka, room.a.atk, room.b.ev, room.a.attr, room.b.attr, seed, n, 'a')
+        : 1;
+      var db = (root.LinkStats && typeof root.LinkStats.swing === 'function')
+        ? root.LinkStats.swing(kb, room.b.atk, room.a.ev, room.b.attr, room.a.attr, seed, n, 'b')
+        : 1;
       local.hpB = Math.max(0, local.hpB - da);
       local.hpA = Math.max(0, local.hpA - db);
       local.dmgA += da;
@@ -649,6 +662,7 @@
     notePulse();
     if (data.outcome && local) {
       applyAuthoritativeOutcome(data.outcome);
+      if (!finished) finished = true;
     }
 
     if (!data.liveAt && side === 'a' && data.b && data.b.code) {

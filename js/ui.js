@@ -2398,9 +2398,8 @@
     }
     state = targetState;
     persist();
-    if (window.LinkRoom) {
-      if (typeof window.LinkRoom.leave === 'function') window.LinkRoom.leave();
-      else if (typeof window.LinkRoom.close === 'function') window.LinkRoom.close(false);
+    if (window.LinkRoom && typeof window.LinkRoom.close === 'function') {
+      window.LinkRoom.close(false);
     }
     linkWaitMsg = 'WAIT...';
     view = 'play';
@@ -2435,7 +2434,10 @@
     if (!v) {
       if (linkEnded) {
         finishLinkToPlay(!!linkResultWon);
+        return;
       }
+      lcdBg();
+      drawDots(BATTLE_BANNER_97, 0, 0);
       return;
     }
 
