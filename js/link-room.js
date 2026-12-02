@@ -152,7 +152,7 @@
       var etag = r.headers.get('ETag') || r.headers.get('Etag');
       return r.json().then(function (data) { return { etag: etag, data: data }; });
     }).then(function (got) {
-      if (got.data != null || !got.etag) return false;
+      if (got.data !== null || !got.etag) return false;
       return fetch(url(path), {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json', 'if-match': got.etag },
@@ -205,62 +205,84 @@
   }
 
   function matchmake(tree) {
-    if (!opened || finished || pairing) return;
-    var activeRooms = sortedActiveRooms(tree);
-    publishRoomList(activeRooms);
+    if (!tree || !opened || fightStarted || pairing) return;
+    var active = sortedActiveRooms(tree);
+    var waiting = active.filter(function (r) {
+      return r.status === 'waiting' && (!r.b || !r.b.code) && r.a && r.a.code !== code;
+    });
 
-    if (roomId && side === 'a' && !fightStarted) {
-      var myRoom = tree && tree[roomId];
-      if (!myRoom || (myRoom.b && myRoom.b.code)) return;
-      var older = activeRooms.filter(function (r) {
-        return r.id !== roomId && r.status === 'waiting' && !r.b && r.a.code !== code &&
-          ((r.createdAt || 0) < (myRoom.createdAt || 0) ||
-           ((r.createdAt || 0) === (myRoom.createdAt || 0) && String(r.a.code) < String(code)));
-      })[0];
+    if (roomId && side === 'a') {
+      var mine = tree[roomId];
+      if (!mine || !mine.a) {
+        close(false);
+        if (opened) open({ code: code, card: hooks.card, onList: hooks.onList, onStatus: hooks.onStatus, onFight: hooks.onFight, onResult: hooks.onResult });
+        return;
+      }
+      if (mine.b && mine.b.code) return;
+      var older = null;
+      for (var k = 0; k < waiting.length; k++) {
+        if (waiting[k].id !== roomId && (waiting[k].createdAt || 0) < (mine.createdAt || 0)) {
+          older = waiting[k];
+          break;
+        }
+      }
       if (older) {
-        pairing = true;
         var oldId = roomId;
-        del('rooms/' + oldId);
+        var prevRoom = room;
+        pairing = true;
         if (roomES) { roomES.close(); roomES = null; }
         roomId = '';
-        room = null;
-        local = null;
         side = '';
-        joinWaitingRoom(older.id).finally(function () { pairing = false; });
+        room = null;
+        joinWaitingRoom(older.id, function (joined) {
+          pairing = false;
+          if (!opened) return;
+          if (joined) {
+            del('rooms/' + oldId);
+          } else {
+            room = prevRoom;
+            enterRoom(oldId, 'a');
+            sync();
+          }
+        });
       }
       return;
     }
 
-    if (roomId) return;
-
-    var firstWaiting = activeRooms.filter(function (r) {
-      return r.status === 'waiting' && !r.b && r.a.code !== code;
-    })[0];
-
-    if (firstWaiting) {
-      pairing = true;
-      joinWaitingRoom(firstWaiting.id).finally(function () { pairing = false; });
+    if (roomId && side === 'b') {
+      var cur = tree[roomId];
+      if (!cur || !cur.a || !cur.b || cur.b.code !== code) {
+        close(false);
+      }
       return;
     }
 
-    pairing = true;
-    createWaitingRoom().finally(function () { pairing = false; });
+    if (waiting.length > 0) {
+      pairing = true;
+      joinWaitingRoom(waiting[0].id, function () { pairing = false; });
+    } else if (!roomId && (!enteredAt || Date.now() - enteredAt > 1500)) {
+      enteredAt = Date.now();
+      pairing = true;
+      createWaitingRoom().then(function () { pairing = false; });
+    }
   }
 
-  function joinWaitingRoom(targetId) {
-    var card = myCard();
-    return claimEmpty('rooms/' + targetId + '/b', card).then(function (ok) {
-      if (!ok || !opened) return false;
-      var now = Date.now();
-      var updates = {
-        status: 'fighting',
-        liveAt: now
-      };
-      updates['pulse/b'] = now;
-      return patch('rooms/' + targetId, updates).then(function () {
-        enterRoom(targetId, 'b');
-        return true;
-      });
+  function joinWaitingRoom(targetId, done) {
+    if (!targetId || !opened) { if (done) done(false); return; }
+    var payload = myCard();
+    claimEmpty('rooms/' + targetId + '/b', payload).then(function (ok) {
+      if (!ok || !opened) {
+        if (done) done(false);
+        return;
+      }
+      outcomeSent = false;
+      outcomeInFlight = false;
+      patch('rooms/' + targetId, { status: 'fighting', liveAt: Date.now() });
+      enterRoom(targetId, 'b');
+      sync();
+      if (done) done(true);
+    }).catch(function () {
+      if (done) done(false);
     });
   }
 
@@ -320,68 +342,91 @@
     return ((room.seed | 0) & 1) === 0 ? 'a' : 'b';
   }
 
+  var outcomeInFlight = false;
+
   function applyAuthoritativeOutcome(outcome) {
     if (!local || !outcome || (outcome.winner !== 'a' && outcome.winner !== 'b')) return false;
     local.winner = outcome.winner;
     local.result = (outcome.winner === side) ? 'win' : 'loss';
-    if (side === 'a' && Array.isArray(outcome.hitsA)) local.hits = outcome.hitsA;
-    if (side === 'b' && Array.isArray(outcome.hitsB)) local.hits = outcome.hitsB;
+    local.lockedOutcome = true;
+    if (side === 'a' && Array.isArray(outcome.hitsA)) local.hits = outcome.hitsA.slice();
+    if (side === 'b' && Array.isArray(outcome.hitsB)) local.hits = outcome.hitsB.slice();
     return true;
   }
 
   function commitBattleOutcome() {
-    if (!local || !room) return '';
+    if (!roomId || !side || !room || !local || outcomeSent || outcomeInFlight) return;
     if (room.outcome && applyAuthoritativeOutcome(room.outcome)) {
-      return local.winner;
-    }
-    if (!battleLocked()) return '';
-    if (local.pendingFinalRound) return '';
-    var w = decideWinner();
-    local.winner = w;
-    local.result = (w === side) ? 'win' : 'loss';
-    local.hits = (side === 'a') ? local.hitsA.slice() : local.hitsB.slice();
-
-    if (side === 'a' && roomId && !outcomeSent) {
       outcomeSent = true;
-      var payload = {
-        winner: w,
-        hitsA: local.hitsA.slice(),
-        hitsB: local.hitsB.slice()
-      };
-      room.outcome = payload;
-      put('rooms/' + roomId + '/outcome', payload);
+      return;
     }
-    return w;
+    if (!battleLocked()) return;
+    if (local.pendingFinalRound) return;
+    var w = local.winner || decideWinner();
+    if (!w) return;
+    var canPublish = side === 'a' ? true : (movieMs() >= 23500);
+    if (!canPublish) return;
+    outcomeInFlight = true;
+    var payload = {
+      winner: w,
+      hitsA: local.hitsA ? local.hitsA.slice() : [false, false, false, false],
+      hitsB: local.hitsB ? local.hitsB.slice() : [false, false, false, false],
+      decidedBy: side
+    };
+    claimEmpty('rooms/' + roomId + '/outcome', payload).then(function (ok) {
+      outcomeInFlight = false;
+      if (!local || !roomId) return;
+      if (ok) {
+        outcomeSent = true;
+        room.outcome = payload;
+        applyAuthoritativeOutcome(payload);
+        sync();
+      } else {
+        get('rooms/' + roomId + '/outcome').then(function (remoteOutcome) {
+          if (!local || !roomId) return;
+          if (remoteOutcome && (remoteOutcome.winner === 'a' || remoteOutcome.winner === 'b')) {
+            outcomeSent = true;
+            room.outcome = remoteOutcome;
+            applyAuthoritativeOutcome(remoteOutcome);
+            sync();
+          }
+        }).catch(function () {});
+      }
+    }).catch(function () {
+      outcomeInFlight = false;
+    });
   }
 
   function finishLocal(forcedWinner) {
     if (finished || !local) return;
     if (room && room.outcome && applyAuthoritativeOutcome(room.outcome)) {
       finished = true;
+      outcomeSent = true;
       return;
     }
-    commitBattleOutcome();
-    finished = true;
     var w = forcedWinner || local.winner || decideWinner();
     local.winner = w;
     local.result = (w === side) ? 'win' : 'loss';
-    if (roomId && !outcomeSent && (!room || !room.outcome)) {
+    finished = true;
+    if (roomId && !outcomeSent && !outcomeInFlight && (!room || !room.outcome)) {
       outcomeSent = true;
       var payload = {
         winner: w,
-        hitsA: local.hitsA.slice(),
-        hitsB: local.hitsB.slice()
+        hitsA: local.hitsA ? local.hitsA.slice() : [false, false, false, false],
+        hitsB: local.hitsB ? local.hitsB.slice() : [false, false, false, false],
+        decidedBy: side || 'local'
       };
       if (room) room.outcome = payload;
+      applyAuthoritativeOutcome(payload);
       put('rooms/' + roomId + '/outcome', payload);
     }
   }
-
+  
   function notifyResultIfReady() {
     if (!local || !finished || local.notified || !local.result) return;
     if (effectiveMovieMs() < BATTLE97_MS) return;
     local.notified = true;
-    if (hooks.onResult) hooks.onResult(local.result);
+    if (hooks.onResult) hooks.onResult(local.result === 'win');
   }
 
   function roundRow(n) {
@@ -405,6 +450,7 @@
     return -1;
   }
   function movieMs() {
+    if (!room || !room.liveAt) return 0;
     return Date.now() - room.liveAt;
   }
 
@@ -472,7 +518,7 @@
       var other = otherSide();
       var bucket = local.mash[n];
 
-      if (!bucket.sent) {
+      if (bucket && !bucket.sent) {
         bucket.sent = true;
         var payload = buildRoundPayload(bucket);
         local.keys[n] = payload;
@@ -481,9 +527,14 @@
 
       var mine = local.keys[n] || buildRoundPayload(bucket);
       var theirs = row && row[other];
-      if (!validMove(theirs) && elapsed < lockMs(n) + KEY_GRACE_MS) {
-        if (n === LINK_ROUNDS - 1) local.pendingFinalRound = true;
-        break;
+      var grace = (n === LINK_ROUNDS - 1) ? 4800 : KEY_GRACE_MS;
+
+      if (!validMove(theirs)) {
+        if (elapsed < lockMs(n) + grace) {
+          if (n === LINK_ROUNDS - 1) local.pendingFinalRound = true;
+          break;
+        }
+        theirs = moveOrDefault(null);
       }
 
       mine = moveOrDefault(mine);
@@ -502,22 +553,26 @@
       local.hitsA[n] = da > 0;
       local.hitsB[n] = db > 0;
     }
-    if (!room.outcome) {
+
+    if (!local.lockedOutcome && !room.outcome) {
       local.hits = (side === 'a') ? local.hitsA.slice() : local.hitsB.slice();
     }
   }
 
   function sync() {
     if (!local || !room || !room.liveAt) return;
-    if (room.outcome) applyAuthoritativeOutcome(room.outcome);
+    if (room.outcome) {
+      applyAuthoritativeOutcome(room.outcome);
+      if (!finished) finished = true;
+    }
 
     if (!finished) {
-      var elapsed = Date.now() - room.liveAt;
+      var elapsed = movieMs();
       replayFight(elapsed);
       commitBattleOutcome();
-      if (opponentTimedOut() && movieMs() < BATTLE97_MS - 1500) {
+      if (opponentTimedOut() && elapsed < BATTLE97_MS - 1500) {
         opponentGone();
-      } else if (movieMs() >= BATTLE97_MS) {
+      } else if (elapsed >= BATTLE97_MS) {
         finishLocal(local.winner || '');
       }
     } else {
@@ -537,24 +592,30 @@
   }
 
   function opponentTimedOut() {
-    if (!room || !side || !local) return false;
+    if (!room || !side || !local || !room.liveAt) return false;
+    if (Date.now() - room.liveAt < 6000) return false;
     var other = otherSide();
-    if (room.left && room.left[other]) return true;
+    if (room.left && room.left[other] === true) return true;
     notePulse();
-    if (seenPulse.at && (Date.now() - seenPulse.at > GONE_MS)) return true;
+    if (seenPulse.at && (Date.now() - seenPulse.at > Math.max(GONE_MS, 25000))) return true;
     return false;
   }
 
   function opponentGone() {
     if (!room || !local || finished) return;
-    finished = true;
     var currentMs = movieMs();
     if (currentMs < 23500) {
       local.forcedEndMs = 23500;
     }
-    if (pulseTimer) { clearInterval(pulseTimer); pulseTimer = null; }
-    if (roomES) { roomES.close(); roomES = null; }
+    if (pulseTimer) {
+      clearInterval(pulseTimer);
+      pulseTimer = null;
+    }
     finishLocal(side);
+    if (room.outcome && roomES) {
+      roomES.close();
+      roomES = null;
+    }
     notifyResultIfReady();
   }
 
@@ -653,12 +714,14 @@
     finished = false;
     fightStarted = false;
     pairing = false;
+    roomsTree = null;
     room = null;
     roomId = '';
     local = null;
     side = '';
     seenPulse.val = null;
     seenPulse.at = 0;
+    enteredAt = 0;
     liveSent = 0;
     outcomeSent = false;
 
@@ -689,17 +752,18 @@
   }
 
   function close(markLeft) {
-    if (markLeft && local && room && room.liveAt && !finished) {
+    var leftSent = false;
+    if (markLeft && local && room && room.liveAt && !finished && roomId && side) {
       var body = {};
       body[side] = true;
       patch('rooms/' + roomId + '/left', body);
       finishLocal(otherSide());
-      return;
+      leftSent = true;
     }
     if (pulseTimer) { clearInterval(pulseTimer); pulseTimer = null; }
     if (queueTimer) { clearInterval(queueTimer); queueTimer = null; }
     if (waitTimer) { clearInterval(waitTimer); waitTimer = null; }
-    if (roomId && side === 'a' && !fightStarted) {
+    if (!leftSent && roomId && side === 'a' && !fightStarted) {
       del('rooms/' + roomId);
     }
     if (roomsES) { roomsES.close(); roomsES = null; }
@@ -713,16 +777,18 @@
     fightStarted = false;
     pairing = false;
     outcomeSent = false;
+    outcomeInFlight = false;
   }
 
   /* 全程連打累積：不發網路請求，僅在前端統計次數與最後按鍵 */
+  // link-room_14.js 修正重點：每幀呼叫 animTick() 同步畫面，view() 補齊 myMash / oppMash / round / phase
   function press(key) {
     if (!local || finished || !room || !room.liveAt) return;
     if (key !== 'A' && key !== 'B' && key !== 'C') return;
     var now = Date.now();
     var ms = now - room.liveAt;
     var n = activeRound(ms);
-    if (n < 0 || local.frozen[n]) return;
+    if (n < 0 || !local.frozen || local.frozen[n]) return;
     var bucket = local.mash[n];
     if (!bucket || bucket.sent) return;
 
@@ -735,7 +801,9 @@
     else bucket.c += 1;
   }
 
-  function animTick() { sync(); }
+  function animTick() {
+    sync();
+  }
 
   function view() {
     if (!room || !local || !side) return null;
@@ -743,11 +811,20 @@
     var me = room[side] || {};
     var opp = room[oppSide] || {};
     var ms = effectiveMovieMs();
-    var r = Math.min(3, Math.max(0, Math.floor((ms - 3500) / 4000)));
+
+    var r = 0;
+    for (var i = 0; i < LINK_ROUNDS; i++) {
+      if (ms >= roundStart(i)) r = i;
+    }
+
     var phase = 'intro';
-    if (ms >= 3500 && ms < 19500) phase = 'round';
-    else if (ms >= 19500 && ms < 23500) phase = 'final';
+    if (ms >= 7500 && ms < 18500) phase = 'round';
+    else if (ms >= 18500 && ms < 23500) phase = 'final';
     else if (ms >= 23500) phase = 'end';
+
+    var oppRow = roundRow(r);
+    var oppMove = oppRow && oppRow[oppSide];
+    var oppMash = (oppMove && typeof oppMove === 'object') ? (oppMove.total | 0) : 0;
 
     var won = false;
     if (local.result === 'win') won = true;
@@ -764,7 +841,7 @@
       round: r,
       phase: phase,
       myMash: (local.mash[r] && local.mash[r].total) || 0,
-      oppMash: 0,
+      oppMash: oppMash,
       myName: me.name || '',
       oppName: opp.name || '',
       mySpecies: me.mon || '',

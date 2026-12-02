@@ -1214,14 +1214,9 @@
     var s = Math.floor(sec % 60);
     var isAM = h24 < 12;
     var h = h24 % 12;
-    // v36: the 1997 brick shows 0:00 at midnight / noon with no leading
-    // zero (Bandai Ver.1 manual SET mock-up "0:00", AM). Others keep 12.
     var jpHour = is1997Brick();
     if (h === 0 && !jpHour) h = 12;
     var I = items();
-    // Official SET: the word SET is solid; hour, minute, and AM/PM blink
-    // at 2 Hz (ANIM_MS). Triangles (running seconds) are hidden. Colon stays.
-    // Screenshots force the digits visible so the frame is readable.
     var blinkOn = !setting || shotMode || (animTick() % 2) === 0;
     if (jpHour) { drawClock1997(I, setting, blinkOn, isAM, h, min, s); return; }
     if (setting) I.drawText(ctx, 'SET', fx(14), fy(10), ITEM);
@@ -1229,8 +1224,7 @@
     var dx = fx(8);
     var dy = fy(2);
     if (blinkOn) {
-      if (jpHour) I.drawNumber(ctx, h, h < 10 ? dx + 5 * ITEM : dx, dy, ITEM, 0);
-      else I.drawNumber(ctx, h, dx, dy, ITEM, 2);
+      I.drawNumber(ctx, h, dx, dy, ITEM, 2);
     }
     dx += 5 * ITEM * 2;
     ctx.fillStyle = INK;
@@ -1239,7 +1233,7 @@
     dx += 2 * ITEM;
     if (blinkOn) I.drawNumber(ctx, min, dx, dy, ITEM, 2);
     if (setting) return;
-    var triY = fy(11); // v33: 5-row triangles on rows 11-15 (row 16 is off the LCD)
+    var triY = fy(11);
     var triX0 = fx(14);
     var i, j, k;
     for (i = 0; i < 5; i++) blitItem('empty_triangle', triX0 + i * 3 * DOT, triY, ITEM);
@@ -1680,14 +1674,24 @@
     return Infinity; // stand-off waits for A / B
   }
   // Pure layout of one Ver.1 training frame, in LCD dots (32x16).
+  function clamp01(v) {
+    return v < 0 ? 0 : (v > 1 ? 1 : v);
+  }
+  function lerp(a, b, t) {
+    return a + (b - a) * t;
+  }
+
+  // Pure layout of one Ver.1 training frame, in LCD dots (32x16).
   function ver1TrainScene(phase, ms, attack, guard, hit, hits) {
     var o = [];
     if (phase === 'intro') {
-      var k = ms < V1T.intro0 ? 0 : Math.min(V1T.introSteps, 1 + Math.floor((ms - V1T.intro0) / V1T.introStep));
-      o.push({ kind: 'mon', who: 'self', x: -8 + 8 * k, frame: 'idle0', flip: false });
-      for (var c = 16 + 8 * k; c < 32; c += 8) {
-        o.push({ kind: 'shot', col: c, row: 1 });
-        o.push({ kind: 'shot', col: c, row: 9 });
+      var slideTotalMs = V1T.introStep * V1T.introSteps;
+      var p = ms < V1T.intro0 ? 0 : clamp01((ms - V1T.intro0) / slideTotalMs);
+      var offset = p * (8 * V1T.introSteps);
+      o.push({ kind: 'mon', who: 'self', x: -8 + offset, frame: 'idle0', flip: false });
+      for (var c = 16; c < 32; c += 8) {
+        o.push({ kind: 'shot', col: c + offset, row: 1 });
+        o.push({ kind: 'shot', col: c + offset, row: 9 });
       }
     } else if (phase === 'standoff') {
       o.push({ kind: 'mon', who: 'shadow', x: V1_SLOT.shadow, frame: 'idle0', flip: true });
@@ -1696,7 +1700,18 @@
       o.push({ kind: 'mon', who: 'shadow', x: V1_SLOT.shadow, frame: 'attack', flip: true });
       o.push({ kind: 'mon', who: 'self', x: V1_SLOT.self, frame: 'attack', flip: false });
       o.push({ kind: 'shield', col: V1_SLOT.shield, row: guard === 1 ? 0 : 8 });
-      o.push({ kind: 'shot', col: (hit && ms >= V1T.hitNear) ? V1_SLOT.shotFar : V1_SLOT.shotNear, row: attack === 1 ? 1 : 9 });
+      var shotRow = attack === 1 ? 1 : 9;
+      var shotCol = V1_SLOT.shotNear;
+      if (hit) {
+        if (ms < V1T.hitNear) {
+          shotCol = lerp(V1_SLOT.shotNear, V1_SLOT.shield, clamp01(ms / V1T.hitNear));
+        } else {
+          shotCol = lerp(V1_SLOT.shield, V1_SLOT.shotFar, clamp01((ms - V1T.hitNear) / V1T.hitFar));
+        }
+      } else {
+        shotCol = lerp(V1_SLOT.shotNear, V1_SLOT.shield + 4, clamp01(ms / V1T.block));
+      }
+      o.push({ kind: 'shot', col: shotCol, row: shotRow });
     } else if (phase === 'after') {
       o.push({ kind: 'mon', who: 'self', x: V1_SLOT.centre, frame: 'idle0', flip: false });
     } else if (phase === 'result') {
@@ -2104,13 +2119,14 @@
     '###..#.###...####...####..###.##',
     '##......#.....##.....##....#...#'
   ];
-  function drawBattle1997() {
+  function drawBattle1997(fxOverride) {
+    var fxData = fxOverride || battleFx;
     var self = state && state.mon;
-    var foe = battleFx && battleFx.foe;
-    var ms = (battleFx && typeof battleFx.ms === 'number') ? battleFx.ms
-      : (battleFx && battleFx.at) ? (Date.now() - battleFx.at)
-      : (((battleFx && battleFx.t) || 0) * 500);
-    var res = normalizeBattleResult(battleFx.result);
+    var foe = fxData && fxData.foe;
+    var ms = (fxData && typeof fxData.ms === 'number') ? fxData.ms
+      : (fxData && fxData.at) ? (Date.now() - fxData.at)
+      : (((fxData && fxData.t) || 0) * 500);
+    var res = normalizeBattleResult(fxData.result);
     var win = res === 'win';
     var loss = res === 'loss';
     var ph = battle97Phase(ms, win, loss);
@@ -2183,11 +2199,11 @@
     }
     function isRoundDodged(r) {
       if (r === 3 && loss) return false;
-      if (Array.isArray(battleFx.dodged) && battleFx.dodged[r] === true) {
+      if (Array.isArray(fxData.dodged) && fxData.dodged[r] === true) {
         return true;
       }
-      if (Array.isArray(battleFx.hits) && battleFx.hits.length > r) {
-        return battleFx.hits[r] === false;
+      if (Array.isArray(fxData.hits) && fxData.hits.length > r) {
+        return fxData.hits[r] === false;
       }
       return false;
     }
@@ -2318,15 +2334,108 @@
     }
   }
 
+  var linkBattle = null;
+  var linkCountdownShown = null;
+  var linkFightStarted = false;
+  var linkStartTimer = null;
+  var linkStartGuard = 0;
   var linkBattleDone = false;
   var linkEndPending = false;
   var linkEndPose = null;
+  var linkEndTimer = null;
+  var linkEnded = false;
+  var linkResultWon = null;
   var cpuBattleCloseAt = 0;
-  // 1. drawLinkBattle() 中，若房間已關閉或異常中斷，直接安全退回 play
+
+  function clearLinkEndTimer() {
+    if (linkEndTimer) {
+      clearTimeout(linkEndTimer);
+      linkEndTimer = null;
+    }
+  }
+
+
+  function resetLinkState() {
+    linkBattle = null;
+    linkCountdownShown = null;
+    linkFightStarted = false;
+    linkBattleDone = false;
+    linkEndPending = false;
+    linkEndPose = null;
+    linkEnded = false;
+    linkResultWon = null;
+    cpuBattleCloseAt = 0;
+    if (linkEndTimer) {
+      clearTimeout(linkEndTimer);
+      linkEndTimer = null;
+    }
+    if (linkStartTimer) {
+      clearTimeout(linkStartTimer);
+      linkStartTimer = null;
+    }
+    linkStartGuard = 0;
+  }
+
+  function cleanupLinkSession() {
+    var wasLinkView = (view === 'link' || view === 'linkWait');
+    var shouldMarkLeft = (view === 'link') && !linkEnded && !linkEndPending && !linkBattleDone;
+    resetLinkState();
+    if (wasLinkView && window.LinkRoom && typeof window.LinkRoom.close === 'function') {
+      window.LinkRoom.close(shouldMarkLeft);
+    }
+  }
+
+  
+  function finishLinkToPlay(won) {
+    if (linkBattleDone) return;
+    linkBattleDone = true;
+    clearLinkEndTimer();
+    var res = (won !== undefined && won !== null) ? !!won : !!linkResultWon;
+    var targetState = state;
+    resetLinkState();
+    if (targetState && window.Engine && typeof window.Engine.recordBattle === 'function') {
+      window.Engine.recordBattle(targetState, res ? 'win' : 'loss');
+    }
+    state = targetState;
+    persist();
+    if (window.LinkRoom) {
+      if (typeof window.LinkRoom.leave === 'function') window.LinkRoom.leave();
+      else if (typeof window.LinkRoom.close === 'function') window.LinkRoom.close(false);
+    }
+    linkWaitMsg = 'WAIT...';
+    view = 'play';
+    sel = -1;
+    toast(res ? 'VICTORY!' : 'DEFEAT...', 1800);
+  }
+  
+  function endLinkFight(won) {
+    if (linkBattleDone) return;
+    if (won !== undefined && won !== null) {
+      linkResultWon = (won === true || won === 'win');
+    }
+    if (linkEnded) return;
+    linkEnded = true;
+    var v = (window.LinkRoom && window.LinkRoom.view) ? window.LinkRoom.view() : null;
+    var curMs = (v && typeof v.ms === 'number') ? v.ms : BATTLE97_MS;
+    var remainMs = Math.max(0, BATTLE97_MS - curMs);
+    clearLinkEndTimer();
+    linkEndPending = true;
+    linkEndTimer = setTimeout(function () {
+      finishLinkToPlay(linkResultWon);
+    }, remainMs + 1500);
+  }
+  
+  // ui_14.js 修正重點：drawLinkBattle 避免 v 暫時為 null 誤殺整場對戰，並每幀更新 LinkRoom.animTick()
   function drawLinkBattle() {
+    if (linkBattleDone) return;
+    if (window.LinkRoom && typeof window.LinkRoom.animTick === 'function') {
+      window.LinkRoom.animTick();
+    }
     var v = (window.LinkRoom && window.LinkRoom.view) ? window.LinkRoom.view() : null;
     if (!v) {
-      finishLinkToPlay(false);
+      if (linkEnded) {
+        finishLinkToPlay(!!linkResultWon);
+      }
       return;
     }
 
@@ -2335,34 +2444,78 @@
       return;
     }
 
-    var prevFx = battleFx;
+    if (v.done && !linkEnded) {
+      endLinkFight(!!v.won);
+    }
+
     if (v.phase === 'end') {
       linkEndPose = v.won ? 'win' : 'lose';
     }
 
+    var effectiveWon = linkEnded ? !!linkResultWon : !!v.won;
     var syncHits = Array.isArray(v.hits) ? v.hits.slice() : [false, false, false, false];
-    if (!v.won) {
-      syncHits[3] = true;
-    }
-
-    battleFx = {
-      t: Math.floor(v.ms / 500),
-      ms: v.ms,
-      foe: v.oppSpecies || (prevFx && prevFx.foe) || 'gabumon',
-      result: v.won ? 'win' : 'loss',
+    var linkFx = {
+      t: Math.floor((v.ms || 0) / 500),
+      ms: v.ms || 0,
+      foe: v.oppSpecies || (battleFx && battleFx.foe) || 'gabumon',
+      result: effectiveWon ? 'win' : 'loss',
       hits: syncHits,
       active: true
     };
 
     lcdBg();
-    drawBattle1997();
+    drawBattle1997(linkFx);
 
-    battleFx = prevFx;
-
-    if (linkEnded && v.ms >= BATTLE97_MS + 1200) {
-      finishLinkToPlay(!!linkResultWon);
+    if ((v.ms || 0) >= BATTLE97_MS + 1800) {
+      finishLinkToPlay(effectiveWon);
     }
   }
+
+  function startLinkWait() {
+    if (!state || state.dead) return;
+    if (view === 'evo' || view === 'battle' || view === 'link' || view === 'linkWait' || view === 'dying') return;
+    if (dm20Asleep()) return;
+    disturb('battle');
+    if (!window.Engine.canBattle(state)) { view = 'play'; playPose('refuse', 2000); return; }
+    if (!window.LinkRoom || !window.LinkRoom.configured()) { view = 'play'; playPose('refuse', 2000); return; }
+    resetLinkState();
+    linkWaitMsg = 'WAIT...';
+    view = 'linkWait';
+    window.LinkRoom.open({
+      code: lobbyCode(),
+      card: linkCard,
+      onStatus: function (text) {
+        if (text && text.indexOf('連不到') >= 0) linkWaitMsg = 'ERR';
+        else linkWaitMsg = 'WAIT...';
+      },
+      onFight: beginLinkFight,
+      onResult: endLinkFight
+    });
+  }
+  
+  function cancelLinkWait() {
+    if (window.LinkRoom) window.LinkRoom.close(false);
+    linkWaitMsg = 'WAIT...';
+    view = 'play';
+    sel = -1;
+  }
+
+  function handleLinkBackgrounded() {
+    if (view === 'linkWait') {
+      cancelLinkWait();
+      return;
+    }
+    if (view === 'link') {
+      var shouldMarkLeft = !linkEnded && !linkEndPending && !linkBattleDone;
+      resetLinkState();
+      if (window.LinkRoom && typeof window.LinkRoom.close === 'function') {
+        window.LinkRoom.close(shouldMarkLeft);
+      }
+      view = 'play';
+      sel = -1;
+    }
+  }
+
   function drawLinkWait() {
     lcdBg();
     var I = items();
@@ -2561,17 +2714,6 @@
     E.beginClockSet(state);
     view = 'clock';
     sel = -1;
-  }
-
-  function cleanupLinkSession() {
-    clearLinkEndTimer();
-    if ((view === 'linkWait' || view === 'link') && window.LinkRoom) {
-      window.LinkRoom.close(view === 'link' && !linkEnded);
-    }
-    linkEnded = false;
-    linkEndPending = false;
-    linkResultWon = null;
-    linkEndPose = null;
   }
 
   function loadGame(s) {
@@ -3654,12 +3796,12 @@
         state.sleeping = false;
       }
       notePoop();
-      if (r.evolved) {
+      if (r.evolved && view !== 'link') {
         if (view === 'linkWait' && window.LinkRoom) window.LinkRoom.close(false);
         evoFx = { t: 0, from: prevMon, to: state.mon };
         view = 'evo';
       }
-      if (r.died) {
+      if (r.died && view !== 'link') {
         if (view === 'linkWait' && window.LinkRoom) window.LinkRoom.close(false);
         dyingT = 0;
         view = 'dying';
@@ -3997,86 +4139,47 @@
       wins: (state && state.stageWins) || 0
     };
   }
-  function beginLinkFight() {
+  function beginLinkFight(v) {
+    if (linkFightStarted) return;
+    linkFightStarted = true;
     linkBattleDone = false;
     linkEndPending = false;
-    poseFx = { name: null, until: 0, extra: null, started: 0 };
-    view = 'link';
-    hideAllOverlays();
-  }
-  var linkEndTimer = null;
-
-  function clearLinkEndTimer() {
-    if (linkEndTimer) {
-      clearTimeout(linkEndTimer);
-      linkEndTimer = null;
-    }
-  }
-
-  var linkEnded = false;
-  var linkResultWon = null;
-
-  function finishLinkToPlay(won) {
-    clearLinkEndTimer();
-    if (window.LinkRoom && window.LinkRoom.close) {
-      window.LinkRoom.close(false);
-    }
     linkEnded = false;
-    linkEndPending = false;
-    linkResultWon = null;
     linkEndPose = null;
-    var res = (typeof won === 'boolean') ? (won ? 'win' : 'loss') : normalizeBattleResult(won);
-    if (state && (res === 'win' || res === 'loss') && window.Engine && window.Engine.recordBattle) {
-      window.Engine.recordBattle(state, res);
-      persist();
-    }
-    view = 'play';
+    linkResultWon = null;
+    cpuBattleCloseAt = 0;
+    linkCountdownShown = null;
+    clearLinkEndTimer();
+    view = 'link';
     sel = -1;
-    if (res === 'win' || res === 'loss') {
-      playPose(res === 'win' ? 'happy' : 'angry', 2000, 'battle');
-    }
-  }
-
-  function endLinkFight(won) {
-    if (linkEnded) return;
-    linkEnded = true;
-    linkEndPending = true;
-    linkResultWon = (won === true || won === 'win');
-    if (!linkEndTimer) {
-      linkEndTimer = setTimeout(function () {
-        finishLinkToPlay(linkResultWon);
-      }, 6000);
-    }
+    var pMon = (window.SPECIES && state && window.SPECIES[state.species]) || { emoji: '👾', name: 'MY MON', base: 40 };
+    var eMon = (window.SPECIES && v && window.SPECIES[v.oppSpecies]) || { emoji: '👾', name: 'RIVAL', base: 40 };
+    var pPow = Math.max(10, Math.round(pMon.base + ((state && state.power) || 0) + ((state && state.wins) || 0) * 2));
+    var ePow = Math.max(10, Math.round(eMon.base + ((v && v.oppStage) || 1) * 14));
+    linkBattle = {
+      enemy: {
+        name: ((v && v.oppName) || eMon.name).toUpperCase().slice(0, 8),
+        emoji: eMon.emoji,
+        power: ePow,
+        species: v && v.oppSpecies
+      },
+      playerPower: pPow,
+      playerEmoji: pMon.emoji,
+      roundIdx: -1,
+      rounds: null,
+      playerHp: 3,
+      enemyHp: 3,
+      won: null,
+      hits: [],
+      shake: 0,
+      flash: 0,
+      slashProgress: 0,
+      announce: 'BATTLE!'
+    };
   }
 
   var linkWaitMsg = 'WAIT...';
 
-  function startLinkWait() {
-    if (!state || state.dead) return;
-    if (view === 'evo' || view === 'battle' || view === 'link' || view === 'linkWait' || view === 'dying') return;
-    if (dm20Asleep()) return;
-    disturb('battle');
-    if (!window.Engine.canBattle(state)) { view = 'play'; playPose('refuse', 2000); return; }
-    if (!window.LinkRoom || !window.LinkRoom.configured()) { view = 'play'; playPose('refuse', 2000); return; }
-    linkWaitMsg = 'WAIT...';
-    view = 'linkWait';
-    window.LinkRoom.open({
-      code: lobbyCode(),
-      card: linkCard,
-      onStatus: function (text) {
-        // 簡化為適合 LCD 螢幕顯示的狀態文字
-        if (text && text.indexOf('連不到') >= 0) linkWaitMsg = 'ERR';
-        else linkWaitMsg = 'WAIT...';
-      },
-      onFight: beginLinkFight,
-      onResult: endLinkFight
-    });
-  }
-  function cancelLinkWait() {
-    if (window.LinkRoom) window.LinkRoom.close(false);
-    view = 'play';
-    sel = -1;
-  }
   function fillEggGrid() {
     var row = $('egg-row');
     if (!row || !items()) return;
@@ -4789,13 +4892,7 @@
         ingestUrl();
       } else {
         persist();
-        if (view === 'linkWait') cancelLinkWait();
-        else if (view === 'link') {
-          if (window.LinkRoom) window.LinkRoom.close(!linkEndPending);
-          linkEndPending = false;
-          linkEndPose = null;
-          view = 'play';
-        }
+        handleLinkBackgrounded();
       }
     });
     // v31: iOS 15 standalone may freeze rAF/timers in the background or
@@ -4803,15 +4900,7 @@
     // a 1 s watchdog in case rAF stalls after a resume.
     window.addEventListener('pagehide', function () {
       persist();
-      if (view === 'linkWait') cancelLinkWait();
-      else if (window.LinkRoom) {
-        window.LinkRoom.close(view === 'link' && !linkEndPending);
-        if (view === 'link') {
-          linkEndPending = false;
-          linkEndPose = null;
-          view = 'play';
-        }
-      }
+      handleLinkBackgrounded();
     });
     window.addEventListener('focus', function () { catchUpNow(); });
     setInterval(function () {
