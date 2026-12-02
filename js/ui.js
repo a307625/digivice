@@ -2321,6 +2321,7 @@
   function drawLinkBattle() {
     var v = (window.LinkRoom && window.LinkRoom.view) ? window.LinkRoom.view() : null;
     if (!v) {
+      lcdBg();
       drawBattle1997();
       return;
     }
@@ -2345,6 +2346,7 @@
       active: true
     };
 
+    lcdBg(); // ← 補上這一行，每幀重繪背景以清除上一幀殘影
     drawBattle1997();
 
     linkEndPose = prevEndPose;
