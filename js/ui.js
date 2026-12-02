@@ -428,17 +428,10 @@
     if (!el) return;
     if (on) el.classList.add('show');
     else el.classList.remove('show');
-    if (id === 'overlay-battle') {
-      if (on) startLobby();
-      else stopLobby();
-    }
   }
   function hideAllOverlays() {
-    var battle = $('overlay-battle');
-    var lobbyOpen = battle && battle.classList.contains('show');
     document.querySelectorAll('.overlay').forEach(function (el) { el.classList.remove('show'); });
     stopScan();
-    if (lobbyOpen) stopLobby();
   }
   function anyOverlay() {
     return !!document.querySelector('.overlay.show');
@@ -2277,12 +2270,21 @@
 
   var linkBattleDone = false;
   var linkEndPending = false;
+  var linkEndPose = null;
   var cpuBattleCloseAt = 0;
+  // 1. drawLinkBattle() 中，若房間已關閉或異常中斷，直接安全退回 play
   function drawLinkBattle() {
     lcdBg();
-    var v = window.LinkRoom && window.LinkRoom.view();
-    if (!v || !(state && state.mon) || !v.foe) {
-      if (linkBattleDone) view = 'play';
+    var v = window.LinkRoom ? window.LinkRoom.view() : null;
+    if (!v) {
+      var pose = linkEndPose;
+      linkEndPending = false;
+      linkEndPose = null;
+      view = 'play';
+      if (pose && typeof playPose === 'function') {
+        playPose(pose);
+      }
+      drawPlay(); // 立即重繪主畫面，避免 lcdBg() 清空後出現一幀空白
       return;
     }
     var prev = battleFx;
@@ -2297,9 +2299,54 @@
     drawBattle1997();
     battleFx = prev;
     if (linkEndPending && v.ms >= BATTLE97_MS) {
+      var pose = linkEndPose;
       linkEndPending = false;
-      linkBattleDone = true;
+      linkEndPose = null;
       if (window.LinkRoom) window.LinkRoom.close(false);
+      view = 'play';
+      if (pose) playPose(pose, 2000, 'battle');
+      drawPlay();
+      return;
+    }
+  }
+
+  var LINK_WAIT_GLYPHS = {
+    W: ['101', '101', '101', '111', '101'],
+    A: ['010', '101', '111', '101', '101'],
+    I: ['111', '010', '010', '010', '111'],
+    T: ['111', '010', '010', '010', '010'],
+    E: ['111', '100', '110', '100', '111'],
+    R: ['110', '101', '110', '101', '101']
+  };
+
+  function drawLinkWait() {
+    lcdBg();
+    if (!state || !state.mon) return;
+    var isErr = linkWaitMsg === 'ERR';
+    var tick = animTick();
+    // 左側 (cols 0..15)：玩家怪獸朝右待機（錯誤時顯示生氣）
+    var fr = isErr ? ((tick % 2) ? 'angry' : 'idle0') : idleFrame();
+    blitMon(state.mon, fx(0), fy(0), MON, fr, true);
+
+    // 右側上方 (cols 17..31, rows 2..6)：3x5 點陣 WAIT 或 ERR
+    var word = isErr ? 'ERR' : 'WAIT';
+    var startCol = isErr ? 19 : 17;
+    for (var i = 0; i < word.length; i++) {
+      var g = LINK_WAIT_GLYPHS[word.charAt(i)];
+      if (g) drawDots(g, startCol + i * 4, 2);
+    }
+
+    // 右側下方 (rows 10..13)：2 Hz 循環亮起的連線進度點
+    if (!isErr) {
+      var phase = tick % 4;
+      ctx.fillStyle = INK;
+      for (var d = 0; d < 3; d++) {
+        if (d < phase) {
+          ctx.fillRect(fx(19 + d * 4), fy(11), 2 * DOT, 2 * DOT);
+        } else {
+          ctx.fillRect(fx(19 + d * 4), fy(12), DOT, DOT);
+        }
+      }
     }
   }
 
@@ -2378,7 +2425,6 @@
       },
       openJogressOverlay: function () {
         if (typeof fillJogress === 'function') fillJogress();
-        showOverlay('overlay-battle', true);
       },
       startFlush: function (n) {
         flushAnim = { on: true, t: 0, n: n || 1, off: 0 };
@@ -2401,6 +2447,7 @@
     syncLcdBox();
     ctx.imageSmoothingEnabled = false;
     if (view === 'link') { drawLinkBattle(); updateIcons(); return; }
+    if (view === 'linkWait') { drawLinkWait(); updateIcons(); return; }
     if (isDigivice() && window.Dv1999UI) {
       window.Dv1999UI.draw(penHost());
       updateIcons();
@@ -2445,7 +2492,7 @@
       (view === 'healMenu') ? 'MEDIC' :
       (view === 'coloMenu' || view === 'colo') ? 'COLOSSEUM' :
       (view === 'eggPick') ? 'STATUS' :
-      (view === 'battle' || view === 'battleMenu' || view === 'link') ? 'BATTLE' : (sel >= 0 ? selectable()[sel] : null)
+      (view === 'battle' || view === 'battleMenu' || view === 'link' || view === 'linkWait') ? 'BATTLE' : (sel >= 0 ? selectable()[sel] : null)
     );
     // The pendulum shell's battle mark is CONNECT. BATTLE is not on that bezel.
     if (isPendulum() && current === 'BATTLE') current = 'CONNECT';
@@ -2978,7 +3025,6 @@
   function confirmConnect() {
     if (connectSel === 0 || connectSel === 1) {
       fillJogress();
-      showOverlay('overlay-battle', true);
       return;
     }
     // Copymon: no engine support
@@ -3009,8 +3055,7 @@
     // A does not open a second list, and LINK stays in 其他功能.
     // DM20 keeps Single / Tag / Link.
     if (is1997Brick()) {
-      fillJogress();
-      showOverlay('overlay-battle', true);
+      startLinkWait();
       return;
     }
     battleSel = 0;
@@ -3153,15 +3198,14 @@
     if (view === 'connect') { confirmConnect(); return; }
     if (view === 'battleMenu') {
       if (is1997Brick()) {
-        fillJogress();
-        showOverlay('overlay-battle', true);
+        startLinkWait();
         return;
       }
       var itemsB = battleMenuItems();
       var pick = itemsB[battleSel];
       if (pick === '1P' || pick === 'SINGLE') cpuBattle(false);
       else if (pick === 'TAG') cpuBattle(true);
-      else { fillJogress(); showOverlay('overlay-battle', true); }
+      else { startLinkWait(); }
       return;
     }
     if (view === 'evo' || view === 'battle' || view === 'link' || view === 'dying') return;
@@ -3209,6 +3253,7 @@
   // On the clock, A+C is SET instead (maybeClockSetCombo).
   function maybeMuteCombo() {
     if (!state) return false;
+    if (view === 'link' || view === 'linkWait') return false;
     if (currentDevice().family !== 'dm1997') return false;
     if (view === 'clock' || isClockSetView()) return false;
     if (view === 'grave' || view === 'dying' || state.dead) return false;
@@ -3268,6 +3313,7 @@
     lastKeyAt = Date.now();
     beep();
     if (!anyOverlay() && view === 'link') { if (window.LinkRoom) window.LinkRoom.press('A'); return; }
+    if (!anyOverlay() && view === 'linkWait') return;
     if (anyOverlay()) return;
     if (maybeNewEggCombo()) return;
     if (maybeClockSetCombo()) return;
@@ -3299,6 +3345,7 @@
     lastKeyAt = Date.now();
     beep();
     if (!anyOverlay() && view === 'link') { if (window.LinkRoom) window.LinkRoom.press('B'); return; }
+    if (!anyOverlay() && view === 'linkWait') return;
     if (anyOverlay()) return;
     if (maybeNewEggCombo()) return;
     if (v1ActionBusy()) return;
@@ -3324,6 +3371,7 @@
     lastKeyAt = Date.now();
     beep();
     if (!anyOverlay() && view === 'link') { if (window.LinkRoom) window.LinkRoom.press('C'); return; }
+    if (!anyOverlay() && view === 'linkWait') { cancelLinkWait(); return; }
     if (anyOverlay()) { hideAllOverlays(); return; }
     if (maybeNewEggCombo()) return;
     if (maybeClockSetCombo()) return;
@@ -3555,7 +3603,7 @@
         }
       }
     }
-    if (state && (view === 'play' || view === 'train' || view === 'charge' || view === 'clock' || view === 'status' || view === 'food' || view === 'battleMenu' || view === 'lightMenu' || view === 'album' || view === 'albumView' || view === 'albumRecord' || view === 'connect' || view === 'healMenu' || view === 'soundMenu')) {
+    if (state && (view === 'play' || view === 'train' || view === 'charge' || view === 'clock' || view === 'status' || view === 'food' || view === 'battleMenu' || view === 'linkWait' || view === 'lightMenu' || view === 'album' || view === 'albumView' || view === 'albumRecord' || view === 'connect' || view === 'healMenu' || view === 'soundMenu')) {
       var prevMon = state.mon;
       var r = (window.Devices && window.Devices.tick) ? window.Devices.tick(state, Date.now()) : window.Engine.tick(state, Date.now());
       notePoop();
@@ -3847,7 +3895,6 @@
               $('import-code').value = r.data;
               if (/^DM20B\./.test(r.data.trim())) {
                 hideAllOverlays();
-                showOverlay('overlay-battle', true);
                 toast('連線對戰已改成線上名單');
               } else {
                 doImportText(r.data);
@@ -3874,40 +3921,6 @@
     if (v) { v.srcObject = null; v.classList.add('hidden'); }
   }
 
-  function showOffer() {
-    try {
-      var code = window.Battle.makeOffer(state);
-      $('pvp-out').value = code;
-      drawQr('pvp-qr', code);
-      toast('已產生邀請碼，請對方掃描或貼上');
-    } catch (e) { toast(e.message); }
-  }
-  function acceptOffer() {
-    var code = $('pvp-in').value;
-    try {
-      var r = window.Battle.acceptOffer(code, state);
-      window.Engine.recordBattle(state, r.result);
-      persist();
-      $('pvp-out').value = r.code;
-      drawQr('pvp-qr', r.code);
-      toast(r.result === 'win' ? '你贏了！把結果碼傳回對方' : '你輸了。把結果碼傳回對方');
-    } catch (e) { toast(e.message); }
-  }
-  function applyPvpResult() {
-    var code = $('pvp-in').value;
-    try {
-      var r = window.Battle.applyResult(code, state);
-      window.Engine.recordBattle(state, r.result);
-      persist();
-      toast(r.result === 'win' ? '對方確認：你贏了' : '對方確認：你輸了');
-    } catch (e) { toast(e.message); }
-  }
-
-  var lobbyTimer = null;
-  var lobbyApplied = {};
-  var lobbyBusy = false;
-  var lobbySeq = 0;
-
   function lobbyCode() {
     var key = 'digivice.inviteCode';
     var cur = '';
@@ -3920,137 +3933,6 @@
     }
     return cur;
   }
-  var LOBBY_URL = 'https://script.google.com/macros/s/AKfycbzz8Ax-p29EOxsy4QVw1-HPHptCt1QWrE11zeXarYJULh0LvuGw-y4k5yRSX6dJGR3u/exec';
-
-  function lobbySnap() {
-    var m = mon() || {};
-    var enh = (window.Engine && window.Engine.enhancement) ? window.Engine.enhancement(state) : 0;
-    return {
-      code: lobbyCode(),
-      mon: (state && state.mon) || '',
-      name: m.nameZh || m.nameEn || (state && state.mon) || '',
-      slot: m.slot || '',
-      stage: m.stage || '',
-      enhancement: String(enh || 0)
-    };
-  }
-  function lobbyCall(url, params) {
-    return new Promise(function (resolve, reject) {
-      var cb = 'dmLobby_' + Date.now() + '_' + Math.floor(Math.random() * 1000000);
-      var s = document.createElement('script');
-      var timer = setTimeout(function () { cleanup(); reject(new Error('對戰表沒有回應')); }, 20000);
-      window[cb] = function (data) { cleanup(); resolve(data); };
-      function cleanup() {
-        clearTimeout(timer);
-        try { delete window[cb]; } catch (e) { window[cb] = undefined; }
-        if (s.parentNode) s.parentNode.removeChild(s);
-      }
-      s.onerror = function () { cleanup(); reject(new Error('連不到對戰表')); };
-      var q = ['callback=' + cb];
-      Object.keys(params).forEach(function (k) {
-        q.push(encodeURIComponent(k) + '=' + encodeURIComponent(params[k] == null ? '' : params[k]));
-      });
-      s.src = url + (url.indexOf('?') >= 0 ? '&' : '?') + q.join('&');
-      document.head.appendChild(s);
-    });
-  }
-  function lobbyEsc(s) {
-    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
-      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
-    });
-  }
-  function renderLobby(others) {
-    var box = $('lobby-list');
-    if (!box) return;
-    if (!others || !others.length) {
-      box.innerHTML = '<p class="steps-muted">目前沒有其他在線的人</p>';
-      return;
-    }
-    box.innerHTML = others.map(function (p) {
-      return '<div class="lobby-row"><div><b>' + lobbyEsc(p.code) + '</b><span>' +
-        lobbyEsc(p.name || p.mon || '') + '</span></div>' +
-        '<button type="button" class="btn" data-lobby-foe="' + lobbyEsc(p.code) + '">對戰</button></div>';
-    }).join('');
-  }
-  function applyLobbyBattle(b) {
-    if (!b || !b.id || lobbyApplied[b.id] || !state) return;
-    var you = lobbyCode();
-    var result = b.initiator === you ? b.initiatorResult : (b.initiatorResult === 'win' ? 'loss' : 'win');
-    if (result !== 'win' && result !== 'loss') return;
-    var rec = window.Engine.recordBattle(state, result);
-    persist();
-    lobbyApplied[b.id] = true;
-    lobbyCall(LOBBY_URL, { action: 'ack', code: you, id: b.id }).catch(function () {});
-    var foeName = b.initiator === you ? (b.defenderName || b.defender) : (b.initiatorName || b.initiator);
-    if (rec && rec.ok === false) toast('勝負已定，但這隻沒記入戰績');
-    else toast((result === 'win' ? '你贏了' : '你輸了') + (foeName ? '（' + foeName + '）' : ''));
-    if (rec && rec.ok !== false) playPose(result === 'win' ? 'happy' : 'angry', 2000);
-  }
-  function lobbyOpen_() {
-    var el = $('overlay-battle');
-    return !!(el && el.classList.contains('show'));
-  }
-  function lobbyLeaveParams() {
-    return { action: 'leave', code: lobbyCode(), seq: String(lobbySeq || '') };
-  }
-  function lobbyLeaveBeacon() {
-    if (!lobbyOpen_()) return;
-    var code = lobbyCode();
-    var seq = String(lobbySeq || '');
-    try {
-      if (navigator.sendBeacon) {
-        var body = new URLSearchParams();
-        body.set('action', 'leave');
-        body.set('code', code);
-        body.set('seq', seq);
-        navigator.sendBeacon(LOBBY_URL, body);
-      }
-    } catch (e) {}
-    try {
-      var q = 'action=leave&code=' + encodeURIComponent(code) + '&seq=' + encodeURIComponent(seq) + '&callback=dmLobby_0_1';
-      fetch(LOBBY_URL + '?' + q, { method: 'GET', mode: 'no-cors', keepalive: true }).catch(function () {});
-    } catch (e2) {}
-  }
-  function lobbyTick() {
-    var status = $('lobby-status');
-    var mine = $('lobby-mycode');
-    if (mine) mine.textContent = lobbyCode();
-    if (!state || state.dead) {
-      if (status) status.textContent = '還沒有在育成的數碼寶貝';
-      renderLobby([]);
-      if (lobbySeq) lobbyCall(LOBBY_URL, lobbyLeaveParams()).catch(function () {});
-      return;
-    }
-    if (!window.Engine.canBattle(state)) {
-      if (status) status.textContent = '這隻現在不能對戰（幼年期、沒有 DP，或受傷）';
-      renderLobby([]);
-      lobbyCall(LOBBY_URL, lobbyLeaveParams()).catch(function () {});
-      return;
-    }
-    var snap = lobbySnap();
-    lobbyCall(LOBBY_URL, {
-      action: 'sync',
-      code: snap.code,
-      mon: snap.mon,
-      name: snap.name,
-      slot: snap.slot,
-      stage: snap.stage,
-      enhancement: snap.enhancement
-    }).then(function (data) {
-      if (!lobbyOpen_()) return;
-      if (!data || data.ok === false) {
-        if (status) status.textContent = (data && data.error) || '登記失敗';
-        return;
-      }
-      if (data.seq) lobbySeq = Number(data.seq) || lobbySeq;
-      if (status) status.textContent = data.waiting === false ? '對戰中，暫時不會出現在名單' : '已登記。點邀請碼就和對方打。';
-      renderLobby(data.others || []);
-      (data.inbox || []).forEach(applyLobbyBattle);
-    }).catch(function (e) {
-      if (status && lobbyOpen_()) status.textContent = e.message || '連不到對戰表';
-    });
-  }
-  var linkLoc = null;
   function linkCard() {
     var m = mon() || {};
     var stats = window.LinkStats && window.LinkStats.current(state && state.mon, state);
@@ -4066,19 +3948,6 @@
       wins: (state && state.stageWins) || 0
     };
   }
-  function renderNearby(rows) {
-    var box = $('lobby-list');
-    if (!box) return;
-    if (!rows || !rows.length) {
-      box.innerHTML = '<p class="steps-muted">附近還沒有其他人</p>';
-      return;
-    }
-    box.innerHTML = rows.map(function (p) {
-      var far = p.meters >= 1000 ? (Math.round(p.meters / 100) / 10) + ' 公里' : p.meters + ' 公尺';
-      return '<div class="lobby-row"><div><b>' + lobbyEsc(p.name || p.code) + '</b><span>' +
-        lobbyEsc(far) + '</span></div></div>';
-    }).join('');
-  }
   function beginLinkFight() {
     linkBattleDone = false;
     linkEndPending = false;
@@ -4087,85 +3956,48 @@
     hideAllOverlays();
   }
   function endLinkFight(result) {
+    if (linkBattleDone) return;
     result = normalizeBattleResult(result);
     if (result !== 'win' && result !== 'loss') return;
+    linkBattleDone = true;
     var rec = window.Engine.recordBattle(state, result);
     persist();
     if (rec && rec.ok === false) toast('勝負已定，但這隻沒記入戰績');
-    if (is1997Brick()) linkEndPending = true;
-    else {
-      if (window.LinkRoom) window.LinkRoom.close(false);
-      view = 'play';
-      if (rec && rec.ok !== false) playPose(result === 'win' ? 'happy' : 'angry', 2000, 'battle');
-    }
+  
+    // 兩種機型都先掛起結束旗標，等 drawLinkBattle() 完整播完交鋒與結算畫面
+    linkEndPending = true;
+    linkEndPose = (!is1997Brick() && rec && rec.ok !== false)
+      ? (result === 'win' ? 'happy' : 'angry')
+      : null;
   }
-  function startLobby() {
-    var mine = $('lobby-mycode');
-    if (mine) mine.textContent = lobbyCode();
-    if (view === 'link') return;
-    var status = $('lobby-status');
-    if (!state || state.dead) {
-      if (status) status.textContent = '還沒有在育成的數碼寶貝';
-      renderNearby([]);
-      return;
-    }
-    if (!window.Engine.canBattle(state)) {
-      if (status) status.textContent = '這隻現在不能對戰（幼年期、沒有 DP，或受傷）';
-      renderNearby([]);
-      return;
-    }
-    if (!window.LinkRoom || !window.LinkRoom.configured()) {
-      if (status) status.textContent = '對戰資料庫還沒設好';
-      renderNearby([]);
-      return;
-    }
-    if (!navigator.geolocation) {
-      if (status) status.textContent = '這台沒有定位，不會進名單';
-      renderNearby([]);
-      return;
-    }
-    if (status) status.textContent = '正在問定位';
-    navigator.geolocation.getCurrentPosition(function (pos) {
-      if (!lobbyOpen_() || view === 'link') return;
-      linkLoc = { lat: pos.coords.latitude, lng: pos.coords.longitude };
-      window.LinkRoom.open({
-        code: lobbyCode(),
-        loc: linkLoc,
-        card: linkCard,
-        onStatus: function (text) {
-          var el = $('lobby-status');
-          if (el && lobbyOpen_()) el.textContent = text;
-        },
-        onList: function (rows) { if (lobbyOpen_()) renderNearby(rows); },
-        onFight: beginLinkFight,
-        onResult: endLinkFight
-      });
-    }, function () {
-      var el = $('lobby-status');
-      if (el) el.textContent = '沒有允許定位，不會進名單';
-      renderNearby([]);
-    }, { enableHighAccuracy: true, timeout: 12000, maximumAge: 15000 });
-  }
-  function stopLobby() {
-    if (view === 'link') return;
-    linkLoc = null;
-    if (window.LinkRoom) window.LinkRoom.close(false);
-  }
-  function onLobbyClick(e) {
-    var btn = e.target.closest ? e.target.closest('[data-lobby-foe]') : null;
-    if (!btn || lobbyBusy) return;
-    lobbyBusy = true;
-    lobbyCall(LOBBY_URL, { action: 'fight', code: lobbyCode(), foe: btn.getAttribute('data-lobby-foe') }).then(function (data) {
-      lobbyBusy = false;
-      if (!data || data.ok === false) { toast((data && data.error) || '對戰失敗'); return; }
-      applyLobbyBattle(data.battle);
-      lobbyTick();
-    }).catch(function (err) {
-      lobbyBusy = false;
-      toast(err.message || '對戰失敗');
+  var linkWaitMsg = 'WAIT...';
+
+  function startLinkWait() {
+    if (!state || state.dead) return;
+    if (view === 'evo' || view === 'battle' || view === 'link' || view === 'linkWait' || view === 'dying') return;
+    if (dm20Asleep()) return;
+    disturb('battle');
+    if (!window.Engine.canBattle(state)) { view = 'play'; playPose('refuse', 2000); return; }
+    if (!window.LinkRoom || !window.LinkRoom.configured()) { view = 'play'; playPose('refuse', 2000); return; }
+    linkWaitMsg = 'WAIT...';
+    view = 'linkWait';
+    window.LinkRoom.open({
+      code: lobbyCode(),
+      card: linkCard,
+      onStatus: function (text) {
+        // 簡化為適合 LCD 螢幕顯示的狀態文字
+        if (text && text.indexOf('連不到') >= 0) linkWaitMsg = 'ERR';
+        else linkWaitMsg = 'WAIT...';
+      },
+      onFight: beginLinkFight,
+      onResult: endLinkFight
     });
   }
-
+  function cancelLinkWait() {
+    if (window.LinkRoom) window.LinkRoom.close(false);
+    view = 'play';
+    sel = -1;
+  }
   function fillEggGrid() {
     var row = $('egg-row');
     if (!row || !items()) return;
@@ -4735,7 +4567,7 @@
         var id = el.getAttribute('data-icon');
         if (id === 'CALL') return;
         if (anyOverlay()) return;
-        if (view === 'grave' || view === 'dying' || view === 'evo' || view === 'battle' || view === 'link') return;
+        if (view === 'grave' || view === 'dying' || view === 'evo' || view === 'battle' || view === 'link' || view === 'linkWait') return;
         var idx = selectable().indexOf(id);
         if (idx < 0) return;
         if (sel === idx && view === 'play') confirmSel();
@@ -4789,8 +4621,7 @@
     $('btn-install').addEventListener('click', function () { hideAllOverlays(); showOverlay('overlay-install', true); });
     $('btn-pvp').addEventListener('click', function () {
       hideAllOverlays();
-      fillJogress();
-      showOverlay('overlay-battle', true);
+      startLinkWait();
     });
     $('btn-sound').addEventListener('click', function () {
       toggleSound();
@@ -4812,10 +4643,6 @@
     $('do-import').addEventListener('click', function () { doImportText($('import-code').value); });
     $('start-scan').addEventListener('click', startScan);
     $('stop-scan').addEventListener('click', stopScan);
-    if ($('pvp-offer')) $('pvp-offer').addEventListener('click', showOffer);
-    if ($('pvp-accept')) $('pvp-accept').addEventListener('click', acceptOffer);
-    if ($('pvp-result')) $('pvp-result').addEventListener('click', applyPvpResult);
-    if ($('lobby-list')) $('lobby-list').addEventListener('click', onLobbyClick);
 
     document.querySelectorAll('.js-sync-steps').forEach(function (btn) {
       btn.addEventListener('click', function () { runShortcut(); });
@@ -4876,15 +4703,20 @@
     // never reopen the launch prompt (that is cold-launch only, below).
     window.addEventListener('pageshow', function () { catchUpNow(); ingestUrl(); });
     window.addEventListener('hashchange', function () { ingestUrl(); });
+    // 2. visibilitychange 與 pagehide 同步處理 linkWait 與 link 狀態復原
     document.addEventListener('visibilitychange', function () {
       if (document.visibilityState === 'visible') {
         catchUpNow();
         ingestUrl();
-        if (lobbyOpen_()) startLobby();
       } else {
         persist();
-        if (view === 'link' && window.LinkRoom) window.LinkRoom.close(true);
-        else if (lobbyOpen_()) stopLobby();
+        if (view === 'linkWait') cancelLinkWait();
+        else if (view === 'link') {
+          if (window.LinkRoom) window.LinkRoom.close(!linkEndPending);
+          linkEndPending = false;
+          linkEndPose = null;
+          view = 'play';
+        }
       }
     });
     // v31: iOS 15 standalone may freeze rAF/timers in the background or
@@ -4892,8 +4724,15 @@
     // a 1 s watchdog in case rAF stalls after a resume.
     window.addEventListener('pagehide', function () {
       persist();
-      lobbyLeaveBeacon();
-      if (window.LinkRoom) window.LinkRoom.close(view === 'link');
+      if (view === 'linkWait') cancelLinkWait();
+      else if (window.LinkRoom) {
+        window.LinkRoom.close(view === 'link' && !linkEndPending);
+        if (view === 'link') {
+          linkEndPending = false;
+          linkEndPose = null;
+          view = 'play';
+        }
+      }
     });
     window.addEventListener('focus', function () { catchUpNow(); });
     setInterval(function () {

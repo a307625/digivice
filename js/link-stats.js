@@ -271,15 +271,6 @@
     return ((seed || 0) % 2 === 0) ? 'a' : 'b';
   }
 
-  function meters(lat1, lng1, lat2, lng2) {
-    var r = 6371000;
-    var p1 = lat1 * Math.PI / 180, p2 = lat2 * Math.PI / 180;
-    var dLat = (lat2 - lat1) * Math.PI / 180, dLng = (lng2 - lng1) * Math.PI / 180;
-    var s = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-      Math.cos(p1) * Math.cos(p2) * Math.sin(dLng / 2) * Math.sin(dLng / 2);
-    return 2 * r * Math.asin(Math.min(1, Math.sqrt(s)));
-  }
-
   var api = {
     BANDS: BANDS,
     maxLevel: maxLevel,
@@ -293,7 +284,6 @@
     swing: swing,
     beats: beats,
     tiebreak: tiebreak,
-    meters: meters
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.LinkStats = api;
