@@ -2158,21 +2158,6 @@
       '.#.##..##..#.#.##.##...#.#...#.#',
       '.##.....#...#.....#.....#.....##'
     ];
-    var sun = [
-      '....#...',
-      '.#..#..#',
-      '..#####.',
-      '###.###.',
-      '..#####.',
-      '.#..#..#',
-      '....#...',
-      '........'
-    ];
-    var lossMark = ['....#...', '.#....#.', '...##...', '#.#..#.#', '..#..#..', '...##...', '.#.....#', '...#.#..'];
-    function four(rows) {
-      drawDots(rows, 0, 0); drawDots(rows, 24, 0);
-      drawDots(rows, 0, 8); drawDots(rows, 24, 8);
-    }
     function shotAt(name, col, y, flip) {
       ctx.save();
       ctx.beginPath();
@@ -2201,8 +2186,8 @@
     if (ph === 'result') {
       var on = (Math.floor((ms - 23500) / 500) % 2) === 0;
       blitMon(self, fx(8), fy(0), MON, on ? (win ? 'happy' : 'idle0') : (win ? 'idle0' : 'idle1'), false);
-      if (win && on) four(sun);
-      else if (!win && on) four(lossMark);
+      if (win && on) blitGlyph97('sun97', SUN97_COL, 0);
+      else if (!win && on) blitGlyph97('skull97', SKULL97_COL, SKULL97_ROW);
       return;
     }
     if (ph === 'hold' && ms >= 23500) {
@@ -3951,6 +3936,27 @@
     view = 'link';
     hideAllOverlays();
   }
+  var linkEndTimer = null;
+
+  function clearLinkEndTimer() {
+    if (linkEndTimer) {
+      clearTimeout(linkEndTimer);
+      linkEndTimer = null;
+    }
+  }
+
+  function finishLinkToPlay(pose) {
+    clearLinkEndTimer();
+    linkEndPending = false;
+    linkEndPose = null;
+    if (window.LinkRoom) window.LinkRoom.close(false);
+    if (view === 'link' || view === 'linkWait') {
+      view = 'play';
+      sel = -1;
+    }
+    if (pose) playPose(pose, 2000, 'battle');
+    draw();
+  }
   function endLinkFight(result) {
     if (linkBattleDone) return;
     result = normalizeBattleResult(result);
@@ -3965,6 +3971,13 @@
     linkEndPose = (rec && rec.ok !== false)
       ? (result === 'win' ? 'happy' : 'angry')
       : null;
+    clearLinkEndTimer();
+    // 給 1997 戰鬥結算畫面留出播放時間，逾時仍安全退回 play
+    linkEndTimer = setTimeout(function () {
+      if (linkEndPending || view === 'link') {
+        finishLinkToPlay(linkEndPose);
+      }
+    }, 3500);
   }
   var linkWaitMsg = 'WAIT...';
 
