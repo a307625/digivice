@@ -2298,7 +2298,7 @@
     };
     drawBattle1997();
     battleFx = prev;
-    if (linkEndPending && v.ms >= BATTLE97_MS) {
+    if (linkEndPending && v.ms >= BATTLE97_MS + 1500) {
       var pose = linkEndPose;
       linkEndPending = false;
       linkEndPose = null;
@@ -3952,7 +3952,7 @@
   
     // 兩種機型都先掛起結束旗標，等 drawLinkBattle() 完整播完交鋒與結算畫面
     linkEndPending = true;
-    linkEndPose = (!is1997Brick() && rec && rec.ok !== false)
+    linkEndPose = (rec && rec.ok !== false)
       ? (result === 'win' ? 'happy' : 'angry')
       : null;
   }

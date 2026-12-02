@@ -556,6 +556,9 @@
       seenPulse.at = existing == null ? 0 : Date.now();
     }
     notePulse();
+    if (data.outcome && local) {
+      applyAuthoritativeOutcome(data.outcome);
+    }
 
     if (!data.liveAt && side === 'a' && data.b && data.b.code) {
       if (!liveSent || Date.now() - liveSent > 1500) {
@@ -712,10 +715,11 @@
     var ms = movieMs();
     var cur = activeRound(ms);
     var mashTotal = (cur >= 0 && local.mash[cur]) ? local.mash[cur].total : 0;
+    var outcomeResult = hasOutcome ? (room.outcome.winner === side ? 'win' : 'loss') : local.result;
     return {
       ms: ms,
       foe: foe && foe.mon,
-      result: (hasOutcome || battleLocked() || finished) ? local.result : '',
+      result: (hasOutcome || battleLocked() || finished) ? outcomeResult : '',
       hits: local.hits,
       finished: finished,
       mashTotal: mashTotal
