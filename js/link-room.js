@@ -379,7 +379,7 @@
 
   function notifyResultIfReady() {
     if (!local || !finished || local.notified || !local.result) return;
-    if (movieMs() < BATTLE97_MS) return;
+    if (effectiveMovieMs() < BATTLE97_MS) return;
     local.notified = true;
     if (hooks.onResult) hooks.onResult(local.result);
   }
@@ -393,6 +393,8 @@
     return n <= 0 ? 0 : 7500 + (n - 1) * 4000;
   }
   function lockMs(n) {
+    // 第 0~2 回合維持原節奏；第 3 回合（第 4 回合）提前在 18500ms 鎖定輸入，預留 1000ms 給第 4 回合動畫開場
+    if (n === 3) return 18500;
     return 7500 + n * 4000;
   }
   function activeRound(ms) {
@@ -404,6 +406,14 @@
   }
   function movieMs() {
     return Date.now() - room.liveAt;
+  }
+
+  function effectiveMovieMs() {
+    var raw = movieMs();
+    if (local && typeof local.forcedEndMs === 'number' && local.forcedEndMs > raw) {
+      return local.forcedEndMs;
+    }
+    return raw;
   }
 
   /* 連打統計桶與封包轉換 */
@@ -505,8 +515,8 @@
       var elapsed = Date.now() - room.liveAt;
       replayFight(elapsed);
       commitBattleOutcome();
-      if (opponentGone() && movieMs() < BATTLE97_MS - 1500) {
-        finishLocal(side);
+      if (opponentTimedOut() && movieMs() < BATTLE97_MS - 1500) {
+        opponentGone();
       } else if (movieMs() >= BATTLE97_MS) {
         finishLocal(local.winner || '');
       }
@@ -526,11 +536,26 @@
     }
   }
 
-  function opponentGone() {
-    if (!room || !side || !seenPulse.at) return false;
+  function opponentTimedOut() {
+    if (!room || !side || !local) return false;
     var other = otherSide();
     if (room.left && room.left[other]) return true;
-    return Date.now() - seenPulse.at > GONE_MS;
+    notePulse();
+    if (seenPulse.at && (Date.now() - seenPulse.at > GONE_MS)) return true;
+    return false;
+  }
+
+  function opponentGone() {
+    if (!room || !local || finished) return;
+    finished = true;
+    var currentMs = movieMs();
+    if (currentMs < 23500) {
+      local.forcedEndMs = 23500;
+    }
+    if (pulseTimer) { clearInterval(pulseTimer); pulseTimer = null; }
+    if (roomES) { roomES.close(); roomES = null; }
+    finishLocal(side);
+    notifyResultIfReady();
   }
 
   function onRoom(data) {
@@ -713,33 +738,44 @@
   function animTick() { sync(); }
 
   function view() {
-    sync();
-    if (!local || !room || !room.liveAt) return null;
-    var foe = side === 'a' ? room.b : room.a;
-    var hasOutcome = !!(room.outcome && (room.outcome.winner === 'a' || room.outcome.winner === 'b'));
-    var ms = movieMs();
-    var cur = activeRound(ms);
-    var mashTotal = (cur >= 0 && local.mash[cur]) ? local.mash[cur].total : 0;
-    var outcomeResult = hasOutcome ? (room.outcome.winner === side ? 'win' : 'loss') : local.result;
-    var rawResult = (hasOutcome || battleLocked() || finished) ? outcomeResult : '';
+    if (!room || !local || !side) return null;
+    var oppSide = otherSide();
+    var me = room[side] || {};
+    var opp = room[oppSide] || {};
+    var ms = effectiveMovieMs();
+    var r = Math.min(3, Math.max(0, Math.floor((ms - 3500) / 4000)));
+    var phase = 'intro';
+    if (ms >= 3500 && ms < 19500) phase = 'round';
+    else if (ms >= 19500 && ms < 23500) phase = 'final';
+    else if (ms >= 23500) phase = 'end';
 
-    // 第四回（ms: 19500~23500）期間一旦決定勝負即鎖定，避免同回前後段翻盤
-    if (ms >= lockMs(LINK_ROUNDS - 1) && ms < lockMs(LINK_ROUNDS)) {
-      if (!local.round4Result && rawResult) {
-        local.round4Result = rawResult;
-      }
-      if (local.round4Result) {
-        rawResult = local.round4Result;
-      }
+    var won = false;
+    if (local.result === 'win') won = true;
+    else if (local.result === 'loss') won = false;
+    else if (room.outcome && (room.outcome.winner === 'a' || room.outcome.winner === 'b')) {
+      won = (room.outcome.winner === side);
     }
 
     return {
+      code: code,
+      side: side,
+      status: room.status || 'waiting',
       ms: ms,
-      foe: foe && foe.mon,
-      result: rawResult,
-      hits: local.hits,
-      finished: finished,
-      mashTotal: mashTotal
+      round: r,
+      phase: phase,
+      myMash: (local.mash[r] && local.mash[r].total) || 0,
+      oppMash: 0,
+      myName: me.name || '',
+      oppName: opp.name || '',
+      mySpecies: me.mon || '',
+      oppSpecies: opp.mon || '',
+      myStage: me.stage || '',
+      oppStage: opp.stage || '',
+      myAttr: me.attr || 'Va',
+      oppAttr: opp.attr || 'Va',
+      won: won,
+      hits: local.hits ? local.hits.slice() : [false, false, false, false],
+      done: !!finished
     };
   }
 

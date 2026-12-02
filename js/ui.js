@@ -640,6 +640,7 @@
       // A dose that does not finish the cure. Hold the pain cell; the
       // standing injured loop (hurt / sick) is not this treatment effect.
       if (poseFx.name === 'hurt') return 'hurt';
+      if (poseFx.name === 'heal_more') return (animTick() % 2) ? 'angry' : 'hurt';
       // Poop reuses two existing cells: squat is refuse, then the sit is happy.
       // DVPet SpriteAnim poop() is sheet frame 4 then frame 5. No separate poop body.
       if (poseFx.name === 'poop') {
@@ -960,7 +961,7 @@
     ctx.fillRect(0, LCD_H - 3, LCD_W, 3);
   }
   function drawSleepZ() {
-    if (!state || !state.sleeping) return;
+    if (!state || !state.sleeping || state.injured) return;
     var fam = currentDevice().family;
     if (fam !== 'dm20' && fam !== 'dm1997') return;
     var I = items();
@@ -1133,6 +1134,14 @@
       flip = false;
     }
     drawMonAt(mx, my, fr, flip);
+    if (poseFx.name === 'heal_more') {
+      var bob = (animTick() % 2) ? -DOT : 0;
+      if (v1 && glyph97('skull97')) {
+        blitGlyph97('skull97', SKULL97_COL, SKULL97_ROW);
+      } else {
+        blitItem('angry', mx + 8 * DOT, Math.max(0, my - 4 * DOT + bob), ITEM);
+      }
+    }
     // v96 (1997): sun = Ver.1 shape in DMC colours, top right. Training,
     // heal and the after-flush cheer all blink it at 2 Hz with the happy cell.
     if (v1 && poseFx.name === 'happy' && (animTick() % 2) === 1) {
@@ -1181,7 +1190,7 @@
   var DARK_Z_SMALL = ['111', '001', '010', '111'];
   var DARK_Z_BIG = ['11111', '00010', '00100', '01000', '11111'];
   function drawDarkSleepZ() {
-    if (!state || !state.sleeping || state.dead) return;
+    if (!state || !state.sleeping || state.dead || state.injured) return;
     var blink = shotMode ? 0 : (animTick() % 2);
     ctx.fillStyle = '#e8eef0';
     function zz(rows, cx, cy) {
@@ -2182,6 +2191,7 @@
     if (ph === 'hit') {
       var hitRound = Math.floor((ms - 7500) / 4000);
       if (isRoundDodged(hitRound)) {
+        // 與爆炸動畫完全同步的時間點（u: 2000~3000ms）執行閃避動作
         var dodgeFr = pickFrame(self, 'back', pickFrame(self, 'dodge', 'idle0'));
         blitMon(self, fx(17), fy(0), MON, dodgeFr, true);
         return;
@@ -2229,14 +2239,9 @@
       step = Math.min(3, Math.floor(local / 250));
       round = Math.floor((ms - 7500) / 4000);
     }
-    var roundDodged = isRoundDodged(round);
-    // 攻擊快打到（來襲最後一步 step === 3 / local >= 750，對齊 1000ms 爆炸時刻）才閃避
-    var dodgingNow = (ph === 'incoming' && roundDodged && local >= 1000);
-    var selfFr = ph === 'shot'
-      ? 'attack'
-      : (dodgingNow ? pickFrame(self, 'back', pickFrame(self, 'dodge', 'idle0')) : 'idle0');
-    var selfFlip = dodgingNow ? true : false;
-    blitMon(self, fx(dodgingNow ? 17 : 16), fy(0), MON, selfFr, selfFlip);
+    // 攻擊階段用 attack，來襲飛彈飛行階段（0~1000ms）維持站立，等 1000ms 進入 hit 時才同步閃避
+    var selfFr = (ph === 'shot') ? 'attack' : 'idle0';
+    blitMon(self, fx(16), fy(0), MON, selfFr, false);
 
     // 第四回（round === 3）：我贏（win）我發兩顆、對方發一顆；我輸（loss）對方發兩顆、我發一顆
     var isRound4 = (round === 3);
@@ -2314,42 +2319,41 @@
   var cpuBattleCloseAt = 0;
   // 1. drawLinkBattle() 中，若房間已關閉或異常中斷，直接安全退回 play
   function drawLinkBattle() {
-    lcdBg();
-    var v = window.LinkRoom ? window.LinkRoom.view() : null;
+    var v = (window.LinkRoom && window.LinkRoom.view) ? window.LinkRoom.view() : null;
     if (!v) {
-      var pose = linkEndPose;
-      linkEndPending = false;
-      linkEndPose = null;
-      view = 'play';
-      if (pose && typeof playPose === 'function') {
-        playPose(pose, 2000, 'battle');
-      }
-      drawPlay(); // 立即重繪主畫面，避免 lcdBg() 清空後出現一幀空白
+      drawBattle1997();
       return;
     }
-    var prev = battleFx;
-    var res = normalizeBattleResult(v.result);
-    battleFx = {
-      ms: v.ms,
-      foe: v.foe,
-      result: res,
-      hits: v.hits,
-      at: 0
-    };
-    drawBattle1997();
-    battleFx = prev;
-    if (linkEndPending && v.ms >= BATTLE97_MS + 1500) {
-      var pose = linkEndPose;
-      linkEndPending = false;
-      linkEndPose = null;
-      if (window.LinkRoom) window.LinkRoom.close(false);
-      view = 'play';
-      if (pose) playPose(pose, 2000, 'battle');
-      drawPlay();
+
+    if (!is1997Brick()) {
+      finishLinkToPlay(false);
       return;
+    }
+
+    var prevFx = battleFx;
+    var prevEndPose = linkEndPose;
+    if (v.phase === 'end') {
+      linkEndPose = v.won ? 'win' : 'lose';
+    }
+
+    battleFx = {
+      t: Math.floor(v.ms / 500),
+      ms: v.ms,
+      foe: v.oppSpecies || (prevFx && prevFx.foe) || 'gabumon',
+      result: v.won ? 'win' : 'loss',
+      hits: v.hits || [false, false, false, false],
+      active: true
+    };
+
+    drawBattle1997();
+
+    linkEndPose = prevEndPose;
+    battleFx = prevFx;
+
+    if (linkEnded && v.ms >= BATTLE97_MS + 1200) {
+      finishLinkToPlay(linkResultWon);
     }
   }
-
   function drawLinkWait() {
     lcdBg();
     var I = items();
@@ -2551,10 +2555,13 @@
   }
 
   function cleanupLinkSession() {
+    clearLinkEndTimer();
     if ((view === 'linkWait' || view === 'link') && window.LinkRoom) {
-      window.LinkRoom.close(view === 'link' && !linkEndPending);
+      window.LinkRoom.close(view === 'link' && !linkEnded);
     }
+    linkEnded = false;
     linkEndPending = false;
+    linkResultWon = null;
     linkEndPose = null;
   }
 
@@ -3058,12 +3065,7 @@
     if (!state) return;
     var r = window.Engine.heal(state);
     persist();
-    // Healthy (nothing to treat) plays the refuse pose.
-    // A dose that does not finish the cure plays the pain face; the skull
-    // stays because the monster is still injured. The dose that clears it
-    // is the happy picture with the sun (Bandai Ver.1 manual, 治療).
-    // Same 2 Hz standing / happy pair as training and the flush cheer.
-    if (r && r.ok && r.needMore) playPose('hurt', 1600, 'heal');
+    if (r && r.ok && r.needMore) playPose('heal_more', 1600, 'heal');
     else if (r && r.ok) playPose('happy', 1600, 'heal');
     else playPose('refuse', 1200);
   }
@@ -3536,6 +3538,9 @@
     if (!state || shotMode) return;
     try {
       var r = (window.Devices && window.Devices.tick) ? window.Devices.tick(state, Date.now()) : window.Engine.tick(state, Date.now());
+      if (state && state.injured && state.sleeping) {
+        state.sleeping = false;
+      }
       if (r && r.died && view !== 'dying' && view !== 'grave') { dyingT = 0; view = 'dying'; }
       notePoop();
       draw();
@@ -3556,6 +3561,11 @@
 
   function frameStep() {
     lastFrameAt = Date.now();
+    if (state && state.sleeping && eatAnim.on) {
+      eatAnim.on = false;
+      eatAnim.returnToFood = false;
+      feedReturnPending = false;
+    }
     if (shotMode) {
       draw();
       return;
@@ -3577,11 +3587,12 @@
         eatAnim.t++;
         var maxT = 6;
         if (eatAnim.t >= maxT) {
+          var wantFoodMenu = !!eatAnim.returnToFood;
           eatAnim.on = false;
-          // Return to the food menu with the cursor still on the item
-          // just fed, so the next B feeds another pill. No 2 s happy
-          // pose that would leave the menu.
-          if (eatAnim.returnToFood) {
+          eatAnim.returnToFood = false;
+          if (state && state.sleeping) {
+            view = 'play';
+          } else if (wantFoodMenu) {
             view = 'food';
             var fi = selectable().indexOf('FEED');
             if (fi >= 0) sel = fi;
@@ -3630,6 +3641,9 @@
     if (state && (view === 'play' || view === 'train' || view === 'charge' || view === 'clock' || view === 'status' || view === 'food' || view === 'battleMenu' || view === 'linkWait' || view === 'lightMenu' || view === 'album' || view === 'albumView' || view === 'albumRecord' || view === 'connect' || view === 'healMenu' || view === 'soundMenu')) {
       var prevMon = state.mon;
       var r = (window.Devices && window.Devices.tick) ? window.Devices.tick(state, Date.now()) : window.Engine.tick(state, Date.now());
+      if (state && state.injured && state.sleeping) {
+        state.sleeping = false;
+      }
       notePoop();
       if (r.evolved) {
         if (view === 'linkWait' && window.LinkRoom) window.LinkRoom.close(false);
@@ -3990,40 +4004,42 @@
     }
   }
 
-  function finishLinkToPlay(pose) {
+  var linkEnded = false;
+  var linkResultWon = null;
+
+  function finishLinkToPlay(won) {
     clearLinkEndTimer();
-    linkEndPending = false;
-    linkEndPose = null;
-    if (window.LinkRoom) window.LinkRoom.close(false);
-    if (view === 'link' || view === 'linkWait') {
-      view = 'play';
-      sel = -1;
+    if (window.LinkRoom && window.LinkRoom.close) {
+      window.LinkRoom.close(false);
     }
-    if (pose) playPose(pose, 2000, 'battle');
-    draw();
+    linkEnded = false;
+    linkEndPending = false;
+    linkResultWon = null;
+    linkEndPose = null;
+    var res = (typeof won === 'boolean') ? (won ? 'win' : 'loss') : normalizeBattleResult(won);
+    if (state && (res === 'win' || res === 'loss') && window.Engine && window.Engine.recordBattle) {
+      window.Engine.recordBattle(state, res);
+      persist();
+    }
+    view = 'play';
+    sel = -1;
+    if (res === 'win' || res === 'loss') {
+      playPose(res === 'win' ? 'happy' : 'angry', 2000, 'battle');
+    }
   }
-  function endLinkFight(result) {
-    if (linkBattleDone) return;
-    result = normalizeBattleResult(result);
-    if (result !== 'win' && result !== 'loss') return;
-    linkBattleDone = true;
-    var rec = window.Engine.recordBattle(state, result);
-    persist();
-    if (rec && rec.ok === false) toast('勝負已定，但這隻沒記入戰績');
-  
-    // 兩種機型都先掛起結束旗標，等 drawLinkBattle() 完整播完交鋒與結算畫面
+
+  function endLinkFight(won) {
+    if (linkEnded) return;
+    linkEnded = true;
     linkEndPending = true;
-    linkEndPose = (rec && rec.ok !== false)
-      ? (result === 'win' ? 'happy' : 'angry')
-      : null;
-    clearLinkEndTimer();
-    // 給 1997 戰鬥結算畫面留出播放時間，逾時仍安全退回 play
-    linkEndTimer = setTimeout(function () {
-      if (linkEndPending || view === 'link') {
-        finishLinkToPlay(linkEndPose);
-      }
-    }, 3500);
+    linkResultWon = (won === true || won === 'win');
+    if (!linkEndTimer) {
+      linkEndTimer = setTimeout(function () {
+        finishLinkToPlay(linkResultWon);
+      }, 6000);
+    }
   }
+
   var linkWaitMsg = 'WAIT...';
 
   function startLinkWait() {
