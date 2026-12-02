@@ -9,7 +9,7 @@
  * - Only same-origin, non-redirected, 200 'basic' responses are cached.
  * - Old caches are deleted only after the new one is complete.
  */
-var CACHE = 'digivice-v141'; // v141 1997 battle banner
+var CACHE = 'digivice-v142'; // v142 1997 battle banner
 var APP_SHELL = './index.html';
 var ASSETS = [
   './',

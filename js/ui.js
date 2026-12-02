@@ -2181,17 +2181,21 @@
       if (sp && sp.frames && sp.frames[preferred]) return preferred;
       return fallback || 'idle0';
     }
-    // 第四回（round === 3）若為輸家，必不可閃避、必擊中
     function isRoundDodged(r) {
       if (r === 3 && loss) return false;
-      return !!(battleFx.hits && !battleFx.hits[r]);
+      if (Array.isArray(battleFx.dodged) && battleFx.dodged[r] === true) {
+        return true;
+      }
+      if (Array.isArray(battleFx.hits) && battleFx.hits.length > r) {
+        return battleFx.hits[r] === false;
+      }
+      return false;
     }
     if (ph === 'banner') { drawDots(BATTLE_BANNER_97, 0, 0); return; }
     if (ph === 'vs') { drawDots(vs, 0, 0); return; }
     if (ph === 'hit') {
       var hitRound = Math.floor((ms - 7500) / 4000);
       if (isRoundDodged(hitRound)) {
-        // 與爆炸動畫完全同步的時間點（u: 2000~3000ms）執行閃避動作
         var dodgeFr = pickFrame(self, 'back', pickFrame(self, 'dodge', 'idle0'));
         blitMon(self, fx(17), fy(0), MON, dodgeFr, true);
         return;
@@ -2230,31 +2234,32 @@
       blitMon(self, fx(8), fy(0), MON, 'idle0', false);
       return;
     }
-    var step = 0;
-    var local = 0;
     var round = 0;
+    var progress = 0;
     if (ph === 'shot' || ph === 'incoming') {
       var rel = (ms - 7500) % 4000;
-      local = ph === 'shot' ? rel : rel - 1000;
-      step = Math.min(3, Math.floor(local / 250));
+      var localMs = ph === 'shot' ? rel : rel - 1000;
+      progress = Math.max(0, Math.min(1, localMs / 1000));
       round = Math.floor((ms - 7500) / 4000);
     }
-    // 攻擊階段用 attack，來襲飛彈飛行階段（0~1000ms）維持站立，等 1000ms 進入 hit 時才同步閃避
+
     var selfFr = (ph === 'shot') ? 'attack' : 'idle0';
     blitMon(self, fx(16), fy(0), MON, selfFr, false);
 
-    // 第四回（round === 3）：我贏（win）我發兩顆、對方發一顆；我輸（loss）對方發兩顆、我發一顆
     var isRound4 = (round === 3);
+    var outCol = 8 - progress * 12;
+    var inCol = -4 + progress * 12;
+
     if (ph === 'shot') {
-      shotAt(attackItem(self), 8 - step * 4, 0, false);
+      shotAt(attackItem(self), outCol, 0, false);
       if (isRound4 && win && !loss) {
-        shotAt(attackItem(self), 8 - step * 4, 8, false);
+        shotAt(attackItem(self), outCol, 8, false);
       }
     }
     if (ph === 'incoming') {
-      shotAt(attackItem(foe), -4 + step * 4, 0, true);
+      shotAt(attackItem(foe), inCol, 0, true);
       if (isRound4 && loss && !win) {
-        shotAt(attackItem(foe), -4 + step * 4, 8, true);
+        shotAt(attackItem(foe), inCol, 8, true);
       }
     }
   }
@@ -2321,8 +2326,7 @@
   function drawLinkBattle() {
     var v = (window.LinkRoom && window.LinkRoom.view) ? window.LinkRoom.view() : null;
     if (!v) {
-      lcdBg();
-      drawBattle1997();
+      finishLinkToPlay(false);
       return;
     }
 
@@ -2332,9 +2336,13 @@
     }
 
     var prevFx = battleFx;
-    var prevEndPose = linkEndPose;
     if (v.phase === 'end') {
       linkEndPose = v.won ? 'win' : 'lose';
+    }
+
+    var syncHits = Array.isArray(v.hits) ? v.hits.slice() : [false, false, false, false];
+    if (!v.won) {
+      syncHits[3] = true;
     }
 
     battleFx = {
@@ -2342,18 +2350,17 @@
       ms: v.ms,
       foe: v.oppSpecies || (prevFx && prevFx.foe) || 'gabumon',
       result: v.won ? 'win' : 'loss',
-      hits: v.hits || [false, false, false, false],
+      hits: syncHits,
       active: true
     };
 
-    lcdBg(); // ← 補上這一行，每幀重繪背景以清除上一幀殘影
+    lcdBg();
     drawBattle1997();
 
-    linkEndPose = prevEndPose;
     battleFx = prevFx;
 
     if (linkEnded && v.ms >= BATTLE97_MS + 1200) {
-      finishLinkToPlay(linkResultWon);
+      finishLinkToPlay(!!linkResultWon);
     }
   }
   function drawLinkWait() {
