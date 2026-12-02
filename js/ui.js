@@ -2172,7 +2172,7 @@
       if (sp && sp.frames && sp.frames[preferred]) return preferred;
       return fallback || 'idle0';
     }
-    // 判定該回合是否閃避：第四回（round === 3）若為輸家，必不可閃避、必擊中
+    // 第四回（round === 3）若為輸家，必不可閃避、必擊中
     function isRoundDodged(r) {
       if (r === 3 && loss) return false;
       return !!(battleFx.hits && !battleFx.hits[r]);
@@ -2188,6 +2188,10 @@
       }
       var bu = (ms - 7500) % 4000 - 2000;
       drawDots((Math.floor(bu / 200) % 2) === 0 ? burstA : burstB, 0, 0);
+      if (!win && glyph97('skull97') && glyph97('skull97_light')) {
+        var darkBurst = ((Math.floor(bu / 200) % 2) === 1);
+        blitItem(darkBurst ? 'skull97_light' : 'skull97', fx(12), fy(4), ITEM);
+      }
       return;
     }
     if (ph === 'intro') {
@@ -2225,21 +2229,25 @@
       round = Math.floor((ms - 7500) / 4000);
     }
     var roundDodged = isRoundDodged(round);
-    var selfFr = ph === 'shot' ? 'attack' : (ph === 'incoming' && roundDodged ? pickFrame(self, 'back', 'idle0') : 'idle0');
-    var selfFlip = (ph === 'incoming' && roundDodged) ? true : false;
-    blitMon(self, fx(16), fy(0), MON, selfFr, selfFlip);
+    // 來襲階段只要該回合閃避，一開始就背身過去
+    var dodgingNow = (ph === 'incoming' && roundDodged);
+    var selfFr = ph === 'shot'
+      ? 'attack'
+      : (dodgingNow ? pickFrame(self, 'back', pickFrame(self, 'dodge', 'idle0')) : 'idle0');
+    var selfFlip = dodgingNow ? true : false;
+    blitMon(self, fx(dodgingNow ? 17 : 16), fy(0), MON, selfFr, selfFlip);
 
-    // 第四回（round === 3）：贏家發射兩顆（y=0 與 y=8）；輸家發射一顆（僅 y=0）
+    // 第四回（round === 3）：我贏（win）我發兩顆、對方發一顆；我輸（loss）對方發兩顆、我發一顆
     var isRound4 = (round === 3);
     if (ph === 'shot') {
       shotAt(attackItem(self), 8 - step * 4, 0, false);
-      if (isRound4 && win) {
+      if (isRound4 && win && !loss) {
         shotAt(attackItem(self), 8 - step * 4, 8, false);
       }
     }
     if (ph === 'incoming') {
       shotAt(attackItem(foe), -4 + step * 4, 0, true);
-      if (isRound4 && loss) {
+      if (isRound4 && loss && !win) {
         shotAt(attackItem(foe), -4 + step * 4, 8, true);
       }
     }
