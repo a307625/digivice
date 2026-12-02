@@ -1,50 +1,42 @@
 /**
- * Two-player link lobby on Firebase Realtime Database.
- * Nearest pair is matched first. No distance cap. A phone that has not
- * shared a location never writes a lobby row. The room only carries keys.
- * A fight starts only after the other phone is in the room. Each exchange
- * locks the last A/B/C mash each round. Round four keys lock when exchange
- * four is about to start; then both phones settle and that outgoing plays one
- * or two shots.
+ * Two-player link room queue on Firebase Realtime Database.
+ * - FIFO room matchmaking (1st player opens Room 1 -> 2nd joins -> 3rd opens Room 2...)
+ * - Local button-mash accumulation per round with anti-macro throttling,
+ *   uploaded once per round lock as { a, b, c, total, main }.
+ * - Authoritative host outcome sync so winner/loser corner icons always match.
  */
 (function (root) {
   'use strict';
-  /* Four mash rounds (training is five). Mashing starts as soon as the fight
-     clocks in. Round n is the last A/B/C before exchange n animates; you may
-     mash the next round during the previous exchange. Locks default to A when
-     idle; the LCD clock never waits on the network. */
+
   var LINK_ROUNDS = 4;
   var BATTLE97_MS = 26500;
-  /* After a round lock the LCD keeps moving. Wait briefly for the other phone
-     to write its mash before defaulting to A so sun/corner marks match tiebreak. */
   var KEY_GRACE_MS = 3000;
-  var STALE_MS = 20000;
+  var STALE_MS = 18000;
   var GONE_MS = 12000;
-  var PULSE_MS = 3000;
+  var PULSE_MS = 2500;
+  var MASH_MIN_INTERVAL_MS = 75; // 防連點器：每秒最多採計約 13.3 下
+  var MASH_ROUND_CAP = 48;       // 單回合（4秒）有效連打上限
 
   var code = '';
-  var loc = null;
   var hooks = {};
-  var lobby = null;
-  var lobbyES = null;
-  var assignES = null;
+  var roomsTree = null;
+  var roomsES = null;
   var roomES = null;
   var room = null;
   var roomId = '';
   var side = '';
   var local = null;
   var pulseTimer = null;
-  var lobbyTimer = null;
+  var queueTimer = null;
+  var waitTimer = null;
   var opened = false;
   var finished = false;
   var pairing = false;
   var fightStarted = false;
   var seenPulse = { val: null, at: 0 };
-  var openedAt = 0;
   var enteredAt = 0;
-  var waitTimer = null;
   var liveSent = 0;
-  var winnerSent = false;
+  var outcomeSent = false;
 
   function configured() {
     var c = root.LINK_FIREBASE || {};
@@ -81,8 +73,7 @@
     if (tree == null || typeof tree !== 'object') tree = {};
     var parts = path.split('/').filter(function (p) { return p; });
     var cur = tree;
-    var i;
-    for (i = 0; i < parts.length - 1; i++) {
+    for (var i = 0; i < parts.length - 1; i++) {
       if (cur[parts[i]] == null || typeof cur[parts[i]] !== 'object') cur[parts[i]] = {};
       cur = cur[parts[i]];
     }
@@ -105,8 +96,7 @@
     if (tree == null || typeof tree !== 'object') tree = {};
     var parts = path.split('/').filter(function (p) { return p; });
     var cur = tree;
-    var i;
-    for (i = 0; i < parts.length - 1; i++) {
+    for (var i = 0; i < parts.length - 1; i++) {
       if (cur[parts[i]] == null || typeof cur[parts[i]] !== 'object') cur[parts[i]] = {};
       cur = cur[parts[i]];
     }
@@ -136,23 +126,17 @@
     es.addEventListener('put', function (ev) { apply(ev, false); });
     es.addEventListener('patch', function (ev) { apply(ev, true); });
     es.onerror = function () {
-      if (hooks.onStatus && opened && !roomId) hooks.onStatus('連不到對戰資料庫');
+      if (hooks.onStatus && opened && !fightStarted) hooks.onStatus('連不到對戰資料庫');
     };
     return es;
   }
-  function cardNow() {
-    var c = hooks.card ? hooks.card() : null;
-    return c || {};
-  }
-  function myRow() {
-    var c = cardNow();
+
+  function myCard() {
+    var c = (hooks.card ? hooks.card() : null) || {};
     return {
       code: code,
       mon: c.mon || '',
-      name: c.name || '',
-      lat: loc.lat,
-      lng: loc.lng,
-      at: Date.now(),
+      name: c.name || c.mon || code,
       hp: c.hp | 0,
       atk: c.atk | 0,
       ev: c.ev | 0,
@@ -162,42 +146,13 @@
       wins: c.wins | 0
     };
   }
-  function freshRows() {
-    var now = Date.now();
-    var rows = [];
-    var seen = false;
-    Object.keys(lobby || {}).forEach(function (k) {
-      var p = lobby[k];
-      if (!p || p.lat == null || p.lng == null) return;
-      if (now - (p.at || 0) > STALE_MS) return;
-      if (!p.mon || !p.hp) return;
-      p.code = p.code || k;
-      if (p.code === code) seen = true;
-      rows.push(p);
-    });
-    if (!seen && loc && !roomId) rows.push(myRow());
-    return rows;
-  }
-  function publishList() {
-    if (!hooks.onList || roomId) return;
-    var rows = freshRows().filter(function (p) { return p.code !== code; }).map(function (p) {
-      return {
-        code: p.code,
-        name: p.name || p.mon || p.code,
-        mon: p.mon,
-        meters: Math.round(root.LinkStats.meters(loc.lat, loc.lng, p.lat, p.lng))
-      };
-    });
-    rows.sort(function (a, b) { return a.meters - b.meters; });
-    hooks.onList(rows);
-  }
+
   function claimEmpty(path, value) {
     return fetch(url(path), { headers: { 'X-Firebase-ETag': 'true' } }).then(function (r) {
       var etag = r.headers.get('ETag') || r.headers.get('Etag');
       return r.json().then(function (data) { return { etag: etag, data: data }; });
     }).then(function (got) {
-      if (got.data != null) return false;
-      if (!got.etag) return false;
+      if (got.data != null || !got.etag) return false;
       return fetch(url(path), {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json', 'if-match': got.etag },
@@ -205,85 +160,153 @@
       }).then(function (r) { return !!r.ok; });
     }).catch(function () { return false; });
   }
-  function roomCard(row) {
-    return {
-      code: row.code, mon: row.mon, name: row.name || '',
-      hp: row.hp | 0, atk: row.atk | 0, ev: row.ev | 0,
-      attr: row.attr || '', stage: row.stage || '',
-      train: row.train | 0, wins: row.wins | 0
-    };
+
+  function sortedActiveRooms(tree) {
+    var now = Date.now();
+    var list = [];
+    Object.keys(tree || {}).forEach(function (id) {
+      var r = tree[id];
+      if (!r || !r.a || !r.a.code) return;
+      var lastA = (r.pulse && r.pulse.a) || r.createdAt || 0;
+      var lastB = (r.pulse && r.pulse.b) || r.createdAt || 0;
+      if (r.status === 'waiting') {
+        if (now - lastA > STALE_MS) {
+          del('rooms/' + id);
+          return;
+        }
+      } else if (now - Math.max(lastA, lastB) > BATTLE97_MS + STALE_MS) {
+        del('rooms/' + id);
+        return;
+      }
+      r.id = id;
+      list.push(r);
+    });
+    list.sort(function (x, y) {
+      var dt = (x.createdAt || 0) - (y.createdAt || 0);
+      if (dt !== 0) return dt;
+      return String(x.a.code).localeCompare(String(y.a.code));
+    });
+    return list;
   }
-  function createPair(other) {
-    var id = 'r' + Date.now().toString(36) + Math.floor(Math.random() * 1296).toString(36);
-    var mine = myRow();
-    var first = mine.code < other.code ? mine : other;
-    var second = mine.code < other.code ? other : mine;
-    var body = {
-      seed: Math.floor(Math.random() * 0x7fffffff),
-      a: roomCard(first),
-      b: roomCard(second),
-      rounds: {},
-      left: { a: false, b: false },
-      winner: '',
-      at: Date.now(),
-      pulse: {}
-    };
-    return claimEmpty('assign/' + first.code, id).then(function (okA) {
-      if (!okA) return;
-      return claimEmpty('assign/' + second.code, id).then(function (okB) {
-        if (!okB) { del('assign/' + first.code); return; }
-        return put('rooms/' + id, body).then(function () {
-          del('lobby/' + first.code);
-          del('lobby/' + second.code);
-          enterRoom(id);
-        });
+
+  function publishRoomList(activeRooms) {
+    if (!hooks.onList) return;
+    var rows = activeRooms.map(function (r, idx) {
+      var roomNo = '第 ' + (idx + 1) + ' 房';
+      var isFull = !!(r.b && r.b.code);
+      var label = roomNo + '：' + (r.a.name || r.a.code) + (isFull ? ' VS ' + (r.b.name || r.b.code) : '');
+      return {
+        code: r.id,
+        name: label,
+        statusText: isFull ? '對戰中' : '等待第 2 位玩家加入...'
+      };
+    });
+    hooks.onList(rows);
+  }
+
+  function matchmake(tree) {
+    if (!opened || finished || pairing) return;
+    var activeRooms = sortedActiveRooms(tree);
+    publishRoomList(activeRooms);
+
+    if (roomId && side === 'a' && !fightStarted) {
+      var myRoom = tree && tree[roomId];
+      if (!myRoom || (myRoom.b && myRoom.b.code)) return;
+      var older = activeRooms.filter(function (r) {
+        return r.id !== roomId && r.status === 'waiting' && !r.b && r.a.code !== code &&
+          ((r.createdAt || 0) < (myRoom.createdAt || 0) ||
+           ((r.createdAt || 0) === (myRoom.createdAt || 0) && String(r.a.code) < String(code)));
+      })[0];
+      if (older) {
+        pairing = true;
+        var oldId = roomId;
+        del('rooms/' + oldId);
+        if (roomES) { roomES.close(); roomES = null; }
+        roomId = '';
+        room = null;
+        local = null;
+        side = '';
+        joinWaitingRoom(older.id).finally(function () { pairing = false; });
+      }
+      return;
+    }
+
+    if (roomId) return;
+
+    var firstWaiting = activeRooms.filter(function (r) {
+      return r.status === 'waiting' && !r.b && r.a.code !== code;
+    })[0];
+
+    if (firstWaiting) {
+      pairing = true;
+      joinWaitingRoom(firstWaiting.id).finally(function () { pairing = false; });
+      return;
+    }
+
+    pairing = true;
+    createWaitingRoom().finally(function () { pairing = false; });
+  }
+
+  function joinWaitingRoom(targetId) {
+    var card = myCard();
+    return claimEmpty('rooms/' + targetId + '/b', card).then(function (ok) {
+      if (!ok || !opened) return false;
+      var now = Date.now();
+      var updates = {
+        status: 'fighting',
+        liveAt: now
+      };
+      updates['pulse/b'] = now;
+      return patch('rooms/' + targetId, updates).then(function () {
+        enterRoom(targetId, 'b');
+        return true;
       });
     });
   }
-  function tryPair() {
-    if (pairing || roomId || finished || !opened) return;
-    var rows = freshRows();
-    if (rows.length < 2) return;
-    var pairs = [];
-    var i, j;
-    for (i = 0; i < rows.length; i++) {
-      for (j = i + 1; j < rows.length; j++) {
-        pairs.push({
-          i: rows[i], j: rows[j],
-          d: root.LinkStats.meters(rows[i].lat, rows[i].lng, rows[j].lat, rows[j].lng)
-        });
-      }
-    }
-    pairs.sort(function (a, b) { return a.d - b.d; });
-    var used = {};
-    var mine = null;
-    for (i = 0; i < pairs.length; i++) {
-      var p = pairs[i];
-      if (used[p.i.code] || used[p.j.code]) continue;
-      used[p.i.code] = 1;
-      used[p.j.code] = 1;
-      if (p.i.code === code || p.j.code === code) { mine = p; break; }
-    }
-    if (!mine) return;
-    var other = mine.i.code === code ? mine.j : mine.i;
-    if (!(code < other.code)) return;
-    pairing = true;
-    createPair(other).then(function () { pairing = false; }, function () { pairing = false; });
+
+  function createWaitingRoom() {
+    var now = Date.now();
+    var id = 'r_' + now + '_' + Math.floor(Math.random() * 10000);
+    var body = {
+      id: id,
+      status: 'waiting',
+      createdAt: now,
+      seed: Math.floor(Math.random() * 0x7fffffff),
+      a: myCard(),
+      b: null,
+      rounds: {},
+      left: { a: false, b: false },
+      outcome: null,
+      liveAt: 0,
+      pulse: { a: now }
+    };
+    return put('rooms/' + id, body).then(function (res) {
+      if (!res || !opened) return false;
+      enterRoom(id, 'a');
+      return true;
+    });
   }
+
   function otherSide() { return side === 'a' ? 'b' : 'a'; }
+
   function pack(which) {
     var c = room[which];
     return {
       hp: which === 'a' ? local.hpA : local.hpB,
-      atk: c.atk, ev: c.ev,
+      atk: c.atk,
+      ev: c.ev,
       dmg: which === 'a' ? local.dmgA : local.dmgB,
-      attr: c.attr, stage: c.stage, train: c.train, wins: c.wins
+      attr: c.attr,
+      stage: c.stage,
+      train: c.train,
+      wins: c.wins
     };
   }
+
   function battleLocked() {
     return !!(local && local.frozen && local.frozen[LINK_ROUNDS - 1]);
   }
-  /* 統一勝負判定：優先比剩餘 HP，平手再用 tiebreak，並確保回傳 'a' 或 'b' */
+
   function decideWinner() {
     if (local.hpA !== local.hpB) {
       return local.hpA > local.hpB ? 'a' : 'b';
@@ -308,7 +331,6 @@
 
   function commitBattleOutcome() {
     if (!local || !room) return '';
-    // 若 Firebase 已有房主寫入的最終結果，直接採用，確保雙方畫面一致
     if (room.outcome && applyAuthoritativeOutcome(room.outcome)) {
       return local.winner;
     }
@@ -318,8 +340,8 @@
     local.result = (w === side) ? 'win' : 'loss';
     local.hits = (side === 'a') ? local.hitsA.slice() : local.hitsB.slice();
 
-    if (side === 'a' && roomId && !winnerSent) {
-      winnerSent = true;
+    if (side === 'a' && roomId && !outcomeSent) {
+      outcomeSent = true;
       var payload = {
         winner: w,
         hitsA: local.hitsA.slice(),
@@ -330,7 +352,8 @@
     }
     return w;
   }
-  function finishLocal(winner) {
+
+  function finishLocal(forcedWinner) {
     if (finished || !local) return;
     if (room && room.outcome && applyAuthoritativeOutcome(room.outcome)) {
       finished = true;
@@ -338,11 +361,11 @@
     }
     commitBattleOutcome();
     finished = true;
-    var w = winner || local.winner || decideWinner();
+    var w = forcedWinner || local.winner || decideWinner();
     local.winner = w;
     local.result = (w === side) ? 'win' : 'loss';
-    if (roomId && !winnerSent && (!room || !room.outcome)) {
-      winnerSent = true;
+    if (roomId && !outcomeSent && (!room || !room.outcome)) {
+      outcomeSent = true;
       var payload = {
         winner: w,
         hitsA: local.hitsA.slice(),
@@ -352,28 +375,28 @@
       put('rooms/' + roomId + '/outcome', payload);
     }
   }
+
   function notifyResultIfReady() {
     if (!local || !finished || local.notified || !local.result) return;
     if (movieMs() < BATTLE97_MS) return;
     local.notified = true;
     if (hooks.onResult) hooks.onResult(local.result);
   }
+
   function roundRow(n) {
     var rounds = room && room.rounds;
     if (!rounds) return null;
     return rounds[String(n)] || rounds[n] || null;
   }
   function roundStart(n) {
-    if (n <= 0) return 0;
-    return 7500 + (n - 1) * 4000;
+    return n <= 0 ? 0 : 7500 + (n - 1) * 4000;
   }
   function lockMs(n) {
     return 7500 + n * 4000;
   }
   function activeRound(ms) {
-    var n;
     if (ms < 0) return -1;
-    for (n = 0; n < LINK_ROUNDS; n++) {
+    for (var n = 0; n < LINK_ROUNDS; n++) {
       if (ms >= roundStart(n) && ms < lockMs(n)) return n;
     }
     return -1;
@@ -381,16 +404,49 @@
   function movieMs() {
     return Date.now() - room.liveAt;
   }
-  function validKey(k) {
-    return k === 'A' || k === 'B' || k === 'C';
+
+  /* 連打統計桶與封包轉換 */
+  function freshMashBucket() {
+    return { a: 0, b: 0, c: 0, total: 0, lastKey: 'A', lastAt: 0, sent: false };
   }
-  function keyOrDefault(k) {
-    return validKey(k) ? k : 'A';
+
+  function buildRoundPayload(bucket) {
+    var b = bucket || freshMashBucket();
+    var counts = { A: b.a | 0, B: b.b | 0, C: b.c | 0 };
+    var total = Math.min(MASH_ROUND_CAP, Math.max(0, b.total | 0));
+    var main = b.lastKey || 'A';
+    if (total <= 0) {
+      main = 'A';
+    } else {
+      // 取按最多次的按鍵作為主攻招式；同次數時優先採用最後按下的鍵
+      var maxCount = Math.max(counts.A, counts.B, counts.C);
+      if (counts[main] !== maxCount) {
+        if (counts.A === maxCount) main = 'A';
+        else if (counts.B === maxCount) main = 'B';
+        else main = 'C';
+      }
+    }
+    return {
+      a: counts.A,
+      b: counts.B,
+      c: counts.C,
+      total: total,
+      main: main
+    };
   }
-  /* Recompute HP from the room rows every sync so a late Firebase mash cannot
-     leave the LCD on the opposite win/loss from tiebreak. */
+
+  function validMove(v) {
+    if (v === 'A' || v === 'B' || v === 'C') return true;
+    return !!(v && typeof v === 'object' && (v.main === 'A' || v.main === 'B' || v.main === 'C'));
+  }
+
+  function moveOrDefault(v) {
+    if (validMove(v)) return v;
+    return { a: 0, b: 0, c: 0, total: 0, main: 'A' };
+  }
+
   function replayFight(elapsed) {
-    if (!local || !room) return;
+    if (!local || !room || !room.a || !room.b) return;
     local.hpA = room.a.hp | 0;
     local.hpB = room.b.hp | 0;
     local.dmgA = 0;
@@ -398,24 +454,31 @@
     local.hitsA = [false, false, false, false];
     local.hitsB = [false, false, false, false];
     local.frozen = [null, null, null, null];
-    var n;
-    for (n = 0; n < LINK_ROUNDS; n++) {
+
+    for (var n = 0; n < LINK_ROUNDS; n++) {
       if (elapsed < lockMs(n)) break;
       var row = roundRow(n);
       var other = otherSide();
-      var theirs = row && row[other];
-      var mine = local.keys[n];
-      if (!mine && elapsed >= lockMs(n)) {
-        local.keys[n] = 'A';
-        put('rooms/' + roomId + '/rounds/' + n + '/' + side, 'A');
-        mine = 'A';
+      var bucket = local.mash[n];
+
+      // 回合時間鎖定時，才將本回合連打統計一次上傳給 Firebase
+      if (!bucket.sent) {
+        bucket.sent = true;
+        var payload = buildRoundPayload(bucket);
+        local.keys[n] = payload;
+        put('rooms/' + roomId + '/rounds/' + n + '/' + side, payload);
       }
-      if (!validKey(theirs) && elapsed < lockMs(n) + KEY_GRACE_MS) break;
-      mine = keyOrDefault(mine);
-      theirs = keyOrDefault(theirs);
+
+      var mine = local.keys[n] || buildRoundPayload(bucket);
+      var theirs = row && row[other];
+      if (!validMove(theirs) && elapsed < lockMs(n) + KEY_GRACE_MS) break;
+
+      mine = moveOrDefault(mine);
+      theirs = moveOrDefault(theirs);
       var ka = side === 'a' ? mine : theirs;
       var kb = side === 'b' ? mine : theirs;
       local.frozen[n] = { a: ka, b: kb };
+
       var seed = room.seed | 0;
       var da = root.LinkStats.swing(ka, room.a.atk, room.b.ev, room.a.attr, room.b.attr, seed, n, 'a');
       var db = root.LinkStats.swing(kb, room.b.atk, room.a.ev, room.b.attr, room.a.attr, seed, n, 'b');
@@ -423,7 +486,6 @@
       local.hpA = Math.max(0, local.hpA - db);
       local.dmgA += da;
       local.dmgB += db;
-      // 修正：da 是 a 擊中 b 的傷害；db 是 b 擊中 a 的傷害
       local.hitsA[n] = da > 0;
       local.hitsB[n] = db > 0;
     }
@@ -431,20 +493,26 @@
       local.hits = (side === 'a') ? local.hitsA.slice() : local.hitsB.slice();
     }
   }
+
   function sync() {
     if (!local || !room || !room.liveAt) return;
     if (room.outcome) applyAuthoritativeOutcome(room.outcome);
+
     if (!finished) {
       var elapsed = Date.now() - room.liveAt;
       replayFight(elapsed);
       commitBattleOutcome();
-      if (opponentGone() && movieMs() < BATTLE97_MS - 1500) finishLocal(side);
-      else if (movieMs() >= BATTLE97_MS) finishLocal(local.winner || '');
+      if (opponentGone() && movieMs() < BATTLE97_MS - 1500) {
+        finishLocal(side);
+      } else if (movieMs() >= BATTLE97_MS) {
+        finishLocal(local.winner || '');
+      }
     } else {
       commitBattleOutcome();
     }
     notifyResultIfReady();
   }
+
   function notePulse() {
     if (!room || !side) return;
     var other = otherSide();
@@ -454,29 +522,14 @@
       seenPulse.at = Date.now();
     }
   }
+
   function opponentGone() {
     if (!room || !side || !seenPulse.at) return false;
     var other = otherSide();
     if (room.left && room.left[other]) return true;
     return Date.now() - seenPulse.at > GONE_MS;
   }
-  function livePair(data) {
-    if (!data || !data.a || !data.b || data.winner) return false;
-    if (!data.a.code || !data.b.code || data.a.code === data.b.code) return false;
-    if (data.a.code !== code && data.b.code !== code) return false;
-    if (!data.at || data.at < openedAt - 5000) return false;
-    return true;
-  }
-  function considerAssign(id) {
-    if (!opened || finished || fightStarted) return;
-    get('rooms/' + id).then(function (data) {
-      if (!opened || finished || fightStarted) return;
-      if (livePair(data)) { enterRoom(id); return; }
-      get('assign/' + code).then(function (cur) {
-        if (cur === id && opened && !fightStarted) del('assign/' + code);
-      });
-    });
-  }
+
   function onRoom(data) {
     if (!data || !data.a || !data.b) return;
     if (data.a.code !== code && data.b.code !== code) return;
@@ -485,9 +538,12 @@
       side = data.a.code === code ? 'a' : 'b';
       var existing = data.pulse && data.pulse[otherSide()];
       local = {
+        mash: [freshMashBucket(), freshMashBucket(), freshMashBucket(), freshMashBucket()],
         keys: [null, null, null, null],
         frozen: [null, null, null, null],
         hits: [false, false, false, false],
+        hitsA: [false, false, false, false],
+        hitsB: [false, false, false, false],
         result: '',
         winner: '',
         notified: false,
@@ -498,19 +554,13 @@
       };
       seenPulse.val = existing == null ? null : existing;
       seenPulse.at = existing == null ? 0 : Date.now();
-      if (pulseTimer) clearInterval(pulseTimer);
-      pulseTimer = setInterval(function () {
-        if (!roomId || !side || finished) return;
-        var body = {};
-        body[side] = Date.now();
-        patch('rooms/' + roomId + '/pulse', body);
-      }, PULSE_MS);
     }
     notePulse();
-    if (!data.liveAt && side === 'a' && seenPulse.at) {
-      if (!liveSent || Date.now() - liveSent > 2000) {
+
+    if (!data.liveAt && side === 'a' && data.b && data.b.code) {
+      if (!liveSent || Date.now() - liveSent > 1500) {
         liveSent = Date.now();
-        put('rooms/' + roomId + '/liveAt', Date.now());
+        patch('rooms/' + roomId, { status: 'fighting', liveAt: Date.now() });
       }
     }
     if (data.liveAt && !fightStarted) {
@@ -520,38 +570,26 @@
     }
     sync();
   }
-  function leaveUnstarted() {
-    var stale = roomId;
-    if (waitTimer) { clearInterval(waitTimer); waitTimer = null; }
-    if (roomES) { roomES.close(); roomES = null; }
-    if (pulseTimer) { clearInterval(pulseTimer); pulseTimer = null; }
-    roomId = '';
-    room = null;
-    local = null;
-    side = '';
-    fightStarted = false;
-    seenPulse.val = null;
-    seenPulse.at = 0;
-    if (stale) del('rooms/' + stale);
-    if (code) del('assign/' + code);
-    if (hooks.onStatus) hooks.onStatus('對方沒有進來。繼續等下一個人。');
-    put('lobby/' + code, myRow());
-    if (!lobbyTimer) {
-      lobbyTimer = setInterval(function () {
-        if (!opened || roomId) return;
-        put('lobby/' + code, myRow());
-        tryPair();
-      }, 5000);
-    }
-  }
-  function enterRoom(id) {
+
+  function enterRoom(id, assignedSide) {
     if (!id || (roomId === id && roomES)) return;
     roomId = id;
+    side = assignedSide || '';
     enteredAt = Date.now();
     liveSent = 0;
-    winnerSent = false;
+    outcomeSent = false;
+
+    if (pulseTimer) clearInterval(pulseTimer);
+    pulseTimer = setInterval(function () {
+      if (!roomId || !side || finished) return;
+      var body = {};
+      body[side] = Date.now();
+      patch('rooms/' + roomId + '/pulse', body);
+    }, PULSE_MS);
+
     if (roomES) roomES.close();
     roomES = listen('rooms/' + id, onRoom);
+
     if (waitTimer) clearInterval(waitTimer);
     waitTimer = setInterval(function () {
       if (!opened || fightStarted || finished) {
@@ -559,27 +597,29 @@
         waitTimer = null;
         return;
       }
-      if (Date.now() - enteredAt > 15000) leaveUnstarted();
-    }, 1000);
-    if (hooks.onStatus) hooks.onStatus('等人進來');
+      if (Date.now() - enteredAt > 45000 && side === 'a') {
+        enteredAt = Date.now();
+        patch('rooms/' + roomId, { createdAt: enteredAt, 'pulse/a': enteredAt });
+      }
+    }, 2000);
+
+    if (hooks.onStatus) {
+      hooks.onStatus(side === 'a' ? '已建立房間，等待第 2 位玩家加入...' : '已進入房間，準備開戰！');
+    }
   }
+
   function open(opts) {
     close(false);
     if (!configured()) {
-      if (opts.onStatus) opts.onStatus('對戰資料庫還沒設好');
+      if (opts && opts.onStatus) opts.onStatus('對戰資料庫還沒設好');
       return;
     }
-    if (!opts || !opts.loc || opts.loc.lat == null) {
-      if (opts && opts.onStatus) opts.onStatus('沒有定位，不會進名單');
-      return;
-    }
-    code = String(opts.code || '');
-    loc = { lat: opts.loc.lat, lng: opts.loc.lng };
-    hooks = opts;
+    code = String((opts && opts.code) || '');
+    hooks = opts || {};
     opened = true;
-    openedAt = Date.now();
     finished = false;
     fightStarted = false;
+    pairing = false;
     room = null;
     roomId = '';
     local = null;
@@ -587,45 +627,49 @@
     seenPulse.val = null;
     seenPulse.at = 0;
     liveSent = 0;
-    winnerSent = false;
-    put('lobby/' + code, myRow());
-    if (hooks.onStatus) hooks.onStatus('已進名單。距離近的人先配對。');
-    lobbyES = listen('lobby', function (data) {
-      lobby = data || {};
-      publishList();
-      tryPair();
+    outcomeSent = false;
+
+    if (hooks.onStatus) hooks.onStatus('正在搜尋等待中的房間...');
+
+    roomsES = listen('rooms', function (data) {
+      roomsTree = data || {};
+      matchmake(roomsTree);
     });
-    assignES = listen('assign/' + code, function (id) {
-      if (typeof id === 'string' && id) considerAssign(id);
+
+    get('rooms').then(function (data) {
+      if (!opened) return;
+      roomsTree = data || {};
+      matchmake(roomsTree);
     });
-    lobbyTimer = setInterval(function () {
-      if (!opened || roomId) return;
-      if (typeof hooks.loc === 'function') {
-        var next = hooks.loc();
-        if (next && next.lat != null) loc = { lat: next.lat, lng: next.lng };
+
+    queueTimer = setInterval(function () {
+      if (!opened || fightStarted) return;
+      if (roomId && side === 'a') {
+        patch('rooms/' + roomId + '/pulse', { a: Date.now() });
       }
-      put('lobby/' + code, myRow());
-      tryPair();
-    }, 5000);
+      get('rooms').then(function (data) {
+        if (!opened || fightStarted) return;
+        roomsTree = data || {};
+        matchmake(roomsTree);
+      });
+    }, 3000);
   }
+
   function close(markLeft) {
     if (markLeft && local && room && room.liveAt && !finished) {
       var body = {};
       body[side] = true;
       patch('rooms/' + roomId + '/left', body);
-      finishLocal(local.winner || '');
+      finishLocal(otherSide());
       return;
     }
     if (pulseTimer) { clearInterval(pulseTimer); pulseTimer = null; }
-    if (lobbyTimer) { clearInterval(lobbyTimer); lobbyTimer = null; }
+    if (queueTimer) { clearInterval(queueTimer); queueTimer = null; }
     if (waitTimer) { clearInterval(waitTimer); waitTimer = null; }
-    if (code) {
-      del('assign/' + code);
-      del('lobby/' + code);
+    if (roomId && side === 'a' && !fightStarted) {
+      del('rooms/' + roomId);
     }
-    if (roomId && !fightStarted) del('rooms/' + roomId);
-    if (lobbyES) { lobbyES.close(); lobbyES = null; }
-    if (assignES) { assignES.close(); assignES = null; }
+    if (roomsES) { roomsES.close(); roomsES = null; }
     if (roomES) { roomES.close(); roomES = null; }
     opened = false;
     roomId = '';
@@ -634,31 +678,50 @@
     side = '';
     finished = false;
     fightStarted = false;
-    winnerSent = false;
+    pairing = false;
+    outcomeSent = false;
   }
+
+  /* 全程連打累積：不發網路請求，僅在前端統計次數與最後按鍵 */
   function press(key) {
     if (!local || finished || !room || !room.liveAt) return;
     if (key !== 'A' && key !== 'B' && key !== 'C') return;
-    var ms = Date.now() - room.liveAt;
+    var now = Date.now();
+    var ms = now - room.liveAt;
     var n = activeRound(ms);
     if (n < 0 || local.frozen[n]) return;
-    local.keys[n] = key;
-    put('rooms/' + roomId + '/rounds/' + n + '/' + side, key);
+    var bucket = local.mash[n];
+    if (!bucket || bucket.sent) return;
+
+    bucket.lastKey = key;
+    if (now - bucket.lastAt < MASH_MIN_INTERVAL_MS || bucket.total >= MASH_ROUND_CAP) return;
+    bucket.lastAt = now;
+    bucket.total += 1;
+    if (key === 'A') bucket.a += 1;
+    else if (key === 'B') bucket.b += 1;
+    else bucket.c += 1;
   }
+
   function animTick() { sync(); }
+
   function view() {
     sync();
     if (!local || !room || !room.liveAt) return null;
     var foe = side === 'a' ? room.b : room.a;
     var hasOutcome = !!(room.outcome && (room.outcome.winner === 'a' || room.outcome.winner === 'b'));
+    var ms = movieMs();
+    var cur = activeRound(ms);
+    var mashTotal = (cur >= 0 && local.mash[cur]) ? local.mash[cur].total : 0;
     return {
-      ms: movieMs(),
+      ms: ms,
       foe: foe && foe.mon,
       result: (hasOutcome || battleLocked() || finished) ? local.result : '',
       hits: local.hits,
-      finished: finished
+      finished: finished,
+      mashTotal: mashTotal
     };
   }
+
   root.LinkRoom = {
     configured: configured,
     open: open,

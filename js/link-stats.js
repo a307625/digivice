@@ -1,9 +1,7 @@
 /**
  * Link-battle HP, attack and evade.
- * Official Progress rows stay as printed. Classic species without a Progress
- * row use the Digimon World gain ratio against that stage anchor. The rest
- * are the locked stage bands. Evade is the third stat. Attributes for the
- * Progress species follow that table; Airdramon is vaccine.
+ * Supports both single move strings ('A'/'B'/'C') and mash-charge round payloads
+ * ({ a, b, c, total, main }).
  */
 (function (root) {
   'use strict';
@@ -172,29 +170,58 @@
     return !!attr && BEATS[attr] === foe;
   }
 
-  function hit(move, atk, foeEvade, attr, foeAttr) {
-    var key = move === 'B' || move === 'C' ? move : 'A';
-    if (key === 'C') return Math.max(0, (atk | 0) - 2);
-    var mod = 0;
-    if (key === 'B') {
-      if (beats(attr, foeAttr)) mod = 2;
-      else if (beats(foeAttr, attr)) mod = -2;
-    }
-    return Math.max(0, (atk | 0) + mod - (foeEvade | 0));
+  /* 連打蓄力換算：每回合有效連打數上限 48 下，4下+1、16下+2、36下+3 */
+  function mashCharge(total) {
+    var t = Math.max(0, Math.min(48, total | 0));
+    return Math.min(3, Math.floor(Math.sqrt(t) / 2));
   }
 
-  // A and B can whiff. Chance is foe evade / (power + evade).
-  // A power is attack. B power adds the attribute modifier, floored at 0.
-  // C never whiffs. Both phones share the room seed, the round and the attacker.
-  function strikePower(move, atk, attr, foeAttr) {
-    var key = move === 'B' || move === 'C' ? move : 'A';
-    if (key === 'C') return null;
+  /* 支援單一字串 ('A'/'B'/'C') 或連打物件 ({ a, b, c, total, main }) */
+  function normalizeMove(move) {
+    if (move && typeof move === 'object') {
+      var a = Math.max(0, move.a | 0);
+      var b = Math.max(0, move.b | 0);
+      var c = Math.max(0, move.c | 0);
+      var total = move.total != null ? Math.max(0, move.total | 0) : (a + b + c);
+      var main = move.main;
+      if (main !== 'A' && main !== 'B' && main !== 'C') {
+        if (b > a && b >= c) main = 'B';
+        else if (c > a && c > b) main = 'C';
+        else main = 'A';
+      }
+      return { key: main, charge: mashCharge(total), total: total };
+    }
+    var k = (move === 'B' || move === 'C') ? move : 'A';
+    return { key: k, charge: 0, total: 0 };
+  }
+
+  function hit(move, atk, foeEvade, attr, foeAttr) {
+    var m = normalizeMove(move);
+    var key = m.key;
+    var baseAtk = (atk | 0) + m.charge;
+    var ev = Math.max(0, foeEvade | 0);
+    if (key === 'C') {
+      var raw = Math.max(1, baseAtk - ev);
+      var p = Math.max(1, baseAtk);
+      return Math.max(1, Math.round(raw * p / (p + ev)));
+    }
     var mod = 0;
     if (key === 'B') {
       if (beats(attr, foeAttr)) mod = 2;
       else if (beats(foeAttr, attr)) mod = -2;
     }
-    return Math.max(0, (atk | 0) + mod);
+    return Math.max(1, baseAtk + mod - ev);
+  }
+
+  function strikePower(move, atk, attr, foeAttr) {
+    var m = normalizeMove(move);
+    if (m.key === 'C') return null;
+    var mod = 0;
+    if (m.key === 'B') {
+      if (beats(attr, foeAttr)) mod = 2;
+      else if (beats(foeAttr, attr)) mod = -2;
+    }
+    return Math.max(1, (atk | 0) + m.charge + mod);
   }
 
   function dodgeRoll(seed, round, attacker) {
@@ -259,6 +286,8 @@
     statAt: statAt,
     points: points,
     current: current,
+    mashCharge: mashCharge,
+    normalizeMove: normalizeMove,
     hit: hit,
     dodged: dodged,
     swing: swing,
