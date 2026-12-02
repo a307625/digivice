@@ -2097,6 +2097,7 @@
   ];
   function drawBattle1997() {
     var self = state && state.mon;
+    var foe = battleFx && battleFx.foe;
     var ms = (battleFx && typeof battleFx.ms === 'number') ? battleFx.ms
       : (battleFx && battleFx.at) ? (Date.now() - battleFx.at)
       : (((battleFx && battleFx.t) || 0) * 500);
@@ -2148,7 +2149,7 @@
       '.#............#####...........#.',
       '..#..........#######.........#..',
       '...#.........#..#..#..........#.',
-      '..#..........#######...........#',
+      '..#..........#######...........',
       '.#...........###.###..........#.',
       '#.............#####..........#..',
       '###...........#.#.#..........#..',
@@ -2166,12 +2167,23 @@
       blitItem(name, fx(col), fy(y), ITEM, flip);
       ctx.restore();
     }
+    function pickFrame(monId, preferred, fallback) {
+      var sp = window.SpriteAtlas && window.SpriteAtlas.SPRITES && window.SpriteAtlas.SPRITES[monId];
+      if (sp && sp.frames && sp.frames[preferred]) return preferred;
+      return fallback || 'idle0';
+    }
+    // 判定該回合是否閃避：第四回（round === 3）若為輸家，必不可閃避、必擊中
+    function isRoundDodged(r) {
+      if (r === 3 && loss) return false;
+      return !!(battleFx.hits && !battleFx.hits[r]);
+    }
     if (ph === 'banner') { drawDots(BATTLE_BANNER_97, 0, 0); return; }
     if (ph === 'vs') { drawDots(vs, 0, 0); return; }
     if (ph === 'hit') {
       var hitRound = Math.floor((ms - 7500) / 4000);
-      if (battleFx.hits && !battleFx.hits[hitRound]) {
-        blitMon(self, fx(17), fy(0), MON, 'idle0', false);
+      if (isRoundDodged(hitRound)) {
+        var dodgeFr = pickFrame(self, 'back', pickFrame(self, 'dodge', 'idle0'));
+        blitMon(self, fx(17), fy(0), MON, dodgeFr, true);
         return;
       }
       var bu = (ms - 7500) % 4000 - 2000;
@@ -2212,11 +2224,25 @@
       step = Math.min(3, Math.floor(local / 250));
       round = Math.floor((ms - 7500) / 4000);
     }
-    blitMon(self, fx(16), fy(0), MON, ph === 'shot' ? 'attack' : 'idle0', false);
-    if (ph === 'shot') shotAt(attackItem(self), 8 - step * 4, 0, false);
-    if (ph === 'shot' && round === 3 && win) shotAt(attackItem(self), 8 - step * 4, 8, false);
-    if (ph === 'incoming') shotAt(attackItem(battleFx.foe), -4 + step * 4, 0, true);
-    if (ph === 'incoming' && round === 3 && loss) shotAt(attackItem(battleFx.foe), -4 + step * 4, 8, true);
+    var roundDodged = isRoundDodged(round);
+    var selfFr = ph === 'shot' ? 'attack' : (ph === 'incoming' && roundDodged ? pickFrame(self, 'back', 'idle0') : 'idle0');
+    var selfFlip = (ph === 'incoming' && roundDodged) ? true : false;
+    blitMon(self, fx(16), fy(0), MON, selfFr, selfFlip);
+
+    // 第四回（round === 3）：贏家發射兩顆（y=0 與 y=8）；輸家發射一顆（僅 y=0）
+    var isRound4 = (round === 3);
+    if (ph === 'shot') {
+      shotAt(attackItem(self), 8 - step * 4, 0, false);
+      if (isRound4 && win) {
+        shotAt(attackItem(self), 8 - step * 4, 8, false);
+      }
+    }
+    if (ph === 'incoming') {
+      shotAt(attackItem(foe), -4 + step * 4, 0, true);
+      if (isRound4 && loss) {
+        shotAt(attackItem(foe), -4 + step * 4, 8, true);
+      }
+    }
   }
 
   function drawHpTicks(x, y, hp, maxHp) {
