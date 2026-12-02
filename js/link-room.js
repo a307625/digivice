@@ -335,6 +335,7 @@
       return local.winner;
     }
     if (!battleLocked()) return '';
+    if (local.pendingFinalRound) return '';
     var w = decideWinner();
     local.winner = w;
     local.result = (w === side) ? 'win' : 'loss';
@@ -418,7 +419,6 @@
     if (total <= 0) {
       main = 'A';
     } else {
-      // 取按最多次的按鍵作為主攻招式；同次數時優先採用最後按下的鍵
       var maxCount = Math.max(counts.A, counts.B, counts.C);
       if (counts[main] !== maxCount) {
         if (counts.A === maxCount) main = 'A';
@@ -454,6 +454,7 @@
     local.hitsA = [false, false, false, false];
     local.hitsB = [false, false, false, false];
     local.frozen = [null, null, null, null];
+    local.pendingFinalRound = false;
 
     for (var n = 0; n < LINK_ROUNDS; n++) {
       if (elapsed < lockMs(n)) break;
@@ -461,7 +462,6 @@
       var other = otherSide();
       var bucket = local.mash[n];
 
-      // 回合時間鎖定時，才將本回合連打統計一次上傳給 Firebase
       if (!bucket.sent) {
         bucket.sent = true;
         var payload = buildRoundPayload(bucket);
@@ -471,7 +471,10 @@
 
       var mine = local.keys[n] || buildRoundPayload(bucket);
       var theirs = row && row[other];
-      if (!validMove(theirs) && elapsed < lockMs(n) + KEY_GRACE_MS) break;
+      if (!validMove(theirs) && elapsed < lockMs(n) + KEY_GRACE_MS) {
+        if (n === LINK_ROUNDS - 1) local.pendingFinalRound = true;
+        break;
+      }
 
       mine = moveOrDefault(mine);
       theirs = moveOrDefault(theirs);
@@ -547,6 +550,8 @@
         result: '',
         winner: '',
         notified: false,
+        round4Result: '',
+        pendingFinalRound: false,
         hpA: data.a.hp | 0,
         hpB: data.b.hp | 0,
         dmgA: 0,
@@ -716,10 +721,22 @@
     var cur = activeRound(ms);
     var mashTotal = (cur >= 0 && local.mash[cur]) ? local.mash[cur].total : 0;
     var outcomeResult = hasOutcome ? (room.outcome.winner === side ? 'win' : 'loss') : local.result;
+    var rawResult = (hasOutcome || battleLocked() || finished) ? outcomeResult : '';
+
+    // 第四回（ms: 19500~23500）期間一旦決定勝負即鎖定，避免同回前後段翻盤
+    if (ms >= lockMs(LINK_ROUNDS - 1) && ms < lockMs(LINK_ROUNDS)) {
+      if (!local.round4Result && rawResult) {
+        local.round4Result = rawResult;
+      }
+      if (local.round4Result) {
+        rawResult = local.round4Result;
+      }
+    }
+
     return {
       ms: ms,
       foe: foe && foe.mon,
-      result: (hasOutcome || battleLocked() || finished) ? outcomeResult : '',
+      result: rawResult,
       hits: local.hits,
       finished: finished,
       mashTotal: mashTotal

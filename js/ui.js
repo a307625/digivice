@@ -2221,16 +2221,17 @@
       return;
     }
     var step = 0;
+    var local = 0;
     var round = 0;
     if (ph === 'shot' || ph === 'incoming') {
       var rel = (ms - 7500) % 4000;
-      var local = ph === 'shot' ? rel : rel - 1000;
+      local = ph === 'shot' ? rel : rel - 1000;
       step = Math.min(3, Math.floor(local / 250));
       round = Math.floor((ms - 7500) / 4000);
     }
     var roundDodged = isRoundDodged(round);
-    // 來襲階段只要該回合閃避，一開始就背身過去
-    var dodgingNow = (ph === 'incoming' && roundDodged);
+    // 攻擊快打到（來襲最後一步 step === 3 / local >= 750，對齊 1000ms 爆炸時刻）才閃避
+    var dodgingNow = (ph === 'incoming' && roundDodged && local >= 1000);
     var selfFr = ph === 'shot'
       ? 'attack'
       : (dodgingNow ? pickFrame(self, 'back', pickFrame(self, 'dodge', 'idle0')) : 'idle0');
