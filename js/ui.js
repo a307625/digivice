@@ -1513,7 +1513,7 @@
     mashNeed: 16,
     mashMs: 5000,
     shotNear: 500,
-    shotHold: 1000, // 發射前怪獸不動 1 秒
+    shotHold: 500, // 發射前怪獸不動 0.5 秒
     shot: Math.round(4 / TRAIN_SHOT_SPEED), // 4 格 ÷ 0.012 格/ms = 333 ms
     burst: 1000,
     broken: 1000,
