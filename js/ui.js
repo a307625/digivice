@@ -1504,7 +1504,7 @@
      (our own UI glyph, not Bandai art) stands in. */
   var V25_MODES = { meter: 2, mash: 3, number: 4, meter_slow: 5 };
   var V25 = { segs: 10, step: { meter: 150, number: 250, meter_slow: 300 },
-    mashNeed: 16, mashMs: 5000, shotNear: 500, shot: 1000, burst: 1000, broken: 1000, miss: 1000, pose: 4000 };
+    mashNeed: 16, mashMs: 5000, shotNear: 500, shot: 115, burst: 1000, broken: 1000, miss: 1000, pose: 4000 };
   var V25_BAG = ['00011000', '00011000', '00111100', '01111110', '01000010', '01000010', '01000010', '01000010',
     '01000010', '01000010', '01000010', '01000010', '01000010', '01111110', '00111100', '00000000'];
   /* v101 (Eric: Ver.3 uses the colour-version rule): fill the meter with B
@@ -1704,8 +1704,7 @@
       o.push({ kind: 'shield', col: V1_SLOT.shield, row: guard === 1 ? 0 : 8 });
       var shotRow = attack === 1 ? 1 : 9;
       var shotCol = V1_SLOT.shotNear;
-      var hitDuration = V1T.hitNear + V1T.hitFar;
-      var colPerMs = (V1_SLOT.shotNear - V1_SLOT.shotFar) / hitDuration;
+      var colPerMs = (V1_SLOT.shotNear - V1_SLOT.shield) / V1T.hitNear;
       if (hit) {
         if (ms < V1T.hitNear) {
           shotCol = lerp(V1_SLOT.shotNear, V1_SLOT.shield, clamp01(ms / V1T.hitNear));
