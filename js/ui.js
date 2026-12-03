@@ -1508,11 +1508,12 @@
   var V25_MODES = { meter: 2, mash: 3, number: 4, meter_slow: 5 };
   var V25 = {
     segs: 10,
-    warmupMs: 1000,
+    warmupMs: 0,
     step: { meter: 150, number: 250, meter_slow: 300 },
     mashNeed: 16,
     mashMs: 5000,
     shotNear: 500,
+    shotHold: 1000, // 發射前怪獸不動 1 秒
     shot: Math.round(4 / TRAIN_SHOT_SPEED), // 4 格 ÷ 0.012 格/ms = 333 ms
     burst: 1000,
     broken: 1000,
@@ -1550,11 +1551,18 @@
       return o;
     }
     if (phase === 'shot') {
-      var u = clamp01(ms / V25.shot);
-      var shotCol = lerp(12, 8, u);
       o.push({ kind: 'target', frame: 'idle0', col: 0 });
-      o.push({ kind: 'mon', x: 16, frame: 'attack', flip: false });
-      o.push({ kind: 'shot', col: shotCol, row: 4 });
+      if (ms < V25.shotHold) {
+        // 前 1 秒：怪獸保持靜止，尚未發射
+        o.push({ kind: 'mon', x: 16, frame: 'idle0', flip: false });
+      } else {
+        // 1 秒後：怪獸進入 attack 並發射子彈
+        var flyMs = ms - V25.shotHold;
+        var u = clamp01(flyMs / V25.shot);
+        var shotCol = lerp(12, 8, u);
+        o.push({ kind: 'mon', x: 16, frame: 'attack', flip: false });
+        o.push({ kind: 'shot', col: shotCol, row: 4 });
+      }
     } else if (phase === 'burst') {
       o.push({ kind: 'burst', dark: (Math.floor(ms / 500) % 2) === 1 });
     } else if (phase === 'broken') {
@@ -1567,8 +1575,11 @@
     return o;
   }
   function ver25PhaseMs(phase) {
-    return phase === 'shot' ? V25.shot : phase === 'burst' ? V25.burst :
-      phase === 'broken' ? V25.broken : phase === 'miss' ? V25.miss : Infinity;
+    if (phase === 'shot') return V25.shotHold + V25.shot;
+    if (phase === 'burst') return V25.burst;
+    if (phase === 'broken') return V25.broken;
+    if (phase === 'miss') return V25.miss;
+    return Infinity;
   }
   function ver25NextPhase(phase, success) {
     if (phase === 'shot') return success ? 'burst' : 'miss';
