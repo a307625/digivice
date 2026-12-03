@@ -1508,6 +1508,7 @@
   var V25_MODES = { meter: 2, mash: 3, number: 4, meter_slow: 5 };
   var V25 = {
     segs: 10,
+    warmupMs: 500,
     step: { meter: 150, number: 250, meter_slow: 300 },
     mashNeed: 16,
     mashMs: 5000,
@@ -1628,11 +1629,20 @@
   function ver25TrainTick(now) {
     if (!train.done) {
       var mode = train.mode;
-      if (mode === 'mash') {
-        if (now - (train.startAt || now) > V25.mashMs) beginVer25Shot(false);
+      var runAt = train.runAt || train.startAt || now;
+      if (now < runAt) {
+        train.lastMs = now;
         return;
       }
-      var dt = Math.min(250, now - (train.lastMs || now));
+      if (!train.startAt || train.startAt < runAt) {
+        train.startAt = runAt;
+      }
+      if (mode === 'mash') {
+        if (now - train.startAt > V25.mashMs) beginVer25Shot(false);
+        return;
+      }
+      var dt = Math.min(250, Math.max(0, now - (train.lastMs || runAt)));
+      train.lastMs = now;
       train.acc = (train.acc || 0) + dt;
       var step = V25.step[mode] || 150;
       while (train.acc >= step) {
@@ -3026,13 +3036,15 @@
     else if (d.version === 3) mode = 'mash';
     else if (d.version === 4) mode = 'number';
     else if (d.version === 5) mode = 'meter_slow';
+    var nowStart = Date.now();
+    var runAt = nowStart + V25.warmupMs;
     train = {
       t: 0, pos: 0, dir: 1, done: false, success: false,
       mode: mode, mash: 0, round: 0, hits: 0,
       target: Math.random() < 0.5 ? 1 : 0,
       guard: Math.random() < 0.5 ? 1 : 0, attack: 1, hit: false, decided: false,
-      phase: mode === 'highlow' ? 'intro' : null, phaseAt: Date.now(),
-      num: 0, level: 0, startAt: Date.now(), lastMs: Date.now(), acc: 0,
+      phase: mode === 'highlow' ? 'intro' : null, phaseAt: nowStart,
+      num: 0, level: 0, startAt: runAt, runAt: runAt, lastMs: runAt, acc: 0,
       mashNeed: mode === 'mash' ? v25MashNeed(m && m.stage) : 0
     };
     view = 'train';
@@ -3894,8 +3906,11 @@
       var nowTr = Date.now();
       var dt = Math.min(50, nowTr - (train.lastMs || nowTr));
       if (mode === 'highlow') ver1TrainTick(nowTr);
-      train.lastMs = nowTr;
-      if (V25_MODES[mode]) { train.lastMs = nowTr - dt; ver25TrainTick(nowTr); train.lastMs = nowTr; }
+      if (V25_MODES[mode]) {
+        ver25TrainTick(nowTr);
+      } else {
+        train.lastMs = nowTr;
+      }
     } else if (view === 'train' && train.done && V25_MODES[train.mode]) {
       // v100: the Ver.2-5 shot / burst / broken-bag scene after the stop.
       ver25TrainTick(Date.now());
