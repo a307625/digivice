@@ -2209,11 +2209,6 @@
       blitItem(name, fx(col), fy(y), ITEM, flip);
       ctx.restore();
     }
-    function pickFrame(monId, preferred, fallback) {
-      var sp = window.SpriteAtlas && window.SpriteAtlas.SPRITES && window.SpriteAtlas.SPRITES[monId];
-      if (sp && sp.frames && sp.frames[preferred]) return preferred;
-      return fallback || 'idle0';
-    }
     function isRoundDodged(r) {
       // 第 4 回合（r === 3）若判定為輸，必須命中且不可閃避
       if (r === 3 && loss && !win) return false;
@@ -2225,17 +2220,31 @@
       }
       return false;
     }
+    function hasDodgeFrame(monId, frameName) {
+      var sp = window.SpriteAtlas && window.SpriteAtlas.SPRITES && window.SpriteAtlas.SPRITES[monId];
+      if (sp && sp.frames && sp.frames[frameName]) return true;
+      var US = window.UserSprites;
+      var fam = (currentDevice && currentDevice().family) || 'dm1997';
+      return !!(US && US.getExact && US.getExact(fam, monId, frameName));
+    }
+
+    function resolveDodgePose(monId, buMs) {
+      if (hasDodgeFrame(monId, 'back')) return { frame: 'back', flip: false };
+      if (hasDodgeFrame(monId, 'dodge')) return { frame: 'dodge', flip: false };
+      var step = Math.floor(buMs / 250) % 2;
+      return { frame: step === 0 ? 'idle0' : 'idle1', flip: true };
+    }
     if (ph === 'banner') { drawDots(BATTLE_BANNER_97, 0, 0); return; }
     if (ph === 'vs') { drawDots(vs, 0, 0); return; }
     if (ph === 'hit') {
       var hitRound = Math.floor((ms - 7500) / 4000);
       var forcedRound4Hit = (hitRound === 3 && loss && !win);
+      var bu = (ms - 7500) % 4000 - 2000;
       if (!forcedRound4Hit && isRoundDodged(hitRound)) {
-        var dodgeFr = pickFrame(self, 'back', pickFrame(self, 'dodge', 'idle0'));
-        blitMon(self, fx(16), fy(0), MON, dodgeFr, false);
+        var pose = resolveDodgePose(self, bu);
+        blitMon(self, fx(16), fy(0), MON, pose.frame, pose.flip);
         return;
       }
-      var bu = (ms - 7500) % 4000 - 2000;
       drawDots((Math.floor(bu / 200) % 2) === 0 ? burstA : burstB, 0, 0);
       if (!win && glyph97('skull97') && glyph97('skull97_light')) {
         var darkBurst = ((Math.floor(bu / 200) % 2) === 1);
@@ -2250,7 +2259,10 @@
     }
     if (ph === 'result') {
       var on = (Math.floor((ms - 23500) / 500) % 2) === 0;
-      blitMon(self, fx(8), fy(0), MON, on ? (win ? 'happy' : 'idle0') : (win ? 'idle0' : 'idle1'), false);
+      var resFrame = win
+        ? (on ? 'happy' : 'idle0')
+        : (on ? 'angry' : 'idle0');
+      blitMon(self, fx(8), fy(0), MON, resFrame, false);
       if (on) {
         var glyph = win ? 'sun97' : 'skull97';
         var corners = [
