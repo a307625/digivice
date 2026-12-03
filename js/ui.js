@@ -2232,7 +2232,7 @@
       var forcedRound4Hit = (hitRound === 3 && loss && !win);
       if (!forcedRound4Hit && isRoundDodged(hitRound)) {
         var dodgeFr = pickFrame(self, 'back', pickFrame(self, 'dodge', 'idle0'));
-        blitMon(self, fx(17), fy(0), MON, dodgeFr, true);
+        blitMon(self, fx(16), fy(0), MON, dodgeFr, false);
         return;
       }
       var bu = (ms - 7500) % 4000 - 2000;
@@ -2441,7 +2441,6 @@
     }, remainMs + 1500);
   }
   
-  // ui_14.js 修正重點：drawLinkBattle 避免 v 暫時為 null 誤殺整場對戰，並每幀更新 LinkRoom.animTick()
   function drawLinkBattle() {
     if (linkBattleDone) return;
     if (window.LinkRoom && typeof window.LinkRoom.animTick === 'function') {
@@ -2477,6 +2476,10 @@
     if (isKnownLoss) {
       syncHits[3] = true;
     }
+    var syncDodged = syncHits.map(function (h, idx) {
+      if (idx === 3 && isKnownLoss) return false;
+      return h === false;
+    });
 
     var linkFx = {
       t: Math.floor((v.ms || 0) / 500),
@@ -2484,6 +2487,7 @@
       foe: v.oppSpecies || (battleFx && battleFx.foe) || 'gabumon',
       result: (v.outcomeReady || linkEnded || v.done) ? (effectiveWon ? 'win' : 'loss') : '',
       hits: syncHits,
+      dodged: syncDodged,
       active: true
     };
 
