@@ -375,9 +375,10 @@
   var ROUND4_LOCK_MS = 18000;   // 第 4 回合輸入鎖定時間
   var ROUND4_ANIM_MS = 19500;   // 第 4 回合飛彈動畫開始時間
   var ROUND4_GRACE_MS = 3500;   // 房客封包最長寬限期
-  var round4ReleaseAt = 0;      // 屏障解除的本機時間戳
-  var round4ReleaseMs = 0;      // 屏障解除當下的原始 rawMs
-  var round4DelayMs = 0;        // 房主延遲送出 outcome 的等待時長
+  var round4AnimStartedAt = 0;
+  var round4AnimBaseMs = 0;
+  var round4DelayMs = 0;       // 房主延遲送出 outcome 的等待時長
+
 
   function bothRound4MovesReady() {
     var r3 = roundRow(LINK_ROUNDS - 1);
@@ -512,6 +513,10 @@
     if (local && typeof local.forcedEndMs === 'number' && local.forcedEndMs > raw) {
       return local.forcedEndMs;
     }
+    var hasOutcome = !!(room && room.outcome && (room.outcome.winner === 'a' || room.outcome.winner === 'b'));
+    if (!hasOutcome && raw >= ROUND4_ANIM_MS) {
+      return ROUND4_ANIM_MS - 1;
+    }
     return Math.max(0, raw - round4DelayMs);
   }
 
@@ -621,6 +626,8 @@
       applyAuthoritativeOutcome(room.outcome);
     }
 
+    var rawMs = movieMs();
+    var hasOutcome = !!(room.outcome && (room.outcome.winner === 'a' || room.outcome.winner === 'b'));
     var elapsed = effectiveMovieMs();
     replayFight(elapsed);
     commitBattleOutcome();
@@ -628,7 +635,9 @@
     if (!finished) {
       if (opponentTimedOut() && elapsed < BATTLE97_MS - 1500) {
         opponentGone();
-      } else if (elapsed >= BATTLE97_MS) {
+      } else if (hasOutcome && elapsed >= BATTLE97_MS) {
+        finishLocal(local.winner || '');
+      } else if (!hasOutcome && rawMs < ROUND4_ANIM_MS && elapsed >= BATTLE97_MS) {
         finishLocal(local.winner || '');
       }
     }
@@ -779,8 +788,9 @@
     enteredAt = 0;
     liveSent = 0;
     outcomeSent = false;
-    round4ReleaseAt = 0;
-    round4ReleaseMs = 0;
+    if (local) local.forcedEndMs = null;
+    round4AnimStartedAt = 0;
+    round4AnimBaseMs = 0;
     round4DelayMs = 0;
     if (local) local.forcedEndMs = null;
 
@@ -827,10 +837,10 @@
     }
     if (roomsES) { roomsES.close(); roomsES = null; }
     if (roomES) { roomES.close(); roomES = null; }
-    if (local) local.forcedEndMs = null;
-    round4ReleaseAt = 0;
-    round4ReleaseMs = 0;
+    round4AnimStartedAt = 0;
+    round4AnimBaseMs = 0;
     round4DelayMs = 0;
+    if (local) local.forcedEndMs = null;
     opened = false;
     roomId = '';
     room = null;
@@ -873,24 +883,23 @@
     var oppSide = otherSide();
     var me = room[side] || {};
     var opp = room[oppSide] || {};
-    var rawMs = effectiveMovieMs();
+    var rawMs = movieMs();
     var now = Date.now();
-
     var hasOutcome = !!(room.outcome && (room.outcome.winner === 'a' || room.outcome.winner === 'b'));
     var ms = rawMs;
-    if (ms >= ROUND4_ANIM_MS && !hasOutcome && !finished && !local.forcedEndMs) {
-      ms = ROUND4_ANIM_MS - 1;
-    } else if (hasOutcome && rawMs >= ROUND4_ANIM_MS && !finished && !local.forcedEndMs) {
-      if (!round4ReleaseAt) {
-        round4ReleaseAt = now;
-        round4ReleaseMs = rawMs;
+
+    if (!hasOutcome) {
+      if (ms >= ROUND4_ANIM_MS) {
+        ms = ROUND4_ANIM_MS - 1;
+      }
+    } else {
+      if (!round4AnimStartedAt) {
+        round4AnimStartedAt = now;
+        round4AnimBaseMs = rawMs;
         round4DelayMs = Math.max(0, rawMs - ROUND4_ANIM_MS);
       }
-      // 從第 4 回合動畫起點 19500ms 開始完整播放：
-      // 19500~20500: shot | 20500~21500: incoming | 21500~22500: hit | 22500~23500: hold | 23500+: result
-      var animElapsed = now - round4ReleaseAt;
-      ms = Math.min(BATTLE97_MS + 500, ROUND4_ANIM_MS + animElapsed);
-      local.forcedEndMs = ms;
+      ms = Math.min(BATTLE97_MS + 1800, ROUND4_ANIM_MS + (now - round4AnimStartedAt));
+      if (local) local.forcedEndMs = ms;
     }
 
     var r = 0;

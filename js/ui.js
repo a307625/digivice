@@ -2486,11 +2486,11 @@
       return;
     }
 
-    if (v.done && !linkEnded) {
+    if (v.outcomeReady && v.done && !linkEnded) {
       endLinkFight(!!v.won);
     }
 
-    if (v.phase === 'end') {
+    if (v.outcomeReady && v.phase === 'end') {
       linkEndPose = v.won ? 'win' : 'lose';
     }
 
@@ -2520,7 +2520,7 @@
     lcdBg();
     drawBattle1997(linkFx);
 
-    if (v.phase === 'end' && (v.ms || 0) >= BATTLE97_MS + 1800) {
+    if (v.outcomeReady && v.phase === 'end' && (v.ms || 0) >= 23500 + 1800) {
       finishLinkToPlay(effectiveWon);
     }
   }
@@ -4211,10 +4211,6 @@
     clearLinkEndTimer();
     view = 'link';
     sel = -1;
-    var pMon = (window.SPECIES && state && window.SPECIES[state.species]) || { emoji: '👾', name: 'MY MON', base: 40 };
-    var eMon = (window.SPECIES && v && window.SPECIES[v.oppSpecies]) || { emoji: '👾', name: 'RIVAL', base: 40 };
-    var pPow = Math.max(10, Math.round(pMon.base + ((state && state.power) || 0) + ((state && state.wins) || 0) * 2));
-    var ePow = Math.max(10, Math.round(eMon.base + ((v && v.oppStage) || 1) * 14));
   }
 
   var linkWaitMsg = 'WAIT...';
