@@ -361,11 +361,12 @@
     var incomingHits = (side === 'a') ? outcome.hitsB : outcome.hitsA;
     if (Array.isArray(incomingHits)) {
       local.hits = incomingHits.slice();
+    } else if (!Array.isArray(local.hits)) {
+      local.hits = [false, false, false, false];
     }
 
-    // 若最終判定為輸家（loss），確保第 4 回合（index 3）為命中狀態
+    // 若最終判定為輸家（loss），確保第 4 回合（index 3）為命中狀態（不可閃避）
     if (local.result === 'loss') {
-      if (!Array.isArray(local.hits)) local.hits = [false, false, false, false];
       local.hits[LINK_ROUNDS - 1] = true;
     }
     return true;
@@ -409,7 +410,7 @@
 
     var hitsACopy = local.hitsA ? local.hitsA.slice() : [false, false, false, false];
     var hitsBCopy = local.hitsB ? local.hitsB.slice() : [false, false, false, false];
-    // 輸家第 4 回合必定命中
+    // 輸家第 4 回合必定命中；贏家第 4 回合保留實際命中/閃避紀錄
     if (w === 'a') {
       hitsBCopy[LINK_ROUNDS - 1] = true;
     } else if (w === 'b') {
@@ -452,8 +453,12 @@
       outcomeSent = true;
       var hitsACopy = local.hitsA ? local.hitsA.slice() : [false, false, false, false];
       var hitsBCopy = local.hitsB ? local.hitsB.slice() : [false, false, false, false];
-      if (w === 'a') hitsBCopy[LINK_ROUNDS - 1] = true;
-      else if (w === 'b') hitsACopy[LINK_ROUNDS - 1] = true;
+      // 輸家第 4 回合必定命中；贏家第 4 回合保留實際命中/閃避紀錄
+      if (w === 'a') {
+        hitsBCopy[LINK_ROUNDS - 1] = true;
+      } else if (w === 'b') {
+        hitsACopy[LINK_ROUNDS - 1] = true;
+      }
 
       var payload = {
         winner: w,
@@ -888,6 +893,11 @@
       won = true;
     }
 
+    var hitsOut = local.hits ? local.hits.slice() : [false, false, false, false];
+    if (hasOutcome && !won) {
+      hitsOut[LINK_ROUNDS - 1] = true;
+    }
+
     return {
       code: code,
       side: side,
@@ -907,7 +917,7 @@
       myAttr: me.attr || 'Va',
       oppAttr: opp.attr || 'Va',
       won: won,
-      hits: local.hits ? local.hits.slice() : [false, false, false, false],
+      hits: hitsOut,
       done: !!finished
     };
   }

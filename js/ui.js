@@ -2215,12 +2215,12 @@
       return fallback || 'idle0';
     }
     function isRoundDodged(r) {
-      // 要輸的話，第 4 回合（r === 3）必須命中，不可閃避
+      // 第 4 回合（r === 3）若判定為輸，必須命中且不可閃避
       if (r === 3 && loss && !win) return false;
-      if (Array.isArray(fxData.dodged) && fxData.dodged[r] === true) {
-        return true;
+      if (Array.isArray(fxData.dodged) && typeof fxData.dodged[r] === 'boolean') {
+        return fxData.dodged[r];
       }
-      if (Array.isArray(fxData.hits) && fxData.hits.length > r) {
+      if (Array.isArray(fxData.hits) && typeof fxData.hits[r] === 'boolean') {
         return fxData.hits[r] === false;
       }
       return false;
@@ -2471,8 +2471,10 @@
     }
 
     var effectiveWon = linkEnded ? !!linkResultWon : !!v.won;
-    var isKnownLoss = (v.outcomeReady || linkEnded || v.done) && !effectiveWon;
-    var syncHits = Array.isArray(v.hits) ? v.hits.slice() : [false, false, false, false];
+    var hasDecidedResult = !!(v.outcomeReady || linkEnded || v.done);
+    var isKnownLoss = hasDecidedResult && !effectiveWon;
+    var syncHits = Array.isArray(v.hits) ? v.hits.slice(0, 4) : [false, false, false, false];
+    while (syncHits.length < 4) syncHits.push(false);
     if (isKnownLoss) {
       syncHits[3] = true;
     }
