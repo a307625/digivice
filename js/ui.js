@@ -1504,7 +1504,7 @@
      (our own UI glyph, not Bandai art) stands in. */
   var V25_MODES = { meter: 2, mash: 3, number: 4, meter_slow: 5 };
   var V25 = { segs: 10, step: { meter: 150, number: 250, meter_slow: 300 },
-    mashNeed: 16, mashMs: 5000, shotNear: 500, shot: 115, burst: 1000, broken: 1000, miss: 1000, pose: 4000 };
+    mashNeed: 16, mashMs: 5000, shotNear: 500, shot: 4 / TRAIN_SHOT_SPEED, burst: 1000, broken: 1000, miss: 1000, pose: 4000 };  
   var V25_BAG = ['00011000', '00011000', '00111100', '01111110', '01000010', '01000010', '01000010', '01000010',
     '01000010', '01000010', '01000010', '01000010', '01000010', '01111110', '00111100', '00000000'];
   /* v101 (Eric: Ver.3 uses the colour-version rule): fill the meter with B
@@ -1658,7 +1658,9 @@
   // (shield and shot appear; blocked = the shot stays by the shield 1 s;
   // hit = 230 ms there, then 690 ms past it at cols 8-15) → you alone,
   // centred → next round. 5 rounds, 3 hits win.
-  var V1T = { intro0: 500, introStep: 250, introSteps: 3, block: 1000, hitNear: 230, hitFar: 690,
+  /* 備註：未來新增任何機體的攻擊特效（訓練 / 對戰等），其飛行速度皆需參照此基準常數 0.012 格/ms */
+  var TRAIN_SHOT_SPEED = 0.012; // 格/ms
+  var V1T = { intro0: 500, introStep: 250, introSteps: 3, block: 1000, hitNear: 8 / TRAIN_SHOT_SPEED, hitFar: 690,
     after: 200, result: 1750, pose: 4000 };
   var V1_SLOT = { shadow: -8, shield: 8, shotNear: 16, shotFar: 8, self: 24, centre: 8 };
   // Our own UI glyphs (not Bandai art): a ringed buckler, an energy ball
