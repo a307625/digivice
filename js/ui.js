@@ -1537,9 +1537,11 @@
       return o;
     }
     if (phase === 'shot') {
+      var u = clamp01(ms / V25.shot);
+      var shotCol = lerp(12, 8, u);
       o.push({ kind: 'target', frame: 'idle0', col: 0 });
       o.push({ kind: 'mon', x: 16, frame: 'attack', flip: false });
-      o.push({ kind: 'shot', col: ms < V25.shotNear ? 12 : 8, row: 4 });
+      o.push({ kind: 'shot', col: shotCol, row: 4 });
     } else if (phase === 'burst') {
       // The hit mark, light then dark at 2 Hz (Ver.2 video 0:18 light with the
       // skull; Ver.4 video light / dark frames).
@@ -1702,6 +1704,8 @@
       o.push({ kind: 'shield', col: V1_SLOT.shield, row: guard === 1 ? 0 : 8 });
       var shotRow = attack === 1 ? 1 : 9;
       var shotCol = V1_SLOT.shotNear;
+      var hitDuration = V1T.hitNear + V1T.hitFar;
+      var colPerMs = (V1_SLOT.shotNear - V1_SLOT.shotFar) / hitDuration;
       if (hit) {
         if (ms < V1T.hitNear) {
           shotCol = lerp(V1_SLOT.shotNear, V1_SLOT.shield, clamp01(ms / V1T.hitNear));
@@ -1709,7 +1713,10 @@
           shotCol = lerp(V1_SLOT.shield, V1_SLOT.shotFar, clamp01((ms - V1T.hitNear) / V1T.hitFar));
         }
       } else {
-        shotCol = lerp(V1_SLOT.shotNear, V1_SLOT.shield + 4, clamp01(ms / V1T.block));
+        var blockTargetCol = V1_SLOT.shield + 4;
+        var maxTravel = V1_SLOT.shotNear - blockTargetCol;
+        var traveled = Math.min(maxTravel, Math.max(0, ms) * colPerMs);
+        shotCol = V1_SLOT.shotNear - traveled;
       }
       o.push({ kind: 'shot', col: shotCol, row: shotRow });
     } else if (phase === 'after') {
