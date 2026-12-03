@@ -1508,7 +1508,7 @@
   var V25_MODES = { meter: 2, mash: 3, number: 4, meter_slow: 5 };
   var V25 = {
     segs: 10,
-    warmupMs: 500,
+    warmupMs: 1000,
     step: { meter: 150, number: 250, meter_slow: 300 },
     mashNeed: 16,
     mashMs: 5000,
