@@ -375,6 +375,8 @@
   var ROUND4_LOCK_MS = 18500;   // 第 4 回合輸入鎖定時間
   var ROUND4_ANIM_MS = 19500;   // 第 4 回合飛彈動畫開始時間（預留 1000ms 給雙邊封包落地與房主結算）
   var ROUND4_GRACE_MS = 3500;   // 房客封包最長寬限期（超過則視為未出招強制結算）
+  var round4ReleaseAt = 0;      // 屏障解除（收到 outcome 且已過 ROUND4_ANIM_MS）的本機時間戳
+  var round4ReleaseMs = 0;      // 屏障解除當下的原始 rawMs
 
   function bothRound4MovesReady() {
     var r3 = roundRow(LINK_ROUNDS - 1);
@@ -863,12 +865,22 @@
     var me = room[side] || {};
     var opp = room[oppSide] || {};
     var rawMs = effectiveMovieMs();
+    var now = Date.now();
 
     var hasOutcome = !!(room.outcome && (room.outcome.winner === 'a' || room.outcome.winner === 'b'));
     // 同步屏障：第 4 回合飛彈動畫 (19500ms) 開始前，若尚未收到遠端 outcome，畫面停在 19499ms 蓄力等待，絕不偷跑開射
     var ms = rawMs;
     if (ms >= ROUND4_ANIM_MS && !hasOutcome && !finished && !local.forcedEndMs) {
       ms = ROUND4_ANIM_MS - 1;
+    } else if (hasOutcome && rawMs >= ROUND4_ANIM_MS && !finished && !local.forcedEndMs) {
+      if (!round4ReleaseAt) {
+        round4ReleaseAt = now;
+        round4ReleaseMs = rawMs;
+      }
+      // 讓第 4 回合（起點 15500ms）從屏障解除時刻開始完整播放 shot(0~1000ms) 與 incoming(1000~2000ms)
+      var shiftedMs = 15500 + (now - round4ReleaseAt);
+      var maxAllowedMs = Math.max(23500, round4ReleaseMs + (now - round4ReleaseAt));
+      ms = Math.min(shiftedMs, maxAllowedMs);
     }
 
     var r = 0;
