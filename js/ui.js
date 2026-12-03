@@ -2198,7 +2198,7 @@
       return fallback || 'idle0';
     }
     function isRoundDodged(r) {
-      if (r === 3 && loss) return false;
+      if (r === 3 && loss && !win) return false;
       if (Array.isArray(fxData.dodged) && fxData.dodged[r] === true) {
         return true;
       }
@@ -2460,7 +2460,7 @@
       t: Math.floor((v.ms || 0) / 500),
       ms: v.ms || 0,
       foe: v.oppSpecies || (battleFx && battleFx.foe) || 'gabumon',
-      result: effectiveWon ? 'win' : 'loss',
+      result: (v.outcomeReady || linkEnded || v.done) ? (effectiveWon ? 'win' : 'loss') : '',
       hits: syncHits,
       active: true
     };

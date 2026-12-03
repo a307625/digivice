@@ -353,17 +353,32 @@
     return true;
   }
 
+  var ROUND4_LOCK_MS = 18500;   // 第 4 回合輸入鎖定時間
+  var ROUND4_ANIM_MS = 19500;   // 第 4 回合飛彈動畫開始時間（預留 1000ms 給雙邊封包落地與房主結算）
+  var ROUND4_GRACE_MS = 3500;   // 房客封包最長寬限期（超過則視為未出招強制結算）
+
+  function bothRound4Ready() {
+    var r3 = roundRow(LINK_ROUNDS - 1);
+    return !!(r3 && validMove(r3.a) && validMove(r3.b));
+  }
+
   function commitBattleOutcome() {
     if (!roomId || !side || !room || !local || outcomeSent || outcomeInFlight) return;
     if (room.outcome && applyAuthoritativeOutcome(room.outcome)) {
       outcomeSent = true;
       return;
     }
+    // 單一計算者：只有房主 (side === 'a') 負責計算並寫入 outcome
+    if (side !== 'a') return;
     if (!battleLocked()) return;
 
     var ms = movieMs();
-    if (ms < 23500) return;
-    if (local.pendingFinalRound && ms < 24200) return;
+    if (ms < ROUND4_LOCK_MS) return;
+
+    // 雙邊到齊屏障：必須等 a 與 b 第 4 回合出招都收到，除非超過寬限期或對手斷線
+    var ready = bothRound4Ready();
+    var timedOut = (ms >= ROUND4_LOCK_MS + ROUND4_GRACE_MS) || opponentTimedOut();
+    if (!ready && !timedOut) return;
 
     replayFight(ms);
     var w = decideWinner();
@@ -375,32 +390,16 @@
       winner: w,
       hitsA: local.hitsA ? local.hitsA.slice() : [false, false, false, false],
       hitsB: local.hitsB ? local.hitsB.slice() : [false, false, false, false],
-      decidedBy: side
+      decidedBy: 'a'
     };
-    claimEmpty('rooms/' + roomId + '/outcome', payload).then(function (ok) {
+    put('rooms/' + roomId + '/outcome', payload).then(function (res) {
       outcomeInFlight = false;
       if (!local || !roomId) return;
-      if (ok) {
+      if (res) {
         outcomeSent = true;
         room.outcome = payload;
         applyAuthoritativeOutcome(payload);
         sync();
-      } else {
-        get('rooms/' + roomId + '/outcome').then(function (remoteOutcome) {
-          if (!local || !roomId) return;
-          if (remoteOutcome && (remoteOutcome.winner === 'a' || remoteOutcome.winner === 'b')) {
-            outcomeSent = true;
-            room.outcome = remoteOutcome;
-            applyAuthoritativeOutcome(remoteOutcome);
-            sync();
-          } else if (side === 'a') {
-            outcomeSent = true;
-            room.outcome = payload;
-            applyAuthoritativeOutcome(payload);
-            put('rooms/' + roomId + '/outcome', payload);
-            sync();
-          }
-        }).catch(function () {});
       }
     }).catch(function () {
       outcomeInFlight = false;
@@ -414,17 +413,18 @@
       outcomeSent = true;
       return;
     }
+    // 若房客在尚未收到 outcome 時就結束（例如房主斷線），才允許本地兜底
     var w = forcedWinner || local.winner || decideWinner();
     local.winner = w;
     local.result = (w === side) ? 'win' : 'loss';
     finished = true;
-    if (roomId && !outcomeSent && !outcomeInFlight && (!room || !room.outcome)) {
+    if (roomId && side === 'a' && !outcomeSent && !outcomeInFlight && (!room || !room.outcome)) {
       outcomeSent = true;
       var payload = {
         winner: w,
         hitsA: local.hitsA ? local.hitsA.slice() : [false, false, false, false],
         hitsB: local.hitsB ? local.hitsB.slice() : [false, false, false, false],
-        decidedBy: side || 'local'
+        decidedBy: 'a'
       };
       if (room) room.outcome = payload;
       applyAuthoritativeOutcome(payload);
@@ -537,7 +537,7 @@
 
       var mine = local.keys[n] || buildRoundPayload(bucket);
       var theirs = row && row[other];
-      var grace = (n === LINK_ROUNDS - 1) ? 4800 : KEY_GRACE_MS;
+      var grace = (n === LINK_ROUNDS - 1) ? ROUND4_GRACE_MS : KEY_GRACE_MS;
 
       if (!validMove(theirs)) {
         if (elapsed < lockMs(n) + grace) {
@@ -576,20 +576,18 @@
     if (!local || !room || !room.liveAt) return;
     if (room.outcome) {
       applyAuthoritativeOutcome(room.outcome);
-      if (!finished) finished = true;
     }
 
+    var elapsed = movieMs();
+    replayFight(elapsed);
+    commitBattleOutcome();
+
     if (!finished) {
-      var elapsed = movieMs();
-      replayFight(elapsed);
-      commitBattleOutcome();
       if (opponentTimedOut() && elapsed < BATTLE97_MS - 1500) {
         opponentGone();
       } else if (elapsed >= BATTLE97_MS) {
         finishLocal(local.winner || '');
       }
-    } else {
-      commitBattleOutcome();
     }
     notifyResultIfReady();
   }
@@ -824,7 +822,14 @@
     var oppSide = otherSide();
     var me = room[side] || {};
     var opp = room[oppSide] || {};
-    var ms = effectiveMovieMs();
+    var rawMs = effectiveMovieMs();
+
+    var hasOutcome = !!(room.outcome && (room.outcome.winner === 'a' || room.outcome.winner === 'b'));
+    // 同步屏障：第 4 回合飛彈動畫 (19500ms) 開始前，若尚未收到遠端 outcome，畫面停在 19499ms 蓄力等待，絕不偷跑開射
+    var ms = rawMs;
+    if (ms >= ROUND4_ANIM_MS && !hasOutcome && !finished && !local.forcedEndMs) {
+      ms = ROUND4_ANIM_MS - 1;
+    }
 
     var r = 0;
     for (var i = 0; i < LINK_ROUNDS; i++) {
@@ -840,11 +845,12 @@
     var oppMove = oppRow && oppRow[oppSide];
     var oppMash = (oppMove && typeof oppMove === 'object') ? (oppMove.total | 0) : 0;
 
+    // 勝負完全綁定權威 outcome，不做本地預判猜測
     var won = false;
-    if (local.result === 'win') won = true;
-    else if (local.result === 'loss') won = false;
-    else if (room.outcome && (room.outcome.winner === 'a' || room.outcome.winner === 'b')) {
+    if (hasOutcome) {
       won = (room.outcome.winner === side);
+    } else if (local.result === 'win') {
+      won = true;
     }
 
     return {
@@ -854,6 +860,7 @@
       ms: ms,
       round: r,
       phase: phase,
+      outcomeReady: hasOutcome,
       myMash: (local.mash[r] && local.mash[r].total) || 0,
       oppMash: oppMash,
       myName: me.name || '',
