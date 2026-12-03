@@ -2254,7 +2254,7 @@
     }
     if (ph === 'intro') {
       var blink = Math.floor((ms - 3000) / 500) % 2;
-      blitMon(self, fx(8), fy(0), MON, blink ? 'idle1' : 'idle0', false);
+      blitMon(self, fx(8), fy(0), MON, blink ? 'angry' : 'idle0', false);
       return;
     }
     if (ph === 'result') {
