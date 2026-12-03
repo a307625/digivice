@@ -334,6 +334,12 @@
     if (local.hpA !== local.hpB) {
       return local.hpA > local.hpB ? 'a' : 'b';
     }
+    var noDamageAtAll = ((local.dmgA | 0) === 0 && (local.dmgB | 0) === 0);
+    var allDodgedA = Array.isArray(local.hitsB) && local.hitsB.every(function (h) { return !h; });
+    var allDodgedB = Array.isArray(local.hitsA) && local.hitsA.every(function (h) { return !h; });
+    if (noDamageAtAll && allDodgedA && allDodgedB) {
+      return '';
+    }
     if (root.LinkStats && typeof root.LinkStats.tiebreak === 'function') {
       var tb = root.LinkStats.tiebreak(pack('a'), pack('b'), room.seed | 0);
       if (tb === 'a' || tb === 'b') return tb;
@@ -348,8 +354,20 @@
     local.winner = outcome.winner;
     local.result = (outcome.winner === side) ? 'win' : 'loss';
     local.lockedOutcome = true;
-    if (side === 'a' && Array.isArray(outcome.hitsA)) local.hits = outcome.hitsA.slice();
-    if (side === 'b' && Array.isArray(outcome.hitsB)) local.hits = outcome.hitsB.slice();
+    if (Array.isArray(outcome.hitsA)) local.hitsA = outcome.hitsA.slice();
+    if (Array.isArray(outcome.hitsB)) local.hitsB = outcome.hitsB.slice();
+
+    // 我方是否被命中，應看對手打中我方的紀錄（A 看 hitsB，B 看 hitsA）
+    var incomingHits = (side === 'a') ? outcome.hitsB : outcome.hitsA;
+    if (Array.isArray(incomingHits)) {
+      local.hits = incomingHits.slice();
+    }
+
+    // 若最終判定為輸家（loss），確保第 4 回合（index 3）為命中狀態
+    if (local.result === 'loss') {
+      if (!Array.isArray(local.hits)) local.hits = [false, false, false, false];
+      local.hits[LINK_ROUNDS - 1] = true;
+    }
     return true;
   }
 
@@ -357,7 +375,7 @@
   var ROUND4_ANIM_MS = 19500;   // 第 4 回合飛彈動畫開始時間（預留 1000ms 給雙邊封包落地與房主結算）
   var ROUND4_GRACE_MS = 3500;   // 房客封包最長寬限期（超過則視為未出招強制結算）
 
-  function bothRound4Ready() {
+  function bothRound4MovesReady() {
     var r3 = roundRow(LINK_ROUNDS - 1);
     return !!(r3 && validMove(r3.a) && validMove(r3.b));
   }
@@ -368,34 +386,47 @@
       outcomeSent = true;
       return;
     }
-    // 單一計算者：只有房主 (side === 'a') 負責計算並寫入 outcome
     if (side !== 'a') return;
     if (!battleLocked()) return;
 
     var ms = movieMs();
     if (ms < ROUND4_LOCK_MS) return;
 
-    // 雙邊到齊屏障：必須等 a 與 b 第 4 回合出招都收到，除非超過寬限期或對手斷線
-    var ready = bothRound4Ready();
+    var ready = bothRound4MovesReady();
     var timedOut = (ms >= ROUND4_LOCK_MS + ROUND4_GRACE_MS) || opponentTimedOut();
     if (!ready && !timedOut) return;
+
+    if (local.keys && local.keys[3]) {
+      if (!room.rounds) room.rounds = {};
+      if (!room.rounds[3]) room.rounds[3] = {};
+      if (!validMove(room.rounds[3].a)) room.rounds[3].a = local.keys[3];
+    }
 
     replayFight(ms);
     var w = decideWinner();
     local.winner = w;
     if (!w) return;
 
+    var hitsACopy = local.hitsA ? local.hitsA.slice() : [false, false, false, false];
+    var hitsBCopy = local.hitsB ? local.hitsB.slice() : [false, false, false, false];
+    // 輸家第 4 回合必定命中
+    if (w === 'a') {
+      hitsBCopy[LINK_ROUNDS - 1] = true;
+    } else if (w === 'b') {
+      hitsACopy[LINK_ROUNDS - 1] = true;
+    }
+
     outcomeInFlight = true;
     var payload = {
       winner: w,
-      hitsA: local.hitsA ? local.hitsA.slice() : [false, false, false, false],
-      hitsB: local.hitsB ? local.hitsB.slice() : [false, false, false, false],
+      hitsA: hitsACopy,
+      hitsB: hitsBCopy,
       decidedBy: 'a'
     };
     put('rooms/' + roomId + '/outcome', payload).then(function (res) {
       outcomeInFlight = false;
       if (!local || !roomId) return;
-      if (res) {
+      if (res && res.ok) {
         outcomeSent = true;
         room.outcome = payload;
         applyAuthoritativeOutcome(payload);
@@ -413,17 +444,21 @@
       outcomeSent = true;
       return;
     }
-    // 若房客在尚未收到 outcome 時就結束（例如房主斷線），才允許本地兜底
     var w = forcedWinner || local.winner || decideWinner();
     local.winner = w;
     local.result = (w === side) ? 'win' : 'loss';
     finished = true;
     if (roomId && side === 'a' && !outcomeSent && !outcomeInFlight && (!room || !room.outcome)) {
       outcomeSent = true;
+      var hitsACopy = local.hitsA ? local.hitsA.slice() : [false, false, false, false];
+      var hitsBCopy = local.hitsB ? local.hitsB.slice() : [false, false, false, false];
+      if (w === 'a') hitsBCopy[LINK_ROUNDS - 1] = true;
+      else if (w === 'b') hitsACopy[LINK_ROUNDS - 1] = true;
+
       var payload = {
         winner: w,
-        hitsA: local.hitsA ? local.hitsA.slice() : [false, false, false, false],
-        hitsB: local.hitsB ? local.hitsB.slice() : [false, false, false, false],
+        hitsA: hitsACopy,
+        hitsB: hitsBCopy,
         decidedBy: 'a'
       };
       if (room) room.outcome = payload;

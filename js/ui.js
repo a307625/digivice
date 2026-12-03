@@ -2198,6 +2198,7 @@
       return fallback || 'idle0';
     }
     function isRoundDodged(r) {
+      // 要輸的話，第 4 回合（r === 3）必須命中，不可閃避
       if (r === 3 && loss && !win) return false;
       if (Array.isArray(fxData.dodged) && fxData.dodged[r] === true) {
         return true;
@@ -2211,7 +2212,8 @@
     if (ph === 'vs') { drawDots(vs, 0, 0); return; }
     if (ph === 'hit') {
       var hitRound = Math.floor((ms - 7500) / 4000);
-      if (isRoundDodged(hitRound)) {
+      var forcedRound4Hit = (hitRound === 3 && loss && !win);
+      if (!forcedRound4Hit && isRoundDodged(hitRound)) {
         var dodgeFr = pickFrame(self, 'back', pickFrame(self, 'dodge', 'idle0'));
         blitMon(self, fx(17), fy(0), MON, dodgeFr, true);
         return;
@@ -2334,7 +2336,6 @@
     }
   }
 
-  var linkBattle = null;
   var linkCountdownShown = null;
   var linkFightStarted = false;
   var linkStartTimer = null;
@@ -2356,7 +2357,6 @@
 
 
   function resetLinkState() {
-    linkBattle = null;
     linkCountdownShown = null;
     linkFightStarted = false;
     linkBattleDone = false;
@@ -2455,7 +2455,12 @@
     }
 
     var effectiveWon = linkEnded ? !!linkResultWon : !!v.won;
+    var isKnownLoss = (v.outcomeReady || linkEnded || v.done) && !effectiveWon;
     var syncHits = Array.isArray(v.hits) ? v.hits.slice() : [false, false, false, false];
+    if (isKnownLoss) {
+      syncHits[3] = true;
+    }
+
     var linkFx = {
       t: Math.floor((v.ms || 0) / 500),
       ms: v.ms || 0,
@@ -4158,26 +4163,6 @@
     var eMon = (window.SPECIES && v && window.SPECIES[v.oppSpecies]) || { emoji: '👾', name: 'RIVAL', base: 40 };
     var pPow = Math.max(10, Math.round(pMon.base + ((state && state.power) || 0) + ((state && state.wins) || 0) * 2));
     var ePow = Math.max(10, Math.round(eMon.base + ((v && v.oppStage) || 1) * 14));
-    linkBattle = {
-      enemy: {
-        name: ((v && v.oppName) || eMon.name).toUpperCase().slice(0, 8),
-        emoji: eMon.emoji,
-        power: ePow,
-        species: v && v.oppSpecies
-      },
-      playerPower: pPow,
-      playerEmoji: pMon.emoji,
-      roundIdx: -1,
-      rounds: null,
-      playerHp: 3,
-      enemyHp: 3,
-      won: null,
-      hits: [],
-      shake: 0,
-      flash: 0,
-      slashProgress: 0,
-      announce: 'BATTLE!'
-    };
   }
 
   var linkWaitMsg = 'WAIT...';
