@@ -372,7 +372,7 @@
     return true;
   }
 
-  var ROUND4_LOCK_MS = 18500;   // 第 4 回合輸入鎖定時間
+  var ROUND4_LOCK_MS = 18000;   // 第 4 回合輸入鎖定時間
   var ROUND4_ANIM_MS = 19500;   // 第 4 回合飛彈動畫開始時間（預留 1000ms 給雙邊封包落地與房主結算）
   var ROUND4_GRACE_MS = 3500;   // 房客封包最長寬限期（超過則視為未出招強制結算）
   var round4ReleaseAt = 0;      // 屏障解除（收到 outcome 且已過 ROUND4_ANIM_MS）的本機時間戳
@@ -490,8 +490,8 @@
     return n <= 0 ? 0 : 7500 + (n - 1) * 4000;
   }
   function lockMs(n) {
-    // 第 0~2 回合維持原節奏；第 3 回合（第 4 回合）提前在 18500ms 鎖定輸入，預留 1000ms 給第 4 回合動畫開場
-    if (n === 3) return 18500;
+    // 第 0~2 回合維持原節奏；第 3 回合（第 4 回合）提前在 18000ms 鎖定輸入，預留 1000ms 給第 4 回合動畫開場
+    if (n === 3) return ROUND4_LOCK_MS;
     return 7500 + n * 4000;
   }
   function activeRound(ms) {
@@ -889,8 +889,8 @@
     }
 
     var phase = 'intro';
-    if (ms >= 7500 && ms < 18500) phase = 'round';
-    else if (ms >= 18500 && ms < 23500) phase = 'final';
+    if (ms >= 7500 && ms < ROUND4_LOCK_MS) phase = 'round';
+    else if (ms >= ROUND4_LOCK_MS && ms < 23500) phase = 'final';
     else if (ms >= 23500) phase = 'end';
 
     var oppRow = roundRow(r);
