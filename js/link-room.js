@@ -373,10 +373,11 @@
   }
 
   var ROUND4_LOCK_MS = 18000;   // 第 4 回合輸入鎖定時間
-  var ROUND4_ANIM_MS = 19500;   // 第 4 回合飛彈動畫開始時間（預留 1000ms 給雙邊封包落地與房主結算）
-  var ROUND4_GRACE_MS = 3500;   // 房客封包最長寬限期（超過則視為未出招強制結算）
-  var round4ReleaseAt = 0;      // 屏障解除（收到 outcome 且已過 ROUND4_ANIM_MS）的本機時間戳
+  var ROUND4_ANIM_MS = 19500;   // 第 4 回合飛彈動畫開始時間
+  var ROUND4_GRACE_MS = 3500;   // 房客封包最長寬限期
+  var round4ReleaseAt = 0;      // 屏障解除的本機時間戳
   var round4ReleaseMs = 0;      // 屏障解除當下的原始 rawMs
+  var round4DelayMs = 0;        // 房主延遲送出 outcome 的等待時長
 
   function bothRound4MovesReady() {
     var r3 = roundRow(LINK_ROUNDS - 1);
@@ -511,7 +512,7 @@
     if (local && typeof local.forcedEndMs === 'number' && local.forcedEndMs > raw) {
       return local.forcedEndMs;
     }
-    return raw;
+    return Math.max(0, raw - round4DelayMs);
   }
 
   /* 連打統計桶與封包轉換 */
@@ -620,7 +621,7 @@
       applyAuthoritativeOutcome(room.outcome);
     }
 
-    var elapsed = movieMs();
+    var elapsed = effectiveMovieMs();
     replayFight(elapsed);
     commitBattleOutcome();
 
@@ -778,6 +779,10 @@
     enteredAt = 0;
     liveSent = 0;
     outcomeSent = false;
+    round4ReleaseAt = 0;
+    round4ReleaseMs = 0;
+    round4DelayMs = 0;
+    if (local) local.forcedEndMs = null;
 
     if (hooks.onStatus) hooks.onStatus('正在搜尋等待中的房間...');
 
@@ -822,6 +827,10 @@
     }
     if (roomsES) { roomsES.close(); roomsES = null; }
     if (roomES) { roomES.close(); roomES = null; }
+    if (local) local.forcedEndMs = null;
+    round4ReleaseAt = 0;
+    round4ReleaseMs = 0;
+    round4DelayMs = 0;
     opened = false;
     roomId = '';
     room = null;
@@ -868,7 +877,6 @@
     var now = Date.now();
 
     var hasOutcome = !!(room.outcome && (room.outcome.winner === 'a' || room.outcome.winner === 'b'));
-    // 同步屏障：第 4 回合飛彈動畫 (19500ms) 開始前，若尚未收到遠端 outcome，畫面停在 19499ms 蓄力等待，絕不偷跑開射
     var ms = rawMs;
     if (ms >= ROUND4_ANIM_MS && !hasOutcome && !finished && !local.forcedEndMs) {
       ms = ROUND4_ANIM_MS - 1;
@@ -876,11 +884,13 @@
       if (!round4ReleaseAt) {
         round4ReleaseAt = now;
         round4ReleaseMs = rawMs;
+        round4DelayMs = Math.max(0, rawMs - ROUND4_ANIM_MS);
       }
-      // 讓第 4 回合（起點 15500ms）從屏障解除時刻開始完整播放 shot(0~1000ms) 與 incoming(1000~2000ms)
-      var shiftedMs = 15500 + (now - round4ReleaseAt);
-      var maxAllowedMs = Math.max(23500, round4ReleaseMs + (now - round4ReleaseAt));
-      ms = Math.min(shiftedMs, maxAllowedMs);
+      // 從第 4 回合動畫起點 19500ms 開始完整播放：
+      // 19500~20500: shot | 20500~21500: incoming | 21500~22500: hit | 22500~23500: hold | 23500+: result
+      var animElapsed = now - round4ReleaseAt;
+      ms = Math.min(BATTLE97_MS + 500, ROUND4_ANIM_MS + animElapsed);
+      local.forcedEndMs = ms;
     }
 
     var r = 0;

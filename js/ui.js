@@ -2455,12 +2455,14 @@
     linkEnded = true;
     var v = (window.LinkRoom && window.LinkRoom.view) ? window.LinkRoom.view() : null;
     var curMs = (v && typeof v.ms === 'number') ? v.ms : BATTLE97_MS;
-    var remainMs = Math.max(0, BATTLE97_MS - curMs);
+    // 確保至少播完第 4 回合 hit (22500ms) 並留出結算畫面時間
+    var targetEndMs = Math.max(BATTLE97_MS, 25000);
+    var remainMs = Math.max(1200, targetEndMs - curMs);
     clearLinkEndTimer();
     linkEndPending = true;
     linkEndTimer = setTimeout(function () {
       finishLinkToPlay(linkResultWon);
-    }, remainMs + 1500);
+    }, remainMs);
   }
   
   function drawLinkBattle() {
@@ -2518,7 +2520,7 @@
     lcdBg();
     drawBattle1997(linkFx);
 
-    if ((v.ms || 0) >= BATTLE97_MS + 1800) {
+    if (v.phase === 'end' && (v.ms || 0) >= BATTLE97_MS + 1800) {
       finishLinkToPlay(effectiveWon);
     }
   }
