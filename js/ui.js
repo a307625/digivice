@@ -1716,16 +1716,17 @@
   }
 
   // Pure layout of one Ver.1 training frame, in LCD dots (32x16).
-  function ver1TrainScene(phase, ms, attack, guard, hit, hits) {
+  function ver1TrainScene(phase, ms, attack, guard, hit, hits, shotSprite) {
     var o = [];
+    var atkName = shotSprite || 'shot';
     if (phase === 'intro') {
       var slideTotalMs = V1T.introStep * V1T.introSteps;
       var p = ms < V1T.intro0 ? 0 : clamp01((ms - V1T.intro0) / slideTotalMs);
       var offset = p * (8 * V1T.introSteps);
       o.push({ kind: 'mon', who: 'self', x: -8 + offset, frame: 'idle0', flip: false });
       for (var c = 16; c < 32; c += 8) {
-        o.push({ kind: 'shot', col: c + offset, row: 1 });
-        o.push({ kind: 'shot', col: c + offset, row: 9 });
+        o.push({ kind: 'shot', item: atkName, col: c + offset, row: 1 });
+        o.push({ kind: 'shot', item: atkName, col: c + offset, row: 9 });
       }
     } else if (phase === 'standoff') {
       o.push({ kind: 'mon', who: 'shadow', x: V1_SLOT.shadow, frame: 'idle0', flip: true });
@@ -1749,7 +1750,7 @@
         var traveled = Math.min(maxTravel, Math.max(0, ms) * colPerMs);
         shotCol = V1_SLOT.shotNear - traveled;
       }
-      o.push({ kind: 'shot', col: shotCol, row: shotRow });
+      o.push({ kind: 'shot', item: atkName, col: shotCol, row: shotRow });
     } else if (phase === 'after') {
       o.push({ kind: 'mon', who: 'self', x: V1_SLOT.centre, frame: 'idle0', flip: false });
     } else if (phase === 'result') {
@@ -1786,12 +1787,19 @@
   function drawVer1Train() {
     var I = items();
     var ph = train.phase || 'standoff';
-    var scene = ver1TrainScene(ph, ver1TrainMs(), train.attack, train.guard, train.hit, train.hits || 0);
+    var atkName = attackItem(state && state.mon);
+    var scene = ver1TrainScene(ph, ver1TrainMs(), train.attack, train.guard, train.hit, train.hits || 0, atkName);
     for (var i = 0; i < scene.length; i++) {
       var e = scene[i];
       if (e.kind === 'mon') blitMon(state.mon, fx(e.x), fy(0), MON, e.frame, e.flip);
       else if (e.kind === 'shield') drawDots(V1_SHIELD, e.col, e.row);
-      else if (e.kind === 'shot') drawDots(V1_SHOT, e.col, e.row);
+      else if (e.kind === 'shot') {
+        if (e.item && I && I.ITEMS && I.ITEMS[e.item]) {
+          blitItem(e.item, fx(e.col), fy(e.row), ITEM, false);
+        } else {
+          drawDots(V1_SHOT, e.col, e.row);
+        }
+      }
       else if (e.kind === 'icon') blitItem(e.name, fx(e.col), fy(e.row), ITEM);
       else if (e.kind === 'glyph') drawDots(e.g === 'V' ? V1_V : V1_S, e.col, e.row);
       else if (e.kind === 'digit') drawDots(ver1DigitRows(I, e.n), e.col, e.row);
