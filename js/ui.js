@@ -652,7 +652,11 @@
       // A dose that does not finish the cure. Hold the pain cell; the
       // standing injured loop (hurt / sick) is not this treatment effect.
       if (poseFx.name === 'hurt') return 'hurt';
-      if (poseFx.name === 'heal_more') return (animTick() % 2) ? 'angry' : 'hurt';
+      if (poseFx.name === 'heal_more') {
+        var hmBeat = Math.floor(Math.max(0, performance.now() - (poseFx.started || performance.now())) / 500);
+        if (hmBeat <= 6) return (hmBeat % 2 === 0) ? 'angry' : 'idle0';
+        return 'idle0';
+      }
       // Poop reuses two existing cells: squat is refuse, then the sit is happy.
       // DVPet SpriteAnim poop() is sheet frame 4 then frame 5. No separate poop body.
       if (poseFx.name === 'poop') {
@@ -1147,14 +1151,6 @@
       flip = false;
     }
     drawMonAt(mx, my, fr, flip);
-    if (poseFx.name === 'heal_more') {
-      var bob = (animTick() % 2) ? -DOT : 0;
-      if (v1 && glyph97('skull97')) {
-        blitGlyph97('skull97', SKULL97_COL, SKULL97_ROW);
-      } else {
-        blitItem('angry', mx + 8 * DOT, Math.max(0, my - 4 * DOT + bob), ITEM);
-      }
-    }
     // v96 (1997): injury skull, DMC dark skull, top-right corner, blinking.
     // A fight applies the injury at the start, but the skull waits until the
     // win/loss face on the home screen has finished.
@@ -1166,6 +1162,12 @@
     var poseElapsed = Math.max(0, nowPlay - (poseFx.started || nowPlay));
     var poseBeat = Math.floor(poseElapsed / 500);
 
+    if (nowPlay < poseFx.until) {
+      if (poseFx.name === 'heal_more' && poseBeat <= 6) {
+        drawTrainLoseBeats97(poseElapsed, poseBeat);
+      }
+    }
+
     if (v1 && nowPlay < poseFx.until) {
       if (poseFx.name === 'angry' && poseBeat <= 6) {
         if (poseFx.extra === 'train_lose') {
@@ -1173,9 +1175,6 @@
         } else if (poseFx.extra === 'train') {
           drawTrainLoseBeats97(poseElapsed, poseBeat);
         }
-      } else if (poseFx.name === 'heal_more' && poseElapsed < 500) {
-        // 第一下治療未痊癒：只畫出 drawTrainLoseBeats97 一次（第 0 拍）
-        drawTrainLoseBeats97(poseElapsed, 0);
       }
     }
     // v96 (1997): sun = Ver.1 shape in DMC colours, top right. Training,
@@ -1883,7 +1882,7 @@
     var t = Math.max(0, ms || 0);
     var beat = (typeof beatOverride === 'number') ? beatOverride : Math.floor(t / 500);
     // 4 次喊叫：beat 0, 2, 4, 6（0 ~ 3500ms），每次喊叫都帶情緒符號
-    if (t >= 3500 && typeof beatOverride !== 'number') return;
+    if (typeof beatOverride !== 'number' && t >= 3500) return;
     if (beat < 0 || beat > 6) return;
 
     ctx.save();
@@ -1894,7 +1893,7 @@
       fillBitmap97(BEAT_SMALL_CROSS, 25, 6);
       fillBitmap97(BEAT_LARGE_CROSS, 27, 1);
     } else if (beat === 1) {
-      //  間隔拍 idle0 拍：十字組
+      // 間隔拍 idle0 拍：十字組
       fillBitmap97(BEAT_SMALL_SQ, 26, 8);
       fillBitmap97(BEAT_LARGE_SQ, 27, 6);
     }
@@ -3594,7 +3593,7 @@
     if (!state) return;
     var r = window.Engine.heal(state);
     persist();
-    if (r && r.ok && r.needMore) playPose('heal_more', 1600, 'heal');
+    if (r && r.ok && r.needMore) playPose('heal_more', 3500, 'heal');
     else if (r && r.ok) playPose('happy', 1600, 'heal');
     else playPose('refuse', 1200);
   }
