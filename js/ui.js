@@ -1815,25 +1815,22 @@
   var LOSE_BEAT_COLOR = '#183888';
 
   // 第一拍：兩塊正方形（左下小正方、右上大正方）
-  var BEAT1_SMALL_SQ = [
-    '11',
-    '11'
+  var BEAT_SMALL_SQ = [
+    '1',
   ];
-  var BEAT1_LARGE_SQ = [
-    '1111',
-    '1111',
-    '1111',
-    '1111'
+  var BEAT_LARGE_SQ = [
+    '11',
+    '11',
   ];
 
   // 第二拍：兩塊十字（左下小十字、右上不對稱大十字）
-  var BEAT2_SMALL_CROSS = [
+  var BEAT_SMALL_CROSS = [
     '010',
     '111',
     '010'
   ];
   // 不對稱大十字：上下臂較短、左臂 2 格、右臂延伸到右側邊緣（共 6 欄）
-  var BEAT2_LARGE_CROSS = [
+  var BEAT_LARGE_CROSS = [
     '01100',
     '01111',
     '11111',
@@ -1863,11 +1860,11 @@
     ctx.fillStyle = LOSE_BEAT_COLOR;
 
     if (beat === 0) {
-      fillBitmap97(BEAT1_SMALL_SQ, 25, 7);
-      fillBitmap97(BEAT1_LARGE_SQ, 27, 4);
+      fillBitmap97(BEAT_SMALL_SQ, 24, 10);
+      fillBitmap97(BEAT_LARGE_SQ, 25, 9);
     } else if (beat === 2) {
-      fillBitmap97(BEAT2_SMALL_CROSS, 24, 6);
-      fillBitmap97(BEAT2_LARGE_CROSS, 27, 2);
+      fillBitmap97(BEAT_SMALL_CROSS, 23, 8);
+      fillBitmap97(BEAT_LARGE_CROSS, 25, 3);
     }
 
     ctx.restore();
