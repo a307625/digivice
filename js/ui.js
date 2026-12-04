@@ -1142,6 +1142,9 @@
         blitItem('angry', mx + 8 * DOT, Math.max(0, my - 4 * DOT + bob), ITEM);
       }
     }
+    if (v1 && poseFx.name === 'angry' && poseFx.extra === 'train_lose' && performance.now() < poseFx.until) {
+      drawTrainLoseBeats97(performance.now() - (poseFx.started || performance.now()));
+    }
     // v96 (1997): sun = Ver.1 shape in DMC colours, top right. Training,
     // heal and the after-flush cheer all blink it at 2 Hz with the happy cell.
     if (v1 && poseFx.name === 'happy' && (animTick() % 2) === 1) {
@@ -1762,6 +1765,24 @@
     },
     src: 'v1-shield-color'
   };
+  var FRUSTRATED97 = {
+    w: 8,
+    h: 8,
+    pal: ['#00000000', '#2a1038ff', '#8b1e24ff', '#e04826ff', '#ff9e38ff', '#fff0a8ff'],
+    frames: {
+      idle0: [
+        '01000010',
+        '12300321',
+        '01344310',
+        '00255200',
+        '00255200',
+        '01344310',
+        '12300321',
+        '01000010'
+      ]
+    },
+    src: 'v1-frustrated-color'
+  };
 
   function ensureShield97() {
     var I = items();
@@ -1780,17 +1801,6 @@
       drawDots(V1_SHIELD, col, row);
     }
   }
-  
-  function blitFrustrated97(ms) {
-    ensureShield97();
-    var bob = (Math.floor((ms || 0) / 250) % 2) === 1 ? -DOT : 0;
-    var I = items();
-    if (I && I.ITEMS && I.ITEMS.frustrated97) {
-      blitItem('frustrated97', fx(24), Math.max(0, fy(0) + bob), ITEM, false);
-    } else if (glyph97('skull97')) {
-      blitGlyph97('skull97', 24, 0);
-    }
-  }
 
   function blitSun97(col, row) {
     ensureShield97();
@@ -1799,6 +1809,81 @@
       blitItem('sun97', fx(col), fy(row), ITEM, false);
     } else if (glyph97('sun97')) {
       blitGlyph97('sun97', col, row);
+    }
+  }
+
+  var LOSE_BEAT_COLOR = '#183888';
+
+  // 第一拍：兩塊正方形（左下小正方、右上大正方）
+  var BEAT1_SMALL_SQ = [
+    '11',
+    '11'
+  ];
+  var BEAT1_LARGE_SQ = [
+    '1111',
+    '1111',
+    '1111',
+    '1111'
+  ];
+
+  // 第二拍：兩塊十字（左下小十字、右上不對稱大十字）
+  var BEAT2_SMALL_CROSS = [
+    '010',
+    '111',
+    '010'
+  ];
+  // 不對稱大十字：上下臂較短、左臂 2 格、右臂延伸到右側邊緣（共 6 欄）
+  var BEAT2_ASYM_CROSS = [
+    '001100',
+    '001100',
+    '111111',
+    '111111',
+    '001100',
+    '000110'
+  ];
+
+  function fillBitmap97(rows, startCol, startRow) {
+    for (var r = 0; r < rows.length; r++) {
+      var line = rows[r];
+      for (var c = 0; c < line.length; c++) {
+        if (line.charAt(c) === '1') {
+          ctx.fillRect(fx(startCol + c), fy(startRow + r), DOT, DOT);
+        }
+      }
+    }
+  }
+
+  function drawTrainLoseBeats97(ms) {
+    var t = Math.max(0, ms || 0);
+    if (t >= 1500) return;
+
+    var beat = Math.floor(t / 500); // 0: 第一拍, 1: 第二拍, 2: 第三拍
+    if (beat > 1) return;
+
+    ctx.save();
+    ctx.fillStyle = LOSE_BEAT_COLOR;
+
+    if (beat === 0) {
+      // 第一拍：左下小正方 + 右上大正方
+      fillBitmap97(BEAT1_SMALL_SQ, 25, 7);
+      fillBitmap97(BEAT1_LARGE_SQ, 27, 3);
+    } else if (beat === 1) {
+      // 第二拍：左下小十字 + 右上不對稱大十字
+      fillBitmap97(BEAT2_SMALL_CROSS, 24, 6);
+      fillBitmap97(BEAT2_ASYM_CROSS, 26, 2);
+    }
+
+    ctx.restore();
+  }
+
+  function blitFrustrated97(ms) {
+    ensureShield97();
+    var bob = (Math.floor((ms || 0) / 250) % 2) === 1 ? -DOT : 0;
+    var I = items();
+    if (I && I.ITEMS && I.ITEMS.frustrated97) {
+      blitItem('frustrated97', fx(24), Math.max(0, fy(0) + bob), ITEM, false);
+    } else if (glyph97('skull97')) {
+      blitGlyph97('skull97', 24, 0);
     }
   }
 
@@ -1840,7 +1925,7 @@
       }
       o.push({ kind: 'shot', item: atkName, col: shotCol, row: shotRow });
     } else if (phase === 'after') {
-      // 每 500ms 一個週期，前 250ms 呈現笑/怒，後 250ms 回到 idle0；1500ms 共 3 次
+      // 每 500ms 一拍，1500ms 共 3 拍
       var cycleIdx = Math.floor(Math.max(0, ms) / 500);
       var inCycleMs = Math.max(0, ms) % 500;
       var exprActive = cycleIdx < 3 && inCycleMs < 250;
@@ -1853,12 +1938,12 @@
         frame: exprActive ? (roundWin ? 'happy' : 'angry') : 'idle0',
         flip: false
       });
-      if (exprActive) {
-        if (roundWin) {
+      if (roundWin) {
+        if (exprActive) {
           o.push({ kind: 'sunBadge', ms: ms, round: roundIdx });
-        } else {
-          o.push({ kind: 'frustratedBadge', ms: ms, round: roundIdx });
         }
+      } else {
+        o.push({ kind: 'trainLoseBeat', ms: ms, round: roundIdx });
       }
     } else if (phase === 'result') {
       o.push({ kind: 'icon', name: 'pet', col: 3, row: 0 });
@@ -1913,6 +1998,7 @@
         }
       }
       else if (e.kind === 'sunBadge') blitSun97(24, 0);
+      else if (e.kind === 'trainLoseBeat') drawTrainLoseBeats97(e.ms);
       else if (e.kind === 'frustratedBadge') blitFrustrated97(e.ms);
       else if (e.kind === 'icon') blitItem(e.name, fx(e.col), fy(e.row), ITEM);
       else if (e.kind === 'glyph') drawDots(e.g === 'V' ? V1_V : V1_S, e.col, e.row);

@@ -372,11 +372,12 @@
     return true;
   }
 
-  var ROUND4_LOCK_MS = 18000;   // 第 4 回合輸入鎖定時間
+  var PRE_ANIM_MS = 1000;   // 第 4 回合輸入鎖定時間，提前第四回動畫開始前一妙鎖定送出資料
   var ROUND4_ANIM_MS = 19500;   // 第 4 回合飛彈動畫開始時間
+  var ROUND4_LOCK_MS = ROUND4_ANIM_MS - PRE_ANIM_MS;   // 第 4 回合輸入鎖定時間，提前第四回動畫開始前一秒鎖定送出資料
   var ROUND4_GRACE_MS = 3500;   // 房客封包最長寬限期
+  var EARLY_SEND_MS = 300; // 前三輪提早送出封包的節流間隔（ms）
   var round4AnimStartedAt = 0;
-  var round4AnimBaseMs = 0;
   var round4DelayMs = 0;       // 房主延遲送出 outcome 的等待時長
 
 
@@ -522,7 +523,27 @@
 
   /* 連打統計桶與封包轉換 */
   function freshMashBucket() {
-    return { a: 0, b: 0, c: 0, total: 0, lastKey: 'A', lastAt: 0, sent: false };
+    return {
+      a: 0,
+      b: 0,
+      c: 0,
+      total: 0,
+      lastKey: 'A',
+      lastAt: 0,
+      sent: false,
+      dirty: false,
+      lastSentAt: 0
+    };
+  }
+  function sendRoundPayload(n, bucket) {
+    if (!roomId || !side || !bucket) return null;
+    var payload = buildRoundPayload(bucket);
+    if (!local.keys) local.keys = [null, null, null, null];
+    local.keys[n] = payload;
+    bucket.dirty = false;
+    bucket.lastSentAt = Date.now();
+    put('rooms/' + roomId + '/rounds/' + n + '/' + side, payload);
+    return payload;
   }
 
   function buildRoundPayload(bucket) {
@@ -578,12 +599,14 @@
 
       if (bucket && !bucket.sent) {
         bucket.sent = true;
-        var payload = buildRoundPayload(bucket);
-        local.keys[n] = payload;
-        put('rooms/' + roomId + '/rounds/' + n + '/' + side, payload);
+        if (bucket.dirty || !bucket.lastSentAt) {
+          sendRoundPayload(n, bucket);
+        } else if (!local.keys[n]) {
+          local.keys[n] = buildRoundPayload(bucket);
+        }
       }
 
-      var mine = local.keys[n] || buildRoundPayload(bucket);
+      var mine = (local.keys && local.keys[n]) || buildRoundPayload(bucket);
       var theirs = row && row[other];
       var grace = (n === LINK_ROUNDS - 1) ? ROUND4_GRACE_MS : KEY_GRACE_MS;
 
@@ -790,7 +813,6 @@
     outcomeSent = false;
     if (local) local.forcedEndMs = null;
     round4AnimStartedAt = 0;
-    round4AnimBaseMs = 0;
     round4DelayMs = 0;
     if (local) local.forcedEndMs = null;
 
@@ -838,7 +860,6 @@
     if (roomsES) { roomsES.close(); roomsES = null; }
     if (roomES) { roomES.close(); roomES = null; }
     round4AnimStartedAt = 0;
-    round4AnimBaseMs = 0;
     round4DelayMs = 0;
     if (local) local.forcedEndMs = null;
     opened = false;
@@ -872,6 +893,14 @@
     if (key === 'A') bucket.a += 1;
     else if (key === 'B') bucket.b += 1;
     else bucket.c += 1;
+    bucket.dirty = true;
+
+    // 前三輪（n < 3）提早送出封包，但不鎖定按鍵，玩家仍可繼續連打到該輪結束
+    if (n < LINK_ROUNDS - 1) {
+      if (!bucket.lastSentAt || (now - bucket.lastSentAt >= EARLY_SEND_MS)) {
+        sendRoundPayload(n, bucket);
+      }
+    }
   }
 
   function animTick() {
@@ -895,7 +924,6 @@
     } else {
       if (!round4AnimStartedAt) {
         round4AnimStartedAt = now;
-        round4AnimBaseMs = rawMs;
         round4DelayMs = Math.max(0, rawMs - ROUND4_ANIM_MS);
       }
       ms = Math.min(BATTLE97_MS + 1800, ROUND4_ANIM_MS + (now - round4AnimStartedAt));
