@@ -1703,9 +1703,39 @@
   function ver1PhaseMs(phase, hit) {
     if (phase === 'intro') return V1T.intro0 + V1T.introStep * V1T.introSteps;
     if (phase === 'attack') return hit ? V1T.hitNear + V1T.hitFar : V1T.block;
-    if (phase === 'after') return V1T.after;
+    if (phase === 'after') return 1500; // 笑或怒各 3 次（每次 500ms）
     if (phase === 'result') return V1T.result;
     return Infinity; // stand-off waits for A / B
+  }
+  function isReactionMoodActive() {
+    if (view === 'train' && train && train.mode === 'highlow' && !train.done && train.phase === 'after') {
+      return true;
+    }
+    if (view === 'play' && poseFx && poseFx.name && performance.now() < poseFx.until) {
+      return poseFx.name === 'happy' || poseFx.name === 'angry';
+    }
+    return false;
+  }
+  
+  function skipReactionMood() {
+    if (!isReactionMoodActive()) return false;
+    if (view === 'train' && train && train.mode === 'highlow' && !train.done && train.phase === 'after') {
+      if ((train.round || 0) >= 5) {
+        decideVer1Train();
+        setVer1Phase('result');
+      } else {
+        train.guard = Math.random() < 0.5 ? 1 : 0;
+        setVer1Phase('intro');
+      }
+      return true;
+    }
+    if (poseFx && poseFx.name && (poseFx.name === 'happy' || poseFx.name === 'angry')) {
+      poseFx.name = null;
+      poseFx.until = 0;
+      poseFx.extra = null;
+      return true;
+    }
+    return false;
   }
   // Pure layout of one Ver.1 training frame, in LCD dots (32x16).
   function clamp01(v) {
@@ -1735,8 +1765,9 @@
 
   function ensureShield97() {
     var I = items();
-    if (I && I.ITEMS && !I.ITEMS.shield97) {
-      I.ITEMS.shield97 = SHIELD97;
+    if (I && I.ITEMS) {
+      if (!I.ITEMS.shield97) I.ITEMS.shield97 = SHIELD97;
+      if (!I.ITEMS.frustrated97) I.ITEMS.frustrated97 = FRUSTRATED97;
     }
   }
 
@@ -1749,14 +1780,25 @@
       drawDots(V1_SHIELD, col, row);
     }
   }
-
-  function blitAngerBadge97(ms) {
+  
+  function blitFrustrated97(ms) {
+    ensureShield97();
     var bob = (Math.floor((ms || 0) / 250) % 2) === 1 ? -DOT : 0;
     var I = items();
-    if (I && I.ITEMS && I.ITEMS.angry) {
-      blitItem('angry', fx(24), Math.max(0, fy(0) + bob), ITEM, false);
+    if (I && I.ITEMS && I.ITEMS.frustrated97) {
+      blitItem('frustrated97', fx(24), Math.max(0, fy(0) + bob), ITEM, false);
     } else if (glyph97('skull97')) {
       blitGlyph97('skull97', 24, 0);
+    }
+  }
+
+  function blitSun97(col, row) {
+    ensureShield97();
+    var I = items();
+    if (I && I.ITEMS && I.ITEMS.sun97) {
+      blitItem('sun97', fx(col), fy(row), ITEM, false);
+    } else if (glyph97('sun97')) {
+      blitGlyph97('sun97', col, row);
     }
   }
 
@@ -1765,7 +1807,7 @@
     var atkName = shotSprite || fallbackShot || 'shot97Warm';
     var roundIdx = Math.max(0, (train.round || 1) - 1);
     var roundWin = (typeof train.lastRoundWin === 'boolean') ? train.lastRoundWin : !!hit;
-
+  
     if (phase === 'intro') {
       var slideTotalMs = V1T.introStep * V1T.introSteps;
       var p = ms < V1T.intro0 ? 0 : clamp01((ms - V1T.intro0) / slideTotalMs);
@@ -1791,7 +1833,6 @@
           shotCol = lerp(V1_SLOT.shield, V1_SLOT.shotFar, clamp01((ms - V1T.hitNear) / V1T.hitFar));
         }
       } else {
-        // 盾牌占 cols [8, 16)，子彈寬 8 格由右往左飛：停在 col = 16 時左緣貼齊盾牌右緣，不會蓋上盾牌
         var blockStopCol = V1_SLOT.shield + 8;
         var blockSpanMs = Math.max(1, V1T.hitNear || 500);
         var uBlock = clamp01(ms / blockSpanMs);
@@ -1799,17 +1840,25 @@
       }
       o.push({ kind: 'shot', item: atkName, col: shotCol, row: shotRow });
     } else if (phase === 'after') {
-      var hopY = (roundWin && (Math.floor(ms / 250) % 2) === 1) ? -DOT : 0;
+      // 每 500ms 一個週期，前 250ms 呈現笑/怒，後 250ms 回到 idle0；1500ms 共 3 次
+      var cycleIdx = Math.floor(Math.max(0, ms) / 500);
+      var inCycleMs = Math.max(0, ms) % 500;
+      var exprActive = cycleIdx < 3 && inCycleMs < 250;
+      var hopY = roundWin ? (exprActive ? -DOT : 0) : (exprActive ? DOT : 0);
       o.push({
         kind: 'mon',
         who: 'self',
         x: V1_SLOT.centre,
         yOffset: hopY,
-        frame: roundWin ? 'happy' : 'angry',
+        frame: exprActive ? (roundWin ? 'happy' : 'angry') : 'idle0',
         flip: false
       });
-      if (!roundWin) {
-        o.push({ kind: 'angerBadge', ms: ms, round: roundIdx });
+      if (exprActive) {
+        if (roundWin) {
+          o.push({ kind: 'sunBadge', ms: ms, round: roundIdx });
+        } else {
+          o.push({ kind: 'frustratedBadge', ms: ms, round: roundIdx });
+        }
       }
     } else if (phase === 'result') {
       o.push({ kind: 'icon', name: 'pet', col: 3, row: 0 });
@@ -1821,6 +1870,7 @@
     }
     return o;
   }
+
   function drawDots(rows, col, row) {
     ctx.fillStyle = INK;
     for (var r = 0; r < rows.length; r++) {
@@ -1843,6 +1893,7 @@
     return Date.now() - (train.phaseAt || Date.now());
   }
   function drawVer1Train() {
+    ensureShield97();
     var I = items();
     var ph = train.phase || 'standoff';
     var atkName = attackItem(state && state.mon);
@@ -1861,7 +1912,8 @@
           drawDots(V1_SHOT, e.col, e.row + 1);
         }
       }
-      else if (e.kind === 'angerBadge') blitAngerBadge97(e.ms);
+      else if (e.kind === 'sunBadge') blitSun97(24, 0);
+      else if (e.kind === 'frustratedBadge') blitFrustrated97(e.ms);
       else if (e.kind === 'icon') blitItem(e.name, fx(e.col), fy(e.row), ITEM);
       else if (e.kind === 'glyph') drawDots(e.g === 'V' ? V1_V : V1_S, e.col, e.row);
       else if (e.kind === 'digit') drawDots(ver1DigitRows(I, e.n), e.col, e.row);
@@ -3694,6 +3746,7 @@
     if (!anyOverlay() && view === 'link') { if (window.LinkRoom) window.LinkRoom.press('A'); return; }
     if (!anyOverlay() && view === 'linkWait') return;
     if (anyOverlay()) return;
+    if (skipReactionMood()) return;
     if (maybeNewEggCombo()) return;
     if (maybeClockSetCombo()) return;
     if (v1ActionBusy()) return;
@@ -3719,6 +3772,7 @@
     if (view === 'train') { trainInput('A'); return; }
     cycleSel();
   }
+  
   function pressB() {
     if (Date.now() - chordAt < 900) return;
     lastKeyAt = Date.now();
@@ -3726,6 +3780,7 @@
     if (!anyOverlay() && view === 'link') { if (window.LinkRoom) window.LinkRoom.press('B'); return; }
     if (!anyOverlay() && view === 'linkWait') return;
     if (anyOverlay()) return;
+    if (skipReactionMood()) return;
     if (maybeNewEggCombo()) return;
     if (v1ActionBusy()) return;
     if (v1EggLocked()) { sel = -1; view = 'clock'; return; }
