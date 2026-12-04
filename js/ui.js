@@ -1714,10 +1714,58 @@
   function lerp(a, b, t) {
     return a + (b - a) * t;
   }
-  // Pure layout of one Ver.1 training frame, in LCD dots (32x16).
+  var SHIELD97 = {
+    w: 8,
+    h: 8,
+    pal: ['#00000000', '#182858ff', '#2b59a8ff', '#68a8e8ff', '#d8f0ffff', '#e8b838ff'],
+    frames: {
+      idle0: [
+        '01111110',
+        '12333321',
+        '13422431',
+        '13255231',
+        '13255231',
+        '13422431',
+        '12222221',
+        '01111110'
+      ]
+    },
+    src: 'v1-shield-color'
+  };
+
+  function ensureShield97() {
+    var I = items();
+    if (I && I.ITEMS && !I.ITEMS.shield97) {
+      I.ITEMS.shield97 = SHIELD97;
+    }
+  }
+
+  function blitShield97(col, row) {
+    ensureShield97();
+    var I = items();
+    if (I && I.ITEMS && I.ITEMS.shield97) {
+      blitItem('shield97', fx(col), fy(row), ITEM, false);
+    } else {
+      drawDots(V1_SHIELD, col, row);
+    }
+  }
+
+  function blitAngerBadge97(ms) {
+    var bob = (Math.floor((ms || 0) / 250) % 2) === 1 ? -DOT : 0;
+    var I = items();
+    if (I && I.ITEMS && I.ITEMS.angry) {
+      blitItem('angry', fx(24), Math.max(0, fy(0) + bob), ITEM, false);
+    } else if (glyph97('skull97')) {
+      blitGlyph97('skull97', 24, 0);
+    }
+  }
+
   function ver1TrainScene(phase, ms, attack, guard, hit, hits, shotSprite, fallbackShot) {
     var o = [];
     var atkName = shotSprite || fallbackShot || 'shot97Warm';
+    var roundIdx = Math.max(0, (train.round || 1) - 1);
+    var roundWin = (typeof train.lastRoundWin === 'boolean') ? train.lastRoundWin : !!hit;
+
     if (phase === 'intro') {
       var slideTotalMs = V1T.introStep * V1T.introSteps;
       var p = ms < V1T.intro0 ? 0 : clamp01((ms - V1T.intro0) / slideTotalMs);
@@ -1736,7 +1784,6 @@
       o.push({ kind: 'shield', col: V1_SLOT.shield, row: guard === 1 ? 0 : 8 });
       var shotRow = attack === 1 ? 0 : 8;
       var shotCol = V1_SLOT.shotNear;
-      var colPerMs = (V1_SLOT.shotNear - V1_SLOT.shield) / V1T.hitNear;
       if (hit) {
         if (ms < V1T.hitNear) {
           shotCol = lerp(V1_SLOT.shotNear, V1_SLOT.shield, clamp01(ms / V1T.hitNear));
@@ -1744,14 +1791,26 @@
           shotCol = lerp(V1_SLOT.shield, V1_SLOT.shotFar, clamp01((ms - V1T.hitNear) / V1T.hitFar));
         }
       } else {
-        var blockTargetCol = V1_SLOT.shield + 4;
-        var maxTravel = V1_SLOT.shotNear - blockTargetCol;
-        var traveled = Math.min(maxTravel, Math.max(0, ms) * colPerMs);
-        shotCol = V1_SLOT.shotNear - traveled;
+        // 盾牌占 cols [8, 16)，子彈寬 8 格由右往左飛：停在 col = 16 時左緣貼齊盾牌右緣，不會蓋上盾牌
+        var blockStopCol = V1_SLOT.shield + 8;
+        var blockSpanMs = Math.max(1, V1T.hitNear || 500);
+        var uBlock = clamp01(ms / blockSpanMs);
+        shotCol = lerp(V1_SLOT.shotNear, blockStopCol, uBlock);
       }
       o.push({ kind: 'shot', item: atkName, col: shotCol, row: shotRow });
     } else if (phase === 'after') {
-      o.push({ kind: 'mon', who: 'self', x: V1_SLOT.centre, frame: 'idle0', flip: false });
+      var hopY = (roundWin && (Math.floor(ms / 250) % 2) === 1) ? -DOT : 0;
+      o.push({
+        kind: 'mon',
+        who: 'self',
+        x: V1_SLOT.centre,
+        yOffset: hopY,
+        frame: roundWin ? 'happy' : 'angry',
+        flip: false
+      });
+      if (!roundWin) {
+        o.push({ kind: 'angerBadge', ms: ms, round: roundIdx });
+      }
     } else if (phase === 'result') {
       o.push({ kind: 'icon', name: 'pet', col: 3, row: 0 });
       o.push({ kind: 'shield', col: 22, row: 0 });
@@ -1791,8 +1850,8 @@
     var scene = ver1TrainScene(ph, ver1TrainMs(), train.attack, train.guard, train.hit, train.hits || 0, atkName, fallbackShot);
     for (var i = 0; i < scene.length; i++) {
       var e = scene[i];
-      if (e.kind === 'mon') blitMon(state.mon, fx(e.x), fy(0), MON, e.frame, e.flip);
-      else if (e.kind === 'shield') drawDots(V1_SHIELD, e.col, e.row);
+      if (e.kind === 'mon') blitMon(state.mon, fx(e.x), fy(0) + (e.yOffset || 0), MON, e.frame, e.flip);
+      else if (e.kind === 'shield') blitShield97(e.col, e.row);
       else if (e.kind === 'shot') {
         if (e.item && I && I.ITEMS && I.ITEMS[e.item]) {
           blitItem(e.item, fx(e.col), fy(e.row), ITEM, false);
@@ -1802,6 +1861,7 @@
           drawDots(V1_SHOT, e.col, e.row + 1);
         }
       }
+      else if (e.kind === 'angerBadge') blitAngerBadge97(e.ms);
       else if (e.kind === 'icon') blitItem(e.name, fx(e.col), fy(e.row), ITEM);
       else if (e.kind === 'glyph') drawDots(e.g === 'V' ? V1_V : V1_S, e.col, e.row);
       else if (e.kind === 'digit') drawDots(ver1DigitRows(I, e.n), e.col, e.row);
@@ -3201,7 +3261,10 @@
     var ph = train.phase || 'standoff';
     if (now - (train.phaseAt || now) < ver1PhaseMs(ph, train.hit)) return;
     if (ph === 'intro') setVer1Phase('standoff');
-    else if (ph === 'attack') setVer1Phase('after');
+    else if (ph === 'attack') {
+      train.lastRoundWin = !!train.hit;
+      setVer1Phase('after');
+    }
     else if (ph === 'after') {
       if ((train.round || 0) >= 5) { decideVer1Train(); setVer1Phase('result'); }
       else { train.guard = Math.random() < 0.5 ? 1 : 0; setVer1Phase('intro'); }
