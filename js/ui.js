@@ -1166,7 +1166,7 @@
     var poseElapsed = Math.max(0, nowPlay - (poseFx.started || nowPlay));
     var poseBeat = Math.floor(poseElapsed / 500);
 
-    if (v1 && poseFx.name === 'angry' && nowPlay < poseFx.until) {
+    if (v1 && poseFx.name === 'angry' && nowPlay < poseFx.until && poseBeat <= 6) {
       if (poseFx.extra === 'train_lose') {
         drawTrainLoseBeats97(poseElapsed);
       } else if (poseFx.extra === 'train') {
@@ -1177,7 +1177,7 @@
     // heal and the after-flush cheer all blink it at 2 Hz with the happy cell.
     if (v1 && poseFx.name === 'happy' && nowPlay < poseFx.until) {
       if (poseFx.extra === 'train') {
-        if ((poseBeat % 2) === 0) blitGlyph97('sun97', SUN97_COL, 0);
+        if (poseBeat <= 6 && (poseBeat % 2) === 0) blitGlyph97('sun97', SUN97_COL, 0);
       } else if ((animTick() % 2) === 1) {
         if (poseFx.extra === 'heal' || poseFx.extra === 'flush') blitGlyph97('sun97', SUN97_COL, 1);
       }
@@ -1877,18 +1877,19 @@
   function drawTrainLoseBeats97(ms, beatOverride) {
     var t = Math.max(0, ms || 0);
     var beat = (typeof beatOverride === 'number') ? beatOverride : Math.floor(t / 500);
-    if (t >= 1500 && typeof beatOverride !== 'number') return;
-    if (beat < 0 || beat >= 3) return;
+    // 4 次喊叫：beat 0, 2, 4, 6（0 ~ 3500ms），每次喊叫都帶情緒符號
+    if (t >= 3500 && typeof beatOverride !== 'number') return;
+    if (beat < 0 || beat > 6) return;
 
     ctx.save();
     ctx.fillStyle = LOSE_BEAT_COLOR;
 
-    if (beat === 0 || beat === 2) {
-      // 閉嘴／angry 拍：方塊組
+    if ((beat % 2) === 0) {
+      // 喊叫拍（angry）：帶情緒符號
       fillBitmap97(BEAT_SMALL_CROSS, 25, 6);
       fillBitmap97(BEAT_LARGE_CROSS, 27, 1);
     } else if (beat === 1) {
-      // 張嘴／idle0 拍：十字組
+      //  間隔拍 idle0 拍：十字組
       fillBitmap97(BEAT_SMALL_SQ, 26, 8);
       fillBitmap97(BEAT_LARGE_SQ, 27, 6);
     }
@@ -2199,7 +2200,7 @@
      On the fourth exchange the winner fires a second copy eight dots lower;
      the loser still fires one, so the loser's incoming flight is the
      pair. Win blinks four round suns; loss blinks the four corner marks. */
-  var BATTLE97_MS = 26500;
+  var BATTLE97_MS = 27500;
   var SUN_DOTS = ['1001001', '0101010', '0011100', '1111111', '0011100', '0101010', '1001001'];
   /* v96: 1997 system glyphs in official Digital Monster COLOR colours
      (tero0x/dmc-sprites original/dmc/v1, 24 px = 8 dots x3).
@@ -2572,21 +2573,30 @@
       return;
     }
     if (ph === 'result') {
-      var on = (Math.floor((ms - 23500) / 500) % 2) === 0;
+      var resElapsed = Math.max(0, ms - 23500);
+      var resBeat = Math.floor(resElapsed / 500);
+      var inResWindow = resBeat <= 6;
+      var on = inResWindow && ((resBeat % 2) === 0);
       var resFrame = win
         ? (on ? 'happy' : 'idle0')
         : (on ? 'angry' : 'idle0');
       blitMon(self, fx(8), fy(0), MON, resFrame, false);
-      if (on) {
-        var glyph = win ? 'sun97' : 'skull97';
-        var corners = [
-          [0, 0],
-          [24, 0],
-          [0, 8],
-          [24, 8]
-        ];
-        for (var ci = 0; ci < corners.length; ci++) {
-          blitGlyph97(glyph, corners[ci][0], corners[ci][1]);
+      if (win) {
+        if (on) {
+          var corners = [
+            [0, 0],
+            [24, 0],
+            [0, 8],
+            [24, 8]
+          ];
+          for (var ci = 0; ci < corners.length; ci++) {
+            blitGlyph97('sun97', corners[ci][0], corners[ci][1]);
+          }
+        }
+      } else {
+        // 對打輸了：與練習輸了的結算反應一致（4 次喊叫都帶情緒符號）
+        if (inResWindow) {
+          drawTrainLoseBeats97(resElapsed, resBeat);
         }
       }
       return;
@@ -2759,8 +2769,8 @@
     linkEnded = true;
     var v = (window.LinkRoom && window.LinkRoom.view) ? window.LinkRoom.view() : null;
     var curMs = (v && typeof v.ms === 'number') ? v.ms : BATTLE97_MS;
-    // 確保至少播完第 4 回合 hit (22500ms) 並留出結算畫面時間
-    var targetEndMs = Math.max(BATTLE97_MS, 25000);
+    // 確保完整播完 result 階段 4 次喊叫（23500ms + 3500ms = 27000ms）
+    var targetEndMs = Math.max(BATTLE97_MS, 27200);
     var remainMs = Math.max(1200, targetEndMs - curMs);
     clearLinkEndTimer();
     linkEndPending = true;
@@ -2824,7 +2834,7 @@
     lcdBg();
     drawBattle1997(linkFx);
 
-    if (v.outcomeReady && v.phase === 'end' && (v.ms || 0) >= 23500 + 1800) {
+    if (v.outcomeReady && v.phase === 'end' && (v.ms || 0) >= 23500 + 3500) {
       finishLinkToPlay(effectiveWon);
     }
   }
