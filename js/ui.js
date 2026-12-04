@@ -1849,22 +1849,23 @@
     }
   }
 
-  function drawTrainLoseBeats97(ms) {
+  function drawTrainLoseBeats97(ms, beatOverride) {
     var t = Math.max(0, ms || 0);
-    if (t >= 1500) return;
-
-    var beat = Math.floor(t / 500); // 0: 0-500ms, 1: 500-1000ms, 2: 1000-1500ms
-    if ((beat % 2) !== 0) return;
+    var beat = (typeof beatOverride === 'number') ? beatOverride : Math.floor(t / 500);
+    if (t >= 1500 && typeof beatOverride !== 'number') return;
+    if (beat < 0 || beat >= 3) return;
 
     ctx.save();
     ctx.fillStyle = LOSE_BEAT_COLOR;
 
-    if (beat === 0) {
-      fillBitmap97(BEAT_SMALL_SQ, 24, 10);
-      fillBitmap97(BEAT_LARGE_SQ, 25, 9);
-    } else if (beat === 2) {
-      fillBitmap97(BEAT_SMALL_CROSS, 23, 8);
-      fillBitmap97(BEAT_LARGE_CROSS, 25, 3);
+    if (beat === 0 || beat === 2) {
+      // 閉嘴／angry 拍：方塊組
+      fillBitmap97(BEAT_SMALL_SQ, 28, 8);
+      fillBitmap97(BEAT_LARGE_SQ, 29, 6);
+    } else if (beat === 1) {
+      // 張嘴／idle0 拍：十字組
+      fillBitmap97(BEAT_SMALL_CROSS, 27, 6);
+      fillBitmap97(BEAT_LARGE_CROSS, 29, 1);
     }
 
     ctx.restore();
@@ -1919,20 +1920,25 @@
       }
       o.push({ kind: 'shot', item: atkName, col: shotCol, row: shotRow });
     } else if (phase === 'after') {
-      // 與結算完全一致：每 500ms 一拍（1500ms 共 3 拍），一收一放
+      // 與結算／blitSun97 節拍一致：每 500ms 一拍（1500ms 共 3 拍）
+      // 贏：第 0、2 拍 happy + sunBadge，第 1 拍 idle0 收起
+      // 輸：第 0、2 拍 angry + 方塊組，第 1 拍 idle0 + 十字組
       var beatIdx = Math.floor(Math.max(0, ms) / 500);
-      var showPose = beatIdx < 3 && (beatIdx % 2) === 0;
+      var inWindow = beatIdx < 3;
+      var poseOn = inWindow && ((beatIdx % 2) === 0);
       o.push({
         kind: 'mon',
         who: 'self',
         x: V1_SLOT.centre,
-        yOffset: 0, // 贏不跳動、輸不向下掉，只換表情
-        frame: showPose ? (roundWin ? 'happy' : 'angry') : 'idle0',
+        yOffset: 0,
+        frame: roundWin
+          ? (poseOn ? 'happy' : 'idle0')
+          : (poseOn ? 'angry' : 'idle0'),
         flip: false
       });
-      if (showPose) {
+      if (inWindow) {
         if (roundWin) {
-          o.push({ kind: 'sunBadge', ms: ms, round: roundIdx });
+          if (poseOn) o.push({ kind: 'sunBadge', ms: ms, round: roundIdx, beat: beatIdx });
         } else {
           o.push({ kind: 'trainLoseBeat', ms: ms, round: roundIdx, beat: beatIdx });
         }
@@ -1990,7 +1996,7 @@
         }
       }
       else if (e.kind === 'sunBadge') blitSun97(24, 0);
-      else if (e.kind === 'trainLoseBeat') drawTrainLoseBeats97(e.ms);
+      else if (e.kind === 'trainLoseBeat') drawTrainLoseBeats97(e.ms, e.beat);
       else if (e.kind === 'frustratedBadge') blitFrustrated97(e.ms);
       else if (e.kind === 'icon') blitItem(e.name, fx(e.col), fy(e.row), ITEM);
       else if (e.kind === 'glyph') drawDots(e.g === 'V' ? V1_V : V1_S, e.col, e.row);
