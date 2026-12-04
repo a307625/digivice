@@ -471,6 +471,10 @@
     poseFx = { name: name, until: performance.now() + (ms || 1000), extra: extra || null, started: performance.now() };
   }
 
+  function isHealingMore() {
+    return !!(poseFx.name === 'heal_more' && performance.now() < poseFx.until);
+  }
+
   // A new pile, while the pet is on screen and awake, plays the squat then the sit.
   // Catch-up that happens off the play screen only leaves the pile.
   function notePoop() {
@@ -1074,7 +1078,7 @@
   function drawMonAt(x, y, fr, flip) {
     if (!state || !state.mon) return;
     blitMon(state.mon, x, y, MON, fr, flip);
-    if (state.injured && view !== 'dying' && view !== 'grave' && !state.dead && !is1997Brick()) {
+    if (state.injured && !isHealingMore() && view !== 'dying' && view !== 'grave' && !state.dead && !is1997Brick()) {
       var bob = (animTick() % 2) ? DOT : 0;
       blitItem('skull', x + 8 * DOT, y + bob, ITEM);
     }
@@ -1154,7 +1158,7 @@
     // v96 (1997): injury skull, DMC dark skull, top-right corner, blinking.
     // A fight applies the injury at the start, but the skull waits until the
     // win/loss face on the home screen has finished.
-    if (v1 && state.injured && !battleHoldAlerts() && view !== 'dying' && !state.dead && (animTick() % 2) === 0) {
+    if (v1 && state.injured && !isHealingMore() && !battleHoldAlerts() && view !== 'dying' && !state.dead && (animTick() % 2) === 0) {
       blitGlyph97('skull97', SKULL97_COL, SKULL97_ROW);
     }
 
