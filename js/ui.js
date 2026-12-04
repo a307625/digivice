@@ -1833,13 +1833,12 @@
     '010'
   ];
   // 不對稱大十字：上下臂較短、左臂 2 格、右臂延伸到右側邊緣（共 6 欄）
-  var BEAT2_ASYM_CROSS = [
-    '001100',
-    '001100',
-    '111111',
-    '111111',
-    '001100',
-    '000110'
+  var BEAT2_LARGE_CROSS = [
+    '01100',
+    '01111',
+    '11111',
+    '11110',
+    '00110',
   ];
 
   function fillBitmap97(rows, startCol, startRow) {
@@ -1857,20 +1856,18 @@
     var t = Math.max(0, ms || 0);
     if (t >= 1500) return;
 
-    var beat = Math.floor(t / 500); // 0: 第一拍, 1: 第二拍, 2: 第三拍
-    if (beat > 1) return;
+    var beat = Math.floor(t / 500); // 0: 0-500ms, 1: 500-1000ms, 2: 1000-1500ms
+    if ((beat % 2) !== 0) return;
 
     ctx.save();
     ctx.fillStyle = LOSE_BEAT_COLOR;
 
     if (beat === 0) {
-      // 第一拍：左下小正方 + 右上大正方
       fillBitmap97(BEAT1_SMALL_SQ, 25, 7);
-      fillBitmap97(BEAT1_LARGE_SQ, 27, 3);
-    } else if (beat === 1) {
-      // 第二拍：左下小十字 + 右上不對稱大十字
+      fillBitmap97(BEAT1_LARGE_SQ, 27, 4);
+    } else if (beat === 2) {
       fillBitmap97(BEAT2_SMALL_CROSS, 24, 6);
-      fillBitmap97(BEAT2_ASYM_CROSS, 26, 2);
+      fillBitmap97(BEAT2_LARGE_CROSS, 27, 2);
     }
 
     ctx.restore();
@@ -1925,25 +1922,23 @@
       }
       o.push({ kind: 'shot', item: atkName, col: shotCol, row: shotRow });
     } else if (phase === 'after') {
-      // 每 500ms 一拍，1500ms 共 3 拍
-      var cycleIdx = Math.floor(Math.max(0, ms) / 500);
-      var inCycleMs = Math.max(0, ms) % 500;
-      var exprActive = cycleIdx < 3 && inCycleMs < 250;
-      var hopY = roundWin ? (exprActive ? -DOT : 0) : (exprActive ? DOT : 0);
+      // 與結算完全一致：每 500ms 一拍（1500ms 共 3 拍），一收一放
+      var beatIdx = Math.floor(Math.max(0, ms) / 500);
+      var showPose = beatIdx < 3 && (beatIdx % 2) === 0;
       o.push({
         kind: 'mon',
         who: 'self',
         x: V1_SLOT.centre,
-        yOffset: hopY,
-        frame: exprActive ? (roundWin ? 'happy' : 'angry') : 'idle0',
+        yOffset: 0, // 贏不跳動、輸不向下掉，只換表情
+        frame: showPose ? (roundWin ? 'happy' : 'angry') : 'idle0',
         flip: false
       });
-      if (roundWin) {
-        if (exprActive) {
+      if (showPose) {
+        if (roundWin) {
           o.push({ kind: 'sunBadge', ms: ms, round: roundIdx });
+        } else {
+          o.push({ kind: 'trainLoseBeat', ms: ms, round: roundIdx, beat: beatIdx });
         }
-      } else {
-        o.push({ kind: 'trainLoseBeat', ms: ms, round: roundIdx });
       }
     } else if (phase === 'result') {
       o.push({ kind: 'icon', name: 'pet', col: 3, row: 0 });
