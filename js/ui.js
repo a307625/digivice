@@ -1714,19 +1714,18 @@
   function lerp(a, b, t) {
     return a + (b - a) * t;
   }
-
   // Pure layout of one Ver.1 training frame, in LCD dots (32x16).
-  function ver1TrainScene(phase, ms, attack, guard, hit, hits, shotSprite) {
+  function ver1TrainScene(phase, ms, attack, guard, hit, hits, shotSprite, fallbackShot) {
     var o = [];
-    var atkName = shotSprite || 'shot';
+    var atkName = shotSprite || fallbackShot || 'shot97Warm';
     if (phase === 'intro') {
       var slideTotalMs = V1T.introStep * V1T.introSteps;
       var p = ms < V1T.intro0 ? 0 : clamp01((ms - V1T.intro0) / slideTotalMs);
       var offset = p * (8 * V1T.introSteps);
       o.push({ kind: 'mon', who: 'self', x: -8 + offset, frame: 'idle0', flip: false });
       for (var c = 16; c < 32; c += 8) {
-        o.push({ kind: 'shot', item: atkName, col: c + offset, row: 1 });
-        o.push({ kind: 'shot', item: atkName, col: c + offset, row: 9 });
+        o.push({ kind: 'shot', item: atkName, col: c + offset, row: 0 });
+        o.push({ kind: 'shot', item: atkName, col: c + offset, row: 8 });
       }
     } else if (phase === 'standoff') {
       o.push({ kind: 'mon', who: 'shadow', x: V1_SLOT.shadow, frame: 'idle0', flip: true });
@@ -1735,7 +1734,7 @@
       o.push({ kind: 'mon', who: 'shadow', x: V1_SLOT.shadow, frame: 'attack', flip: true });
       o.push({ kind: 'mon', who: 'self', x: V1_SLOT.self, frame: 'attack', flip: false });
       o.push({ kind: 'shield', col: V1_SLOT.shield, row: guard === 1 ? 0 : 8 });
-      var shotRow = attack === 1 ? 1 : 9;
+      var shotRow = attack === 1 ? 0 : 8;
       var shotCol = V1_SLOT.shotNear;
       var colPerMs = (V1_SLOT.shotNear - V1_SLOT.shield) / V1T.hitNear;
       if (hit) {
@@ -1788,7 +1787,8 @@
     var I = items();
     var ph = train.phase || 'standoff';
     var atkName = attackItem(state && state.mon);
-    var scene = ver1TrainScene(ph, ver1TrainMs(), train.attack, train.guard, train.hit, train.hits || 0, atkName);
+    var fallbackShot = resolveShot97Key(state && state.mon);
+    var scene = ver1TrainScene(ph, ver1TrainMs(), train.attack, train.guard, train.hit, train.hits || 0, atkName, fallbackShot);
     for (var i = 0; i < scene.length; i++) {
       var e = scene[i];
       if (e.kind === 'mon') blitMon(state.mon, fx(e.x), fy(0), MON, e.frame, e.flip);
@@ -1796,8 +1796,10 @@
       else if (e.kind === 'shot') {
         if (e.item && I && I.ITEMS && I.ITEMS[e.item]) {
           blitItem(e.item, fx(e.col), fy(e.row), ITEM, false);
+        } else if (e.item && glyph97(e.item)) {
+          blitGlyph97(e.item, e.col, e.row);
         } else {
-          drawDots(V1_SHOT, e.col, e.row);
+          drawDots(V1_SHOT, e.col, e.row + 1);
         }
       }
       else if (e.kind === 'icon') blitItem(e.name, fx(e.col), fy(e.row), ITEM);
@@ -1988,6 +1990,60 @@
      poop97: DMC sprite 533, the brown pile on the glass (cream highlight).
        Sprite 16 is the smaller menu icon; 533 is what sits on the field. */
   var GLYPHS97 = {
+    shot97Warm: {
+      w: 8,
+      h: 8,
+      pal: ['#00000000', '#9c2208ff', '#e85018ff', '#ffa828ff', '#fff4b8ff'],
+      frames: {
+        idle0: [
+          '00111000',
+          '01232102',
+          '12343210',
+          '13444323',
+          '13444320',
+          '12343213',
+          '01232102',
+          '00111000'
+        ]
+      },
+      src: 'v1-shot-warm'
+    },
+    shot97Cool: {
+      w: 8,
+      h: 8,
+      pal: ['#00000000', '#18388cff', '#2878e8ff', '#68c8ffff', '#e8fbffff'],
+      frames: {
+        idle0: [
+          '00111000',
+          '01232102',
+          '12343210',
+          '13444323',
+          '13444320',
+          '12343213',
+          '01232102',
+          '00111000'
+        ]
+      },
+      src: 'v1-shot-cool'
+    },
+    shot97: {
+      w: 8,
+      h: 8,
+      pal: ['#00000000', '#9c2208ff', '#e85018ff', '#ffa828ff', '#fff4b8ff'],
+      frames: {
+        idle0: [
+          '00111000',
+          '01232102',
+          '12343210',
+          '13444323',
+          '13444320',
+          '12343213',
+          '01232102',
+          '00111000'
+        ]
+      },
+      src: 'v1-shot-color'
+    },
     sun97: { w: 8, h: 8, pal: ['#00000000', '#ff6900ff', '#ff9a52ff', '#f7c6a5ff', '#ce5500ff'],
       frames: { idle0: ['00001000', '01000010', '00021000', '10231101', '00111400', '00044000', '01000001', '00010100'] }, src: 'dmc-color-540' },
     skull97: { w: 8, h: 8, pal: ['#00000000', '#101042ff', '#3a358cff', '#9c96e6ff', '#e6ebadff', '#191863ff', '#8c8e84ff'],
@@ -2072,6 +2128,14 @@
   }
   function blitGlyph97(name, col, row) {
     if (glyph97(name)) blitItem(name, fx(col), fy(row), ITEM);
+  }
+  function resolveShot97Key(mon) {
+    var raw = mon && (mon.attr || mon.attribute || mon.type || mon.family || '');
+    var s = String(raw).trim().toLowerCase();
+    if (s === 'da' || s === 'data' || s === '資料' || s === '資料種') {
+      return 'shot97Cool';
+    }
+    return 'shot97Warm';
   }
   var SUN97_COL = 24;   // 8-dot cell, right edge on column 31 like the old 7-dot sun
   var SKULL97_COL = 24, SKULL97_ROW = 1;
