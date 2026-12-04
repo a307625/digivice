@@ -633,9 +633,21 @@
     if (poseFx.name && performance.now() < poseFx.until) {
       if (poseFx.name === 'sleep') return (animTick() % 2) ? 'sleep1' : 'sleep0';
       if (poseFx.name === 'eat') return (animTick() % 2) ? 'eat1' : 'eat0';
-      if (poseFx.name === 'happy') return 'happy';
+      if (poseFx.name === 'happy') {
+        if (is1997Brick() && poseFx.extra === 'train') {
+          var hBeat = Math.floor(Math.max(0, performance.now() - (poseFx.started || performance.now())) / 500);
+          return (hBeat % 2 === 0) ? 'happy' : 'idle0';
+        }
+        return 'happy';
+      }
       // One angry cell, swapped with the standing cell at 2 Hz. A frozen roar is not the fail pose.
-      if (poseFx.name === 'angry') return (animTick() % 2) ? 'angry' : 'idle0';
+      if (poseFx.name === 'angry') {
+        if (is1997Brick() && poseFx.extra === 'train') {
+          var aBeat = Math.floor(Math.max(0, performance.now() - (poseFx.started || performance.now())) / 500);
+          return (aBeat % 2 === 0) ? 'angry' : 'idle0';
+        }
+        return (animTick() % 2) ? 'angry' : 'idle0';
+      }
       if (poseFx.name === 'refuse') return 'refuse';
       // A dose that does not finish the cure. Hold the pain cell; the
       // standing injured loop (hurt / sick) is not this treatment effect.
@@ -1109,11 +1121,12 @@
       mx = fx(Math.floor((FW - monW) / 2));
       flip = false;
       // One happy cell. The brick hops that same picture up one dot at 2 Hz.
-      if (poseFx.name === 'happy' && (poseFx.extra === 'train' || poseFx.extra === 'flush' || poseFx.extra === 'heal') && is1997Brick()) {
-        // Ver.1 training success, the flush cheer, and a dose that counts:
-        // standing / happy picture at 2 Hz, the sun shown with the happy
-        // one (real-device frames), no hop.
+      if (poseFx.name === 'happy' && (poseFx.extra === 'flush' || poseFx.extra === 'heal') && is1997Brick()) {
+        // 沖水歡呼與治療成功：維持原本 2 Hz 交替與 sun97 顯示
         if ((animTick() % 2) === 0) fr = 'idle0';
+      } else if (poseFx.name === 'happy' && poseFx.extra === 'train' && is1997Brick()) {
+        // 訓練結算後贏：與 beat 同步（偶數拍 happy + sun97，奇數拍 idle0）
+        fr = monFrame();
       } else if (poseFx.name === 'happy' && (animTick() % 2) === 1) my = fy(0) - DOT;
     } else if (state.injured && v1) {
       // v96: injured stays put, centred but never over the piles; the skull
@@ -1142,20 +1155,32 @@
         blitItem('angry', mx + 8 * DOT, Math.max(0, my - 4 * DOT + bob), ITEM);
       }
     }
-    if (v1 && poseFx.name === 'angry' && poseFx.extra === 'train_lose' && performance.now() < poseFx.until) {
-      drawTrainLoseBeats97(performance.now() - (poseFx.started || performance.now()));
-    }
-    // v96 (1997): sun = Ver.1 shape in DMC colours, top right. Training,
-    // heal and the after-flush cheer all blink it at 2 Hz with the happy cell.
-    if (v1 && poseFx.name === 'happy' && (animTick() % 2) === 1) {
-      if (poseFx.extra === 'train') blitGlyph97('sun97', SUN97_COL, 0);
-      else if (poseFx.extra === 'heal' || poseFx.extra === 'flush') blitGlyph97('sun97', SUN97_COL, 1);
-    }
     // v96 (1997): injury skull, DMC dark skull, top-right corner, blinking.
     // A fight applies the injury at the start, but the skull waits until the
     // win/loss face on the home screen has finished.
     if (v1 && state.injured && !battleHoldAlerts() && view !== 'dying' && !state.dead && (animTick() % 2) === 0) {
       blitGlyph97('skull97', SKULL97_COL, SKULL97_ROW);
+    }
+
+    var nowPlay = performance.now();
+    var poseElapsed = Math.max(0, nowPlay - (poseFx.started || nowPlay));
+    var poseBeat = Math.floor(poseElapsed / 500);
+
+    if (v1 && poseFx.name === 'angry' && nowPlay < poseFx.until) {
+      if (poseFx.extra === 'train_lose') {
+        drawTrainLoseBeats97(poseElapsed);
+      } else if (poseFx.extra === 'train') {
+        drawTrainLoseBeats97(poseElapsed, poseBeat);
+      }
+    }
+    // v96 (1997): sun = Ver.1 shape in DMC colours, top right. Training,
+    // heal and the after-flush cheer all blink it at 2 Hz with the happy cell.
+    if (v1 && poseFx.name === 'happy' && nowPlay < poseFx.until) {
+      if (poseFx.extra === 'train') {
+        if ((poseBeat % 2) === 0) blitGlyph97('sun97', SUN97_COL, 0);
+      } else if ((animTick() % 2) === 1) {
+        if (poseFx.extra === 'heal' || poseFx.extra === 'flush') blitGlyph97('sun97', SUN97_COL, 1);
+      }
     }
 
     if (eatAnim.on && !eatAnim.refused) {
@@ -1860,12 +1885,12 @@
 
     if (beat === 0 || beat === 2) {
       // 閉嘴／angry 拍：方塊組
-      fillBitmap97(BEAT_SMALL_SQ, 28, 8);
-      fillBitmap97(BEAT_LARGE_SQ, 29, 6);
+      fillBitmap97(BEAT_SMALL_CROSS, 25, 6);
+      fillBitmap97(BEAT_LARGE_CROSS, 27, 1);
     } else if (beat === 1) {
       // 張嘴／idle0 拍：十字組
-      fillBitmap97(BEAT_SMALL_CROSS, 27, 6);
-      fillBitmap97(BEAT_LARGE_CROSS, 29, 1);
+      fillBitmap97(BEAT_SMALL_SQ, 26, 8);
+      fillBitmap97(BEAT_LARGE_SQ, 27, 6);
     }
 
     ctx.restore();
