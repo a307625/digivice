@@ -1166,11 +1166,16 @@
     var poseElapsed = Math.max(0, nowPlay - (poseFx.started || nowPlay));
     var poseBeat = Math.floor(poseElapsed / 500);
 
-    if (v1 && poseFx.name === 'angry' && nowPlay < poseFx.until && poseBeat <= 6) {
-      if (poseFx.extra === 'train_lose') {
-        drawTrainLoseBeats97(poseElapsed);
-      } else if (poseFx.extra === 'train') {
-        drawTrainLoseBeats97(poseElapsed, poseBeat);
+    if (v1 && nowPlay < poseFx.until) {
+      if (poseFx.name === 'angry' && poseBeat <= 6) {
+        if (poseFx.extra === 'train_lose') {
+          drawTrainLoseBeats97(poseElapsed);
+        } else if (poseFx.extra === 'train') {
+          drawTrainLoseBeats97(poseElapsed, poseBeat);
+        }
+      } else if (poseFx.name === 'heal_more' && poseElapsed < 500) {
+        // 第一下治療未痊癒：只畫出 drawTrainLoseBeats97 一次（第 0 拍）
+        drawTrainLoseBeats97(poseElapsed, 0);
       }
     }
     // v96 (1997): sun = Ver.1 shape in DMC colours, top right. Training,
