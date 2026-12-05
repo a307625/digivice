@@ -58,6 +58,24 @@
   var scanTimer = null;
   var scanStream = null;
   var train = { t: 0, pos: 0, dir: 1, done: false, success: false };
+  // v178: session token so a leftover result timeout cannot yank a newer
+  // training session (or fire playPose after the player already left).
+  var trainGen = 0;
+  function nextTrainGen() {
+    trainGen += 1;
+    return trainGen;
+  }
+  function scheduleTrainResultPose(success, delay, poseMs) {
+    var gen = trainGen;
+    var ok = !!success;
+    var ms = poseMs;
+    setTimeout(function () {
+      if (gen !== trainGen) return;
+      if (view !== 'train') return;
+      view = 'play';
+      playPose(ok ? 'happy' : 'angry', ms);
+    }, delay);
+  }
   /* DM20 (Ver.20th) single training + single battle charge (v32).
      Bandai manual: the Digimon shows "!" and THEN you mash A; B does not
      count. Timed in real milliseconds (v31 counted rAF frames, so the window
@@ -1803,17 +1821,17 @@
   var SHIELD97 = {
     w: 8,
     h: 8,
-    pal: ['#00000000', '#182858ff', '#2b59a8ff', '#68a8e8ff', '#d8f0ffff', '#e8b838ff'],
+    pal: ['#00000000', '#949aa8ff', '#c8cedaff', '#ffffffff', '#e82838ff', '#b01828ff'],
     frames: {
       idle0: [
-        '01111110',
-        '12333321',
-        '13422431',
-        '13255231',
-        '13255231',
-        '13422431',
-        '12222221',
-        '01111110'
+        '00122100',
+        '01333310',
+        '13344331',
+        '13444431',
+        '13344331',
+        '01355310',
+        '00133100',
+        '00011000'
       ]
     },
     src: 'v1-shield-color'
@@ -1840,7 +1858,7 @@
   function ensureShield97() {
     var I = items();
     if (I && I.ITEMS) {
-      if (!I.ITEMS.shield97) I.ITEMS.shield97 = SHIELD97;
+      I.ITEMS.shield97 = SHIELD97;
       if (!I.ITEMS.frustrated97) I.ITEMS.frustrated97 = FRUSTRATED97;
     }
   }
@@ -1952,9 +1970,13 @@
       var p = ms < V1T.intro0 ? 0 : clamp01((ms - V1T.intro0) / slideTotalMs);
       var offset = p * (8 * V1T.introSteps);
       o.push({ kind: 'mon', who: 'self', x: -8 + offset, frame: 'idle0', flip: false });
+      // Koromon's DMC bubble is 5 dots tall; place the intro pair around the
+      // horizon (rows 3 and 9) so the two orbs sit as on the colour device.
+      var introHi = atkName === 'shot97Bubble' ? 3 : 0;
+      var introLo = atkName === 'shot97Bubble' ? 9 : 8;
       for (var c = 16; c < 32; c += 8) {
-        o.push({ kind: 'shot', item: atkName, col: c + offset, row: 0 });
-        o.push({ kind: 'shot', item: atkName, col: c + offset, row: 8 });
+        o.push({ kind: 'shot', item: atkName, col: c + offset, row: introHi });
+        o.push({ kind: 'shot', item: atkName, col: c + offset, row: introLo });
       }
     } else if (phase === 'standoff') {
       o.push({ kind: 'mon', who: 'shadow', x: V1_SLOT.shadow, frame: 'idle0', flip: true });
@@ -1977,7 +1999,10 @@
         var uBlock = clamp01(ms / blockSpanMs);
         shotCol = lerp(V1_SLOT.shotNear, blockStopCol, uBlock);
       }
-      o.push({ kind: 'shot', item: atkName, col: shotCol, row: shotRow });
+      // One lane, same as every other species. The 5-dot bubble is nudged +1
+      // so it sits in the middle of the 8-dot half (photo: low bubble in the grass).
+      var bubbleRow = atkName === 'shot97Bubble' ? shotRow + 1 : shotRow;
+      o.push({ kind: 'shot', item: atkName, col: shotCol, row: bubbleRow });
     } else if (phase === 'after') {
       // 與結算／blitSun97 節拍一致：每 500ms 一拍，6 拍（3000ms）= 3 次
       // 贏：第 0、2、4 拍 happy + sunBadge，奇數拍 idle0 收起
@@ -2003,7 +2028,8 @@
         }
       }
     } else if (phase === 'result') {
-      o.push({ kind: 'icon', name: 'pet', col: 3, row: 0 });
+      // Colour device: the actual monster (8-dot / scale 1), not the pet icon.
+      o.push({ kind: 'resultMon', col: 2, row: 0 });
       o.push({ kind: 'shield', col: 22, row: 0 });
       o.push({ kind: 'digit', n: hits, col: 6, row: 10 });
       o.push({ kind: 'glyph', g: 'V', col: 13, row: 10 });
@@ -2057,6 +2083,10 @@
       else if (e.kind === 'sunBadge') blitSun97(24, 0);
       else if (e.kind === 'trainLoseBeat') drawTrainLoseBeats97(e.ms, e.beat, true);
       else if (e.kind === 'frustratedBadge') blitFrustrated97(e.ms);
+      else if (e.kind === 'resultMon') {
+        if (state && state.mon) blitMon(state.mon, fx(e.col), fy(e.row), 1, 'idle0', false);
+        else blitItem('pet', fx(e.col), fy(e.row), ITEM);
+      }
       else if (e.kind === 'icon') blitItem(e.name, fx(e.col), fy(e.row), ITEM);
       else if (e.kind === 'glyph') drawDots(e.g === 'V' ? V1_V : V1_S, e.col, e.row);
       else if (e.kind === 'digit') drawDots(ver1DigitRows(I, e.n), e.col, e.row);
@@ -2206,7 +2236,19 @@
 
   // Official 8×8 技ドット for this species. Right-pointing art; flip when
   // the shot travels left. No published cell → the shared shot.
+  // 1997 Koromon on the colour device fires a small light-blue bubble
+  // (two stacked in the intro / a round-4 battle pair; one in the aimed
+  // lane otherwise). Official 8×8 'awa' in attack-dots.js is unchanged.
+  function isKoromon97(monId) {
+    if (!is1997Brick() || !monId) return false;
+    return String(monId).toLowerCase() === 'koromon';
+  }
+
   function attackItem(monId) {
+    if (isKoromon97(monId)) {
+      glyph97('shot97Bubble');
+      return 'shot97Bubble';
+    }
     var A = window.VpetAttack;
     var fam = (currentDevice() && currentDevice().family) || '';
     var name = A && monId ? A.itemFor(monId, fam) : null;
@@ -2245,6 +2287,24 @@
      poop97: DMC sprite 533, the brown pile on the glass (cream highlight).
        Sprite 16 is the smaller menu icon; 533 is what sits on the field. */
   var GLYPHS97 = {
+    shot97Bubble: {
+      w: 8,
+      h: 8,
+      pal: ['#00000000', '#7cc4ffff', '#b8e4ffff', '#f4fbffff'],
+      frames: {
+        idle0: [
+          '00011000',
+          '00123100',
+          '01233210',
+          '01222210',
+          '00111100',
+          '00000000',
+          '00000000',
+          '00000000'
+        ]
+      },
+      src: 'v1-shot-bubble'
+    },
     shot97Warm: {
       w: 8,
       h: 8,
@@ -2659,15 +2719,19 @@
     var inCol = -4 + progress * 12;
 
     if (ph === 'shot') {
-      shotAt(attackItem(self), outCol, 0, false);
+      var selfAtk = attackItem(self);
+      var selfRow0 = selfAtk === 'shot97Bubble' ? 1 : 0;
+      shotAt(selfAtk, outCol, selfRow0, false);
       if (isRound4 && win && !loss) {
-        shotAt(attackItem(self), outCol, 8, false);
+        shotAt(selfAtk, outCol, selfRow0 + 8, false);
       }
     }
     if (ph === 'incoming') {
-      shotAt(attackItem(foe), inCol, 0, true);
+      var foeAtk = attackItem(foe);
+      var foeRow0 = foeAtk === 'shot97Bubble' ? 1 : 0;
+      shotAt(foeAtk, inCol, foeRow0, true);
       if (isRound4 && loss && !win) {
-        shotAt(attackItem(foe), inCol, 8, true);
+        shotAt(foeAtk, inCol, foeRow0 + 8, true);
       }
     }
   }
@@ -3123,6 +3187,7 @@
   }
 
   function loadGame(s) {
+    nextTrainGen();
     cleanupLinkSession();
     state = (window.Devices && window.Devices.migrate) ? window.Devices.migrate(s)
       : ((window.Engine && window.Engine.migrateState) ? window.Engine.migrateState(s) : s);
@@ -3144,6 +3209,7 @@
   }
 
   function newEgg(version, special, randomize) {
+    nextTrainGen();
     cleanupLinkSession();
     if (!eggAllowed(special || String(version))) { toast('這個版本目前暫停使用'); return; }
     if (window.Devices && window.Devices.hatchEgg) {
@@ -3368,6 +3434,7 @@
   }
 
   function startTrain() {
+    nextTrainGen();
     if (!state || state.dead) return;
     var m = mon();
     if (dm20Asleep()) { view = 'play'; return; }
@@ -3407,6 +3474,7 @@
   }
 
   function startDm20Wall() {
+    nextTrainGen();
     var t0 = Date.now();
     train = { mode: 'wall', phase: 'ready', startAt: t0, goAt: t0 + DM20_READY_MS,
       endAt: t0 + DM20_READY_MS + DM20_TRAIN_WINDOW_MS, presses: 0, done: false, success: false, tier: 0 };
@@ -3414,6 +3482,7 @@
   }
 
   function startDm20Tag(guardId, shooterId) {
+    nextTrainGen();
     var pattern = window.Engine.dm20TagPattern ? window.Engine.dm20TagPattern(state.dm20TagRound || 0) : 'ABABB';
     state.dm20TagActive = true;
     train = {
@@ -3432,10 +3501,7 @@
     train.tier = (r && r.tier) || 0;
     train.success = !!(r && r.success);
     persist();
-    setTimeout(function () {
-      if (view === 'train') view = 'play';
-      playPose(train.success ? 'happy' : 'angry', 1500);
-    }, DM20_RESULT_MS);
+    scheduleTrainResultPose(train.success, DM20_RESULT_MS, 1500);
   }
 
   function finishDm20Tag() {
@@ -3444,10 +3510,7 @@
     train.done = true;
     train.success = !!(r && r.success);
     persist();
-    setTimeout(function () {
-      if (view === 'train') view = 'play';
-      playPose(train.success ? 'happy' : 'angry', 1500);
-    }, DM20_RESULT_MS);
+    scheduleTrainResultPose(train.success, DM20_RESULT_MS, 1500);
   }
 
   // Ver.1: strength / weight apply the moment the session is decided
@@ -3504,10 +3567,7 @@
     train.done = true;
     window.Engine.finishTraining(state, train.success, true);
     persist();
-    setTimeout(function () {
-      if (view === 'train') view = 'play';
-      playPose(train.success ? 'happy' : 'angry', 2000);
-    }, 700);
+    scheduleTrainResultPose(train.success, 700, 2000);
   }
 
   function resolveTrain() {
@@ -5459,7 +5519,13 @@
           foodSel: foodSel, lightSel: lightSel, statusPage: statusPage,
           setMode: isClockSetView(), sound: soundOn };
       },
-      walkX: function () { return walk.x; }
+      walkX: function () { return walk.x; },
+      trainGen: function () { return trainGen; },
+      nextTrainGen: nextTrainGen,
+      scheduleTrainResultPose: scheduleTrainResultPose,
+      attackItem: attackItem,
+      isKoromon97: isKoromon97,
+      ver1TrainScene: ver1TrainScene
     };
 
     var params = new URLSearchParams(location.search);

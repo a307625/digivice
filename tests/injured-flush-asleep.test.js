@@ -72,7 +72,7 @@ console.log('2b) UI: a refused meal / training uses the normal refuse behaviour'
     setTimeout(f, ms) { w.timers.push([f, ms]); }, performance: { now: () => 0 },
     selectable: () => ['STATUS', 'FEED', 'TRAIN'], dm20Asleep: () => false, disturb() {},
     mon: () => ({ stage: 'rookie' }), currentDevice: () => ({ family: 'dm1997', version: 1 }),
-    noteTrainingOpened() {}
+    noteTrainingOpened() {}, nextTrainGen() {}
   };
   vm.createContext(sb);
   vm.runInContext(block('doFeed') + block('startTrain') + '\nthis.doFeed = doFeed; this.startTrain = startTrain;', sb);
