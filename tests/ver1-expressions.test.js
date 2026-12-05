@@ -40,7 +40,7 @@ function varBlock(name, endMark) {
 const NAMES = ['walkMaxX', 'walkUpdate', 'drawMonAt', 'drawPlay', 'flush97WaveCol', 'drawFlushSweep97',
   'poopCount', 'poopCols', 'drawPoop', 'glyph97', 'blitGlyph97', 'v1HatchFrame', 'evo97Pick', 'drawEvo',
   'battle97Phase', 'zig', 'drawHitBurst', 'drawBattle1997', 'battleHoldAlerts',
-  // v176: the real pose logic (4 times = 8 beats) runs in this sandbox too
+  // v177: the real pose logic (3 times = 6 beats) runs in this sandbox too
   'poseBeatNow', 'isHealingMore', 'monFrame', 'fillBitmap97', 'drawTrainLoseBeats97', 'normalizeBattleResult'];
 const code = varBlock('EMO97_BEAT_MS', '\n') + varBlock('EMO97_BEATS', '\n') + varBlock('EMO97_MS', '\n') +
   varBlock('GLYPHS97', '\n  };\n') +
@@ -150,9 +150,9 @@ console.log('3) Sun: DMC 540 verbatim, blinking');
   ok(outer >= 8, 'eight separate dots around the centre (same as the Ver.1 manual sun)');
   ok(!w.G.sun97_dmc, 'no second competing sun glyph');
   eq(g.pal[1], '#ff6900ff', 'DMC orange');
-  // v176: the sun follows the pose's own beats (0, 2, 4, 6 of 8), not the global tick.
+  // v177: the sun follows the pose's own beats (0, 2, 4 of 6), not the global tick.
   for (const extra of ['train', 'heal', 'flush']) {
-    w.now = 10000; w.sb.poseFx = { name: 'happy', until: w.now + 4000, extra, started: w.now };
+    w.now = 10000; w.sb.poseFx = { name: 'happy', until: w.now + 3000, extra, started: w.now };
     const sunAt = (dt, tick) => { w.now = 10000 + dt; w.tick = tick; return w.items(w.draw(), 'sun97'); };
     const s0 = sunAt(0, 1), s1 = sunAt(500, 0);
     eq([s0.length, s1.length], [1, 0], extra + ': sun on beat 0, off on beat 1, whatever the global tick is');
@@ -161,7 +161,7 @@ console.log('3) Sun: DMC 540 verbatim, blinking');
   }
   eq(w.log.filter((e) => e.k === 'dots').length, 0, 'old solid star (SUN_DOTS) is no longer drawn on the play screen');
   // A dose that counts: happy first, sun on the happy beat, no hop; standing on the odd beat.
-  w.now = 20000; w.sb.poseFx = { name: 'happy', until: w.now + 4000, extra: 'heal', started: w.now };
+  w.now = 20000; w.sb.poseFx = { name: 'happy', until: w.now + 3000, extra: 'heal', started: w.now };
   w.tick = 0;
   let hm = w.mon(w.draw());
   eq([hm.fr, hm.r, hm.c], ['happy', 0, 8], 'heal beat 0: happy picture, centred, no hop');
@@ -173,10 +173,10 @@ console.log('3) Sun: DMC 540 verbatim, blinking');
   ok(/if \(poseFx\.name === 'hurt'\) return 'hurt';/.test(src), 'a held pain face is still supported for other callers');
 }
 
-console.log('4) Flush: wave sweeps right → left, then a 4 s (4-time) cheer with the sun');
+console.log('4) Flush: wave sweeps right → left, then a 3 s (3-time) cheer with the sun');
 {
   ok(/var FLUSH97_MS = 30;/.test(src) && /var FLUSH97_STEPS = 40;/.test(src), '40 steps × 30 ms = 1.2 s');
-  ok(/playPose\('happy', FLUSH97_HAPPY_MS, 'flush'\)/.test(src) && /var FLUSH97_HAPPY_MS = 4000;/.test(src), 'then 4 cheers (8 beats = 4 s) with the sun');
+  ok(/playPose\('happy', FLUSH97_HAPPY_MS, 'flush'\)/.test(src) && /var FLUSH97_HAPPY_MS = EMO97_MS;/.test(src), 'then 3 cheers (6 beats = 3 s) with the sun');
   const w = world();
   w.sb.state.poop = 0; w.sb.walk = { x: 0, dir: 1 };
   const cols = [];
@@ -241,21 +241,21 @@ console.log('7) Battle: shot flight, hit flash, four suns or corner marks');
   const CORNERS = [[0, 0], [24, 0], [0, 8], [24, 8]];
   const glyphs = (ms, result, name) => at(ms, result).filter((e) => e.k === 'item' && e.name === name).map((e) => [e.c, e.r]);
   const monFr = (ms, result) => at(ms, result).filter((e) => e.k === 'mon')[0].fr;
-  // v176: the result is 8 beats (23500 → 27500 ms) = exactly 4 times, emotion on beats 0, 2, 4, 6.
+  // v177: the result is 6 beats (23500 → 26500 ms) = exactly 3 times, emotion on beats 0, 2, 4.
   const onBeats = [];
-  for (let b = 0; b < 8; b++) {
+  for (let b = 0; b < 6; b++) {
     const ms = 23500 + b * 500 + 10;
     onBeats.push([glyphs(ms, 'win', 'sun97').length, glyphs(ms, 'loss', 'skull97').length,
       monFr(ms, 'win'), monFr(ms, 'loss'), at(ms, 'loss').filter((e) => e.k === 'fill').length]);
   }
-  eq(onBeats.map((b) => b[0]), [4, 0, 4, 0, 4, 0, 4, 0], 'win: four suns on beats 0, 2, 4, 6 only = 4 times');
-  eq(onBeats.map((b) => b[1]), [4, 0, 4, 0, 4, 0, 4, 0], 'loss: four corner skulls on beats 0, 2, 4, 6 only = 4 times');
-  eq(onBeats.map((b) => b[2]), ['happy', 'idle0', 'happy', 'idle0', 'happy', 'idle0', 'happy', 'idle0'], 'win: happy on even beats, idle0 on odd');
-  eq(onBeats.map((b) => b[3]), ['angry', 'idle0', 'angry', 'idle0', 'angry', 'idle0', 'angry', 'idle0'], 'loss: angry on even beats, idle0 on odd');
-  eq(onBeats.map((b) => b[4]), [0, 0, 0, 0, 0, 0, 0, 0], 'loss: no train-fail cross / squares on the battle screen');
+  eq(onBeats.map((b) => b[0]), [4, 0, 4, 0, 4, 0], 'win: four corner suns on beats 0, 2, 4 only = 3 times');
+  eq(onBeats.map((b) => b[1]), [4, 0, 4, 0, 4, 0], 'loss: four corner skulls on beats 0, 2, 4 only = 3 times');
+  eq(onBeats.map((b) => b[2]), ['happy', 'idle0', 'happy', 'idle0', 'happy', 'idle0'], 'win: happy on even beats, idle0 on odd');
+  eq(onBeats.map((b) => b[3]), ['angry', 'idle0', 'angry', 'idle0', 'angry', 'idle0'], 'loss: angry on even beats, idle0 on odd');
+  eq(onBeats.map((b) => b[4]), [0, 0, 0, 0, 0, 0], 'loss: no train-fail cross / squares on the battle screen');
   eq(glyphs(23500, 'win', 'sun97'), CORNERS, 'win: sun layout unchanged (four corners)');
   eq(glyphs(23500, 'loss', 'skull97'), CORNERS, 'loss: skull97 in all four corners, as the Ver.1 / Ver.2 manuals and the v101 build');
-  eq([glyphs(27510, 'win', 'sun97').length, glyphs(27510, 'loss', 'skull97').length], [0, 0], 'nothing blinks after beat 7');
+  eq([glyphs(26510, 'win', 'sun97').length, glyphs(26510, 'loss', 'skull97').length], [0, 0], 'nothing blinks after beat 5');
   ok(/skull97/.test(src.slice(src.indexOf("if (ph === 'result')"), src.indexOf("if (ph === 'hold' && ms >= 23500)"))) &&
     !/drawTrainLoseBeats97/.test(src.slice(src.indexOf("if (ph === 'result')"), src.indexOf("if (ph === 'hold' && ms >= 23500)"))), 'result branch uses skull97, not drawTrainLoseBeats97');
 }
@@ -300,18 +300,18 @@ console.log('5) Hatch: user crack / burst frames only when present');
   eq(art, ['egg_v1:idle0', 'egg_v1:idle0', 'egg_v1:crack', 'egg_v1:hatch', 'egg_v1:hatch', 'egg_v1:burst0', 'egg_v1:burst1', 'botamon:idle0'], 'with crack + burst frames: egg → crack → hatch → burst (2 s total) → baby');
 }
 
-console.log('11) v176: every 1997 happy / angry animation plays EXACTLY 4 times (8 beats of 500 ms)');
+console.log('11) v177: every 1997 happy / angry animation plays EXACTLY 3 times (6 beats of 500 ms)');
 {
   const NAVY = '#081C5A';
   // Beat-by-beat probe of the real drawPlay: sample the middle of each 500 ms beat,
-  // plus the last millisecond of the 4000 ms window and just after it.
+  // plus the last millisecond of the 3000 ms window and just after it.
   function probe(name, extra, ms, family) {
     const w = world({ family });
     w.sb.walk = { x: 4, dir: -1 };
     w.now = 50000;
     w.sb.poseFx = { name, until: w.now + ms, extra: extra || null, started: w.now };
     const beats = [];
-    for (let b = 0; b < 9; b++) {
+    for (let b = 0; b < 7; b++) {
       w.now = 50000 + b * 500 + 250;
       w.tick = (b + 1) % 2; // a global tick that disagrees with the beat on purpose
       const log = w.draw();
@@ -329,63 +329,63 @@ console.log('11) v176: every 1997 happy / angry animation plays EXACTLY 4 times 
     return beats;
   }
   const runs = (frames, emo) => { let n = 0; for (let i = 0; i < frames.length; i++) if (frames[i] === emo && (i === 0 || frames[i - 1] !== emo)) n++; return n; };
-  const EVEN = [0, 2, 4, 6], ODD = [1, 3, 5, 7];
+  const EVEN = [0, 2, 4], ODD = [1, 3, 5];
 
   for (const extra of ['train', 'flush', 'heal']) {
-    const b = probe('happy', extra, 4000, 'dm1997');
-    const fr = b.slice(0, 8).map((x) => x.fr);
-    eq(fr, ['happy', 'idle0', 'happy', 'idle0', 'happy', 'idle0', 'happy', 'idle0'], `happy ${extra}: happy on beats 0, 2, 4, 6, idle0 on 1, 3, 5, 7`);
-    eq(runs(fr, 'happy'), 4, `happy ${extra}: exactly 4 happy flashes`);
-    eq(b.slice(0, 8).map((x) => x.sun), [1, 0, 1, 0, 1, 0, 1, 0], `happy ${extra}: sun97 only on the happy beats (4 times), whatever the global tick`);
-    eq(b.slice(0, 8).reduce((n, x) => n + x.marks, 0), 0, `happy ${extra}: no anger marks`);
+    const b = probe('happy', extra, 3000, 'dm1997');
+    const fr = b.slice(0, 6).map((x) => x.fr);
+    eq(fr, ['happy', 'idle0', 'happy', 'idle0', 'happy', 'idle0'], `happy ${extra}: happy on beats 0, 2, 4, idle0 on 1, 3, 5`);
+    eq(runs(fr, 'happy'), 3, `happy ${extra}: exactly 3 happy flashes`);
+    eq(b.slice(0, 6).map((x) => x.sun), [1, 0, 1, 0, 1, 0], `happy ${extra}: sun97 only on the happy beats (3 times), whatever the global tick`);
+    eq(b.slice(0, 6).reduce((n, x) => n + x.marks, 0), 0, `happy ${extra}: no anger marks`);
   }
   {
-    const b = probe('angry', 'train', 4000, 'dm1997');
-    const fr = b.slice(0, 8).map((x) => x.fr);
-    eq(fr, ['angry', 'idle0', 'angry', 'idle0', 'angry', 'idle0', 'angry', 'idle0'], 'angry train: angry on beats 0, 2, 4, 6');
-    eq(runs(fr, 'angry'), 4, 'angry train: exactly 4 shouts');
-    ok(b.slice(0, 8).every((x) => x.marks > 0 && x.inCell), 'angry train: a navy #081C5A mark in the top-right cell on EVERY beat 0..7');
+    const b = probe('angry', 'train', 3000, 'dm1997');
+    const fr = b.slice(0, 6).map((x) => x.fr);
+    eq(fr, ['angry', 'idle0', 'angry', 'idle0', 'angry', 'idle0'], 'angry train: angry on beats 0, 2, 4');
+    eq(runs(fr, 'angry'), 3, 'angry train: exactly 3 shouts');
+    ok(b.slice(0, 6).every((x) => x.marks > 0 && x.inCell), 'angry train: a navy #081C5A mark in the top-right cell on EVERY beat 0..5');
     // cross on even beats (large cross 17 dots + small cross 5 = 22), squares on odd beats (4 + 1 = 5)
-    eq(b.slice(0, 8).map((x) => x.marks), [22, 5, 22, 5, 22, 5, 22, 5], 'angry train: cross (22 dots) on even beats, squares (5 dots) on odd beats 1, 3, 5, 7');
-    eq(b.slice(0, 8).reduce((n, x) => n + x.sun, 0), 0, 'angry train: no sun');
+    eq(b.slice(0, 6).map((x) => x.marks), [22, 5, 22, 5, 22, 5], 'angry train: cross (22 dots) on even beats, squares (5 dots) on odd beats 1, 3, 5');
+    eq(b.slice(0, 6).reduce((n, x) => n + x.sun, 0), 0, 'angry train: no sun');
   }
   {
-    const b = probe('heal_more', 'heal', 4000, 'dm1997');
-    const fr = b.slice(0, 8).map((x) => x.fr);
-    eq(runs(fr, 'angry'), 4, 'heal_more (1997, 4000 ms): exactly 4 shouts');
-    eq(b.slice(0, 8).map((x) => x.marks), [22, 5, 22, 5, 22, 5, 22, 5], 'heal_more (1997): cross on even beats, squares on odd beats 1, 3, 5, 7');
+    const b = probe('heal_more', 'heal', 3000, 'dm1997');
+    const fr = b.slice(0, 6).map((x) => x.fr);
+    eq(runs(fr, 'angry'), 3, 'heal_more (1997, 3000 ms): exactly 3 shouts');
+    eq(b.slice(0, 6).map((x) => x.marks), [22, 5, 22, 5, 22, 5], 'heal_more (1997): cross on even beats, squares on odd beats 1, 3, 5');
   }
   {
     // Other devices keep the older heal_more drawing (7 beats, squares on beat 1 only).
     const b = probe('heal_more', 'heal', 3500, 'dm20');
     eq(b.slice(0, 7).map((x) => x.marks), [22, 5, 22, 0, 22, 0, 22], 'DM20 heal_more unchanged: squares on beat 1 only, 3500 ms');
   }
-  // The window is 8 beats; nothing is drawn once it has ended.
+  // The window is 6 beats; nothing is drawn once it has ended.
   {
     const w = world();
-    w.now = 70000; w.sb.poseFx = { name: 'angry', until: w.now + 4000, extra: 'train', started: w.now };
-    w.now = 70000 + 3999; w.tick = 0;
+    w.now = 70000; w.sb.poseFx = { name: 'angry', until: w.now + 3000, extra: 'train', started: w.now };
+    w.now = 70000 + 2999; w.tick = 0;
     const last = w.draw();
-    eq([w.mon(last).fr, last.filter((e) => e.k === 'fill').length], ['idle0', 5], 'the last millisecond (beat 7) still shows idle0 with the square marks');
-    w.now = 70000 + 4000; w.sb.poseFx = { name: null, until: 0, extra: null };
-    eq(w.draw().filter((e) => e.k === 'fill').length, 0, 'after 4000 ms no mark is drawn');
+    eq([w.mon(last).fr, last.filter((e) => e.k === 'fill').length], ['idle0', 5], 'the last millisecond (beat 5) still shows idle0 with the square marks');
+    w.now = 70000 + 3000; w.sb.poseFx = { name: null, until: 0, extra: null };
+    eq(w.draw().filter((e) => e.k === 'fill').length, 0, 'after 3000 ms no mark is drawn');
   }
-  // drawTrainLoseBeats97 itself: beats 0..7 only on 1997 (full8), 0..6 otherwise.
+  // drawTrainLoseBeats97 itself: beats 0..5 only on 1997 (fullRun), 0..6 otherwise.
   {
     const w = world();
-    const count = (ms, beat, full8) => { w.log = []; w.sb.ctx.fillStyle = ''; w.sb.drawTrainLoseBeatsProbe(ms, beat, full8); return w.log.filter((e) => e.k === 'fill').length; };
-    w.sb.drawTrainLoseBeatsProbe = (ms, beat, full8) => vm.runInContext('drawTrainLoseBeats97', w.sb)(ms, beat, full8);
-    eq([0, 1, 2, 3, 4, 5, 6, 7, 8].map((b) => count(b * 500, b, true)), [22, 5, 22, 5, 22, 5, 22, 5, 0], 'drawTrainLoseBeats97(full8): beats 0..7, nothing from beat 8');
+    const count = (ms, beat, fullRun) => { w.log = []; w.sb.ctx.fillStyle = ''; w.sb.drawTrainLoseBeatsProbe(ms, beat, fullRun); return w.log.filter((e) => e.k === 'fill').length; };
+    w.sb.drawTrainLoseBeatsProbe = (ms, beat, fullRun) => vm.runInContext('drawTrainLoseBeats97', w.sb)(ms, beat, fullRun);
+    eq([0, 1, 2, 3, 4, 5, 6, 7].map((b) => count(b * 500, b, true)), [22, 5, 22, 5, 22, 5, 0, 0], 'drawTrainLoseBeats97(fullRun): beats 0..5, nothing from beat 6');
     eq([0, 1, 2, 3, 4, 5, 6, 7].map((b) => count(b * 500, b, false)), [22, 5, 22, 0, 22, 0, 22, 0], 'drawTrainLoseBeats97(legacy): 7 beats, squares on beat 1 only');
-    eq([count(3999, undefined, true), count(4000, undefined, true), count(3500, undefined, false)], [5, 0, 0], 'without a beat override the window follows ms (4000 full8 / 3500 legacy)');
+    eq([count(2999, undefined, true), count(3000, undefined, true), count(3500, undefined, false)], [5, 0, 0], 'without a beat override the window follows ms (3000 fullRun / 3500 legacy)');
   }
-  // Source wiring: every caller's window covers the 8 beats.
-  ok(/var EMO97_BEATS = 8;/.test(src) && /var EMO97_MS = EMO97_BEAT_MS \* EMO97_BEATS;/.test(src), 'EMO97 constants: 8 beats x 500 ms = 4000 ms');
-  ok(/var FLUSH97_HAPPY_MS = 4000;/.test(src), 'flush cheer window is 4000 ms');
-  ok(/playPose\('heal_more', is1997Brick\(\) \? EMO97_MS : 3500, 'heal'\)/.test(src) && /playPose\('happy', is1997Brick\(\) \? EMO97_MS : 1600, 'heal'\)/.test(src), 'heal: 4000 ms on 1997, old windows elsewhere');
-  ok(/pose: 4000\n  \};/.test(src) && /after: 4000, result: 1750, pose: 4000/.test(src), 'Ver.2-5 and Ver.1 training end poses are 4000 ms; Ver.1 mid-round "after" is 4000 ms');
+  // Source wiring: every caller's window covers the 6 beats.
+  ok(/var EMO97_BEATS = 6;/.test(src) && /var EMO97_MS = EMO97_BEAT_MS \* EMO97_BEATS;/.test(src), 'EMO97 constants: 6 beats x 500 ms = 3000 ms');
+  ok(/var FLUSH97_HAPPY_MS = EMO97_MS;/.test(src), 'flush cheer window is EMO97_MS (3000 ms)');
+  ok(/playPose\('heal_more', is1997Brick\(\) \? EMO97_MS : 3500, 'heal'\)/.test(src) && /playPose\('happy', is1997Brick\(\) \? EMO97_MS : 1600, 'heal'\)/.test(src), 'heal: 3000 ms on 1997, old windows elsewhere');
+  ok(/pose: EMO97_MS\n  \};/.test(src) && /after: EMO97_MS, result: 1750, pose: EMO97_MS/.test(src), 'Ver.2-5 and Ver.1 training end poses are EMO97_MS; Ver.1 mid-round "after" is EMO97_MS');
   ok(!/drawTrainLoseBeats97\([^)]*\);/.test(src.slice(src.indexOf("if (ph === 'result') {"), src.indexOf("if (ph === 'hold' && ms >= 23500)"))), 'battle result does not draw the training-fail cross');
-  ok(/var targetEndMs = Math\.max\(BATTLE97_MS, 23500 \+ EMO97_MS \+ 200\);/.test(src), 'endLinkFight waits for the whole 8-beat result window');
+  ok(/var targetEndMs = Math\.max\(BATTLE97_MS, 23500 \+ EMO97_MS \+ 200\);/.test(src), 'endLinkFight waits for the whole 6-beat result window');
 }
 
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
