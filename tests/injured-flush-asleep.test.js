@@ -103,7 +103,7 @@ console.log('3) Flush while asleep: cleans, no happy + sun');
     const w = { poses: [] };
     const sb = {
       state: mk('agumon', { poop: 2, sleeping, lights }), flushAnim: { on: false }, flushLastAt: 0, now: 0,
-      FLUSH97_MS: 30, FLUSH97_STEPS: 40, FLUSH_MS: 60, FLUSH97_HAPPY_MS: 3000,
+      FLUSH97_MS: 30, FLUSH97_STEPS: 40, FLUSH_MS: 60, FLUSH97_HAPPY_MS: 4000,
       window: { Engine }, persist() {},
       playPose(n, ms, extra) { w.poses.push([n, ms, extra]); },
       is1997Brick: () => family !== 'dm20', monFrame: () => 'idle0', animTick: () => 0
@@ -119,7 +119,7 @@ console.log('3) Flush while asleep: cleans, no happy + sun');
   }
   let r = run(false, true);
   eq([r.piles, r.on, r.poses.length], [0, false, 1], 'awake: the pile is cleaned and one cheer starts');
-  eq(r.poses[0], ['happy', 3000, 'flush'], 'awake: happy + sun cheer, 3000 ms (3 times)');
+  eq(r.poses[0], ['happy', 4000, 'flush'], 'awake: happy + sun cheer, 4000 ms (4 times)');
   for (const lights of [true, false]) {
     r = run(true, lights);
     eq([r.piles, r.on, r.poses.length], [0, false, 0], 'asleep, lights ' + (lights ? 'on' : 'off') + ': cleaned normally, NO cheer');
@@ -128,7 +128,7 @@ console.log('3) Flush while asleep: cleans, no happy + sun');
   ok(/if \(!flushAnim\.asleep && !state\.sleeping && !flushAnim\.empty\) playPose\('happy', FLUSH97_HAPPY_MS, 'flush'\)/.test(src), 'the cheer is skipped when asleep at the start or at the end (v179: and after an empty flush)');
 }
 
-console.log('1) Ver.2-5 miss scene: no angry face (the angry shout is the 3-time end pose)');
+console.log('1) Ver.2-5 miss scene: no angry face (the angry shout is the 4-time end pose)');
 {
   const m = src.match(/function ver25TrainScene\([^)]*\) \{[\s\S]*?\n  \}/)[0];
   const pre = 'var V25 = { shotHold: 500, shot: 667 }; function v25Layout(){return { mon: 24, target: 0, from: 16, to: 8, shotMs: 667 };} function clamp01(v){return v<0?0:v>1?1:v;} function lerp(a,b,t){return a+(b-a)*t;}';

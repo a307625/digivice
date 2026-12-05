@@ -152,7 +152,7 @@ console.log('6) Empty flush allowed on 1997, no stats, no cheer; others still re
     const before = JSON.stringify(st);
     const sb = {
       state: st, flushAnim: { on: false }, flushLastAt: 0, now: 0,
-      FLUSH97_MS: 30, FLUSH97_STEPS: 40, FLUSH_MS: 60, FLUSH97_HAPPY_MS: 3000,
+      FLUSH97_MS: 30, FLUSH97_STEPS: 40, FLUSH_MS: 60, FLUSH97_HAPPY_MS: 4000,
       window: { Engine: { flush(s) { w.flushed++; return Engine.flush(s); } } }, persist() { w.persisted++; },
       playPose(n, ms, extra) { w.poses.push([n, ms, extra]); },
       is1997Brick: () => family !== 'dm20', monFrame: () => 'idle1', animTick: () => 3
@@ -171,7 +171,7 @@ console.log('6) Empty flush allowed on 1997, no stats, no cheer; others still re
   eq([r.on, r.poses.length], [false, 0], 'empty flush ends with no cheer (nothing was cleaned)');
   eq([r.anim.fr, r.anim.poopPhase], ['idle1', 1], 'the frame shown at the start is frozen for the sweep');
   r = run(2, 'dm1997');
-  eq([r.flushed, r.poop, r.poses], [1, 0, [['happy', 3000, 'flush']]], 'flush with poop: cleaned, one 3-time cheer (v176/v177)');
+  eq([r.flushed, r.poop, r.poses], [1, 0, [['happy', 4000, 'flush']]], 'flush with poop: cleaned, one 4-time cheer (v176, back in v180)');
   r = run(2, 'dm1997', true);
   eq([r.poop, r.poses.length], [0, 0], 'asleep: cleaned, no cheer (v176)');
   r = run(0, 'dm20');
