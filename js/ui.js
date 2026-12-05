@@ -1845,7 +1845,7 @@
     }
   }
 
-  var LOSE_BEAT_COLOR = '#183888';
+  var LOSE_BEAT_COLOR = '#081C5A';
 
   // 第一拍：兩塊正方形（左下小正方、右上大正方）
   var BEAT_SMALL_SQ = [
