@@ -89,7 +89,7 @@ console.log('2) Egg cannot train or battle');
   ok(!Engine.canBattle(s), 'egg canBattle false');
 }
 
-console.log('3) DP = 0 and injury block battle, but not training (1997 / DM20)');
+console.log('3) DP = 0 blocks battle, not training; injury blocks battle and (v176, 1997 bricks) training and feeding');
 {
   const s = form('agumon', { dp: 0 });
   ok(Engine.canTrain(s), 'Child can still train at 0 DP');
@@ -99,7 +99,7 @@ console.log('3) DP = 0 and injury block battle, but not training (1997 / DM20)')
 }
 {
   const s = form('agumon', { dp: 5, injured: true, injuredAt: 0 });
-  ok(Engine.canTrain(s), 'injured Child can still train (heal is a separate action)');
+  ok(!Engine.canTrain(s), 'v176 (Eric 2026-12-05): an injured 1997 Child refuses training (heal first; this replaces the old "can still train" rule)');
   ok(!Engine.canBattle(s), 'cannot battle while injured (must heal first)');
   const r = Engine.recordBattle(s, 'win', () => 0.99);
   eq(r.reason, 'injured', 'recordBattle reason injured');

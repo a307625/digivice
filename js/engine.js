@@ -403,8 +403,15 @@
     return !STAGE_TRAIN_BATTLE[m.stage];
   }
 
+  // v176 (Eric 2026-12-05): on the 1997 bricks (Ver.1-5) an injured Digimon (the
+  // skull icon) refuses food and training; only MEDICAL works until it is cured.
+  function injuredRefuses(state) {
+    return !!(state && state.injured && is1997Brick(state));
+  }
+
   function canTrain(state) {
     if (!state || state.dead) return false;
+    if (injuredRefuses(state)) return false;
     return !trainTooYoung(state);
   }
 
@@ -1142,6 +1149,7 @@
     if (state.dead) return { ok: false, reason: 'dead' };
     var m = mon(state);
     if (!m || m.stage === 'egg') return { ok: false, reason: 'egg' };
+    if (injuredRefuses(state)) return { ok: false, reason: 'injured' };
     wakePenalty(state, 'food');
     var capHearts = 4;
     var capSat = satietyOf(state);
@@ -1193,6 +1201,7 @@
     if (state.dead) return { ok: false, reason: 'dead' };
     var m = mon(state);
     if (!m || m.stage === 'egg') return { ok: false, reason: 'egg' };
+    if (injuredRefuses(state)) return { ok: false, reason: 'injured' };
     wakePenalty(state, 'food');
     // +1 strength (no overfill past 4), +2 g, always accepted (protein is
     // not a 満腹 refuse). Every 4 proteins: +1 Energy (see proteinEnergy:
@@ -1216,6 +1225,7 @@
     if (asleepInDark(state)) return { ok: false, reason: 'asleep-dark' };
     if (!state || state.dead) return { ok: false };
     if (trainTooYoung(state)) return { ok: false, reason: 'too-young' };
+    if (injuredRefuses(state)) return { ok: false, reason: 'injured' };
     var m = mon(state);
     var countsAny = m.trainCounts === 'any' || Number(m.version) === 1;
     if (countsAny && !state._trainSessionCounted) {

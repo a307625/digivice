@@ -16,6 +16,14 @@
   var OX = 16, OY = 16;
   var ITEM = 4;
   var ANIM_MS = 500;  /* official 2 Hz LCD frame (firmware heartbeat) */
+  /* v176 (Eric 2026-12-05): every 1997 happy+sun / angry+cross / skull result
+     animation plays EXACTLY 4 times = 8 beats of 500 ms. The emotion shows on
+     the even beats 0, 2, 4, 6 and idle0 on the odd beats 1, 3, 5, 7 (4000 ms).
+     Always counted from the pose's own start time, never from the global tick,
+     so the first beat is always an emotion beat. */
+  var EMO97_BEAT_MS = 500;
+  var EMO97_BEATS = 8;
+  var EMO97_MS = EMO97_BEAT_MS * EMO97_BEATS; // 4000
   var FLUSH_MS = 50;  /* flush is 10× the walk clock (berational) */
   function fx(d) { return OX + d * DOT; }
   function fy(d) { return OY + d * DOT; }
@@ -471,6 +479,12 @@
     poseFx = { name: name, until: performance.now() + (ms || 1000), extra: extra || null, started: performance.now() };
   }
 
+  // Beat number (0..) of the running pose, counted from poseFx.started.
+  function poseBeatNow() {
+    var n = performance.now();
+    return Math.floor(Math.max(0, n - (poseFx.started || n)) / EMO97_BEAT_MS);
+  }
+
   function isHealingMore() {
     return !!(poseFx.name === 'heal_more' && performance.now() < poseFx.until);
   }
@@ -638,17 +652,18 @@
       if (poseFx.name === 'sleep') return (animTick() % 2) ? 'sleep1' : 'sleep0';
       if (poseFx.name === 'eat') return (animTick() % 2) ? 'eat1' : 'eat0';
       if (poseFx.name === 'happy') {
-        if (is1997Brick() && poseFx.extra === 'train') {
-          var hBeat = Math.floor(Math.max(0, performance.now() - (poseFx.started || performance.now())) / 500);
-          return (hBeat % 2 === 0) ? 'happy' : 'idle0';
+        if (is1997Brick() && (poseFx.extra === 'train' || poseFx.extra === 'flush' || poseFx.extra === 'heal')) {
+          // 4 times: happy on beats 0, 2, 4, 6, standing on 1, 3, 5, 7.
+          var hBeat = poseBeatNow();
+          return (hBeat < EMO97_BEATS && hBeat % 2 === 0) ? 'happy' : 'idle0';
         }
         return 'happy';
       }
       // One angry cell, swapped with the standing cell at 2 Hz. A frozen roar is not the fail pose.
       if (poseFx.name === 'angry') {
         if (is1997Brick() && poseFx.extra === 'train') {
-          var aBeat = Math.floor(Math.max(0, performance.now() - (poseFx.started || performance.now())) / 500);
-          return (aBeat % 2 === 0) ? 'angry' : 'idle0';
+          var aBeat = poseBeatNow();
+          return (aBeat < EMO97_BEATS && aBeat % 2 === 0) ? 'angry' : 'idle0';
         }
         return (animTick() % 2) ? 'angry' : 'idle0';
       }
@@ -657,8 +672,10 @@
       // standing injured loop (hurt / sick) is not this treatment effect.
       if (poseFx.name === 'hurt') return 'hurt';
       if (poseFx.name === 'heal_more') {
-        var hmBeat = Math.floor(Math.max(0, performance.now() - (poseFx.started || performance.now())) / 500);
-        if (hmBeat <= 6) return (hmBeat % 2 === 0) ? 'angry' : 'idle0';
+        // Beats 0, 2, 4, 6 are the shouts; the pose window ends the animation
+        // (4000 ms on the 1997 bricks, 3500 ms elsewhere: unchanged).
+        var hmBeat = poseBeatNow();
+        if (hmBeat < EMO97_BEATS) return (hmBeat % 2 === 0) ? 'angry' : 'idle0';
         return 'idle0';
       }
       // Poop reuses two existing cells: squat is refuse, then the sit is happy.
@@ -1129,11 +1146,9 @@
       mx = fx(Math.floor((FW - monW) / 2));
       flip = false;
       // One happy cell. The brick hops that same picture up one dot at 2 Hz.
-      if (poseFx.name === 'happy' && (poseFx.extra === 'flush' || poseFx.extra === 'heal') && is1997Brick()) {
-        // 沖水歡呼與治療成功：維持原本 2 Hz 交替與 sun97 顯示
-        if ((animTick() % 2) === 0) fr = 'idle0';
-      } else if (poseFx.name === 'happy' && poseFx.extra === 'train' && is1997Brick()) {
-        // 訓練結算後贏：與 beat 同步（偶數拍 happy + sun97，奇數拍 idle0）
+      if (poseFx.name === 'happy' && (poseFx.extra === 'flush' || poseFx.extra === 'heal' || poseFx.extra === 'train') && is1997Brick()) {
+        // v176: 沖水歡呼、治療成功、訓練結算：同一套 8 拍（4 次），
+        // 偶數拍 happy + sun97，奇數拍 idle0；拍子從 poseFx.started 算起。
         fr = monFrame();
       } else if (poseFx.name === 'happy' && (animTick() % 2) === 1) my = fy(0) - DOT;
     } else if (state.injured && v1) {
@@ -1164,30 +1179,32 @@
 
     var nowPlay = performance.now();
     var poseElapsed = Math.max(0, nowPlay - (poseFx.started || nowPlay));
-    var poseBeat = Math.floor(poseElapsed / 500);
+    var poseBeat = Math.floor(poseElapsed / EMO97_BEAT_MS);
 
     if (nowPlay < poseFx.until) {
-      if (poseFx.name === 'heal_more' && poseBeat <= 6) {
-        drawTrainLoseBeats97(poseElapsed, poseBeat);
+      // 1997: cross on even beats, squares on odd beats, 8 beats. Other
+      // devices keep the older 7-beat drawing (see drawTrainLoseBeats97).
+      if (poseFx.name === 'heal_more' && poseBeat < EMO97_BEATS) {
+        drawTrainLoseBeats97(poseElapsed, poseBeat, v1);
       }
     }
 
     if (v1 && nowPlay < poseFx.until) {
-      if (poseFx.name === 'angry' && poseBeat <= 6) {
+      if (poseFx.name === 'angry' && poseBeat < EMO97_BEATS) {
         if (poseFx.extra === 'train_lose') {
-          drawTrainLoseBeats97(poseElapsed);
+          drawTrainLoseBeats97(poseElapsed, undefined, true);
         } else if (poseFx.extra === 'train') {
-          drawTrainLoseBeats97(poseElapsed, poseBeat);
+          drawTrainLoseBeats97(poseElapsed, poseBeat, true);
         }
       }
     }
     // v96 (1997): sun = Ver.1 shape in DMC colours, top right. Training,
     // heal and the after-flush cheer all blink it at 2 Hz with the happy cell.
     if (v1 && poseFx.name === 'happy' && nowPlay < poseFx.until) {
-      if (poseFx.extra === 'train') {
-        if (poseBeat <= 6 && (poseBeat % 2) === 0) blitGlyph97('sun97', SUN97_COL, 0);
-      } else if ((animTick() % 2) === 1) {
-        if (poseFx.extra === 'heal' || poseFx.extra === 'flush') blitGlyph97('sun97', SUN97_COL, 1);
+      // v176: sun on the happy beats only (0, 2, 4, 6), from the pose start.
+      if (poseBeat < EMO97_BEATS && (poseBeat % 2) === 0) {
+        if (poseFx.extra === 'train') blitGlyph97('sun97', SUN97_COL, 0);
+        else if (poseFx.extra === 'heal' || poseFx.extra === 'flush') blitGlyph97('sun97', SUN97_COL, 1);
       }
     }
 
@@ -1606,7 +1623,9 @@
       o.push({ kind: 'mon', x: 16, frame: 'idle0', flip: false });
     } else if (phase === 'miss') {
       o.push({ kind: 'target', frame: 'idle0', col: 0 });
-      o.push({ kind: 'mon', x: 16, frame: (Math.floor(ms / 500) % 2) ? 'idle0' : 'angry', flip: false });
+      // v176: the angry face belongs to the 4-time end pose that follows, so the
+      // 1 s miss scene itself keeps the Digimon standing (else it would be a 5th shout).
+      o.push({ kind: 'mon', x: 16, frame: 'idle0', flip: false });
     }
     return o;
   }
@@ -1727,7 +1746,7 @@
   // centred → next round. 5 rounds, 3 hits win.
   /* 備註：未來新增任何機體的攻擊特效（訓練 / 對戰等），其飛行速度皆需參照此基準常數 0.012 格/ms */
   var V1T = { intro0: 500, introStep: 250, introSteps: 3, block: 1000, hitNear: 8 / TRAIN_SHOT_SPEED, hitFar: 690,
-    after: 200, result: 1750, pose: 4000 };
+    after: 4000, result: 1750, pose: 4000 }; // after: 8 beats = 4 cheers / shouts
   var V1_SLOT = { shadow: -8, shield: 8, shotNear: 16, shotFar: 8, self: 24, centre: 8 };
   // Our own UI glyphs (not Bandai art): a ringed buckler, an energy ball
   // with a dashed trail, and 3x5 V / S to match the 3x5 result digits.
@@ -1739,7 +1758,7 @@
   function ver1PhaseMs(phase, hit) {
     if (phase === 'intro') return V1T.intro0 + V1T.introStep * V1T.introSteps;
     if (phase === 'attack') return hit ? V1T.hitNear + V1T.hitFar : V1T.block;
-    if (phase === 'after') return 1500; // 笑或怒各 3 次（每次 500ms）
+    if (phase === 'after') return V1T.after; // 笑或怒各 4 次（8 拍 × 500ms）
     if (phase === 'result') return V1T.result;
     return Infinity; // stand-off waits for A / B
   }
@@ -1882,12 +1901,16 @@
     }
   }
 
-  function drawTrainLoseBeats97(ms, beatOverride) {
+  // full8 (1997 bricks): 8 beats of 500 ms (4000 ms), the cross on the even
+  // beats 0, 2, 4, 6 (4 shouts) and the square pair on the odd beats 1, 3, 5, 7.
+  // Without it (other devices' heal_more) the older drawing is kept: 7 beats,
+  // squares on beat 1 only.
+  function drawTrainLoseBeats97(ms, beatOverride, full8) {
     var t = Math.max(0, ms || 0);
     var beat = (typeof beatOverride === 'number') ? beatOverride : Math.floor(t / 500);
-    // 4 次喊叫：beat 0, 2, 4, 6（0 ~ 3500ms），每次喊叫都帶情緒符號
-    if (typeof beatOverride !== 'number' && t >= 3500) return;
-    if (beat < 0 || beat > 6) return;
+    var lastBeat = full8 ? 7 : 6;
+    if (typeof beatOverride !== 'number' && t >= (lastBeat + 1) * 500) return;
+    if (beat < 0 || beat > lastBeat) return;
 
     ctx.save();
     ctx.fillStyle = LOSE_BEAT_COLOR;
@@ -1896,8 +1919,8 @@
       // 喊叫拍（angry）：帶情緒符號
       fillBitmap97(BEAT_SMALL_CROSS, 25, 6);
       fillBitmap97(BEAT_LARGE_CROSS, 27, 1);
-    } else if (beat === 1) {
-      // 間隔拍 idle0 拍：十字組
+    } else if (full8 || beat === 1) {
+      // 間隔拍（奇數拍，idle0）：方塊組
       fillBitmap97(BEAT_SMALL_SQ, 26, 8);
       fillBitmap97(BEAT_LARGE_SQ, 27, 6);
     }
@@ -1954,11 +1977,11 @@
       }
       o.push({ kind: 'shot', item: atkName, col: shotCol, row: shotRow });
     } else if (phase === 'after') {
-      // 與結算／blitSun97 節拍一致：每 500ms 一拍（1500ms 共 3 拍）
-      // 贏：第 0、2 拍 happy + sunBadge，第 1 拍 idle0 收起
-      // 輸：第 0、2 拍 angry + 方塊組，第 1 拍 idle0 + 十字組
+      // 與結算／blitSun97 節拍一致：每 500ms 一拍，8 拍（4000ms）= 4 次
+      // 贏：第 0、2、4、6 拍 happy + sunBadge，奇數拍 idle0 收起
+      // 輸：第 0、2、4、6 拍 angry + 十字組，奇數拍 idle0 + 方塊組
       var beatIdx = Math.floor(Math.max(0, ms) / 500);
-      var inWindow = beatIdx < 3;
+      var inWindow = beatIdx < 8;
       var poseOn = inWindow && ((beatIdx % 2) === 0);
       o.push({
         kind: 'mon',
@@ -2030,7 +2053,7 @@
         }
       }
       else if (e.kind === 'sunBadge') blitSun97(24, 0);
-      else if (e.kind === 'trainLoseBeat') drawTrainLoseBeats97(e.ms, e.beat);
+      else if (e.kind === 'trainLoseBeat') drawTrainLoseBeats97(e.ms, e.beat, true);
       else if (e.kind === 'frustratedBadge') blitFrustrated97(e.ms);
       else if (e.kind === 'icon') blitItem(e.name, fx(e.col), fy(e.row), ITEM);
       else if (e.kind === 'glyph') drawDots(e.g === 'V' ? V1_V : V1_S, e.col, e.row);
@@ -2371,7 +2394,7 @@
   var SKULL97_COL = 24, SKULL97_ROW = 1;
   var FLUSH97_MS = 30;  // 40 one-dot steps = 1.2 s sweep (real-device video)
   var FLUSH97_STEPS = 40;
-  var FLUSH97_HAPPY_MS = 3000;
+  var FLUSH97_HAPPY_MS = 4000; // 4 cheers = 8 beats of 500 ms
   var LCD_LIGHT = '#e8eef0';
   function normalizeBattleResult(tag) {
     if (tag === 'win') return 'win';
@@ -2583,7 +2606,8 @@
     if (ph === 'result') {
       var resElapsed = Math.max(0, ms - 23500);
       var resBeat = Math.floor(resElapsed / 500);
-      var inResWindow = resBeat <= 6;
+      // v176: 8 beats (23500 → 27500 ms) = exactly 4 times; emotion on 0, 2, 4, 6.
+      var inResWindow = resBeat < EMO97_BEATS;
       var on = inResWindow && ((resBeat % 2) === 0);
       var resFrame = win
         ? (on ? 'happy' : 'idle0')
@@ -2601,11 +2625,14 @@
             blitGlyph97('sun97', corners[ci][0], corners[ci][1]);
           }
         }
-      } else {
-        // 對打輸了：與練習輸了的結算反應一致（4 次喊叫都帶情緒符號）
-        if (inResWindow) {
-          drawTrainLoseBeats97(resElapsed, resBeat);
-        }
+      } else if (on) {
+        // v176: back to the original loss screen (Ver.1 / Ver.2 manuals, real
+        // device): the DMC dark skull in all four corners, blinking with the
+        // beat, 4 times. The training-fail cross is not used here.
+        blitGlyph97('skull97', 0, 0);
+        blitGlyph97('skull97', SKULL97_COL, 0);
+        blitGlyph97('skull97', 0, 8);
+        blitGlyph97('skull97', SKULL97_COL, 8);
       }
       return;
     }
@@ -2777,8 +2804,9 @@
     linkEnded = true;
     var v = (window.LinkRoom && window.LinkRoom.view) ? window.LinkRoom.view() : null;
     var curMs = (v && typeof v.ms === 'number') ? v.ms : BATTLE97_MS;
-    // 確保完整播完 result 階段 4 次喊叫（23500ms + 3500ms = 27000ms）
-    var targetEndMs = Math.max(BATTLE97_MS, 27200);
+    // v176: let the whole result window play (23500 ms + 8 beats = 27500 ms,
+    // beat 6 ends at 27000), plus 200 ms of margin.
+    var targetEndMs = Math.max(BATTLE97_MS, 23500 + EMO97_MS + 200);
     var remainMs = Math.max(1200, targetEndMs - curMs);
     clearLinkEndTimer();
     linkEndPending = true;
@@ -2842,7 +2870,7 @@
     lcdBg();
     drawBattle1997(linkFx);
 
-    if (v.outcomeReady && v.phase === 'end' && (v.ms || 0) >= 23500 + 3500) {
+    if (v.outcomeReady && v.phase === 'end' && (v.ms || 0) >= 23500 + EMO97_MS) {
       finishLinkToPlay(effectiveWon);
     }
   }
@@ -3193,6 +3221,8 @@
   // Ver.3-5 feature; NHOKO: Ver.1 training C works only before the attack).
   // While a feed (or refusal), a flush, or an action's reaction pose plays,
   // A / B / C are ignored. The screen then rests where the action left it.
+  // v176 (Eric 2026-12-05): exceptions, handled before this lock: B / C skip the
+  // meal (skipEatAnim97) and C ends any happy / angry / skull animation (endEmotionByC97).
   var feedReturnPending = false;
   function v1ActionBusy() {
     if (!is1997Brick() || view !== 'play' || !state) return false;
@@ -3538,7 +3568,8 @@
     if (!state || state.dead) return;
     var n = state.poop || 0;
     if (n <= 0) { playPose('refuse', 900); return; }
-    flushAnim = { on: true, t: 0, n: n, off: 0 };
+    // asleep (lights on or off) when it starts: the pile is cleaned but there is no cheer.
+    flushAnim = { on: true, t: 0, n: n, off: 0, asleep: !!state.sleeping };
     window.Engine.flush(state);
     persist();
   }
@@ -3597,8 +3628,10 @@
     if (!state) return;
     var r = window.Engine.heal(state);
     persist();
-    if (r && r.ok && r.needMore) playPose('heal_more', 3500, 'heal');
-    else if (r && r.ok) playPose('happy', 1600, 'heal');
+    // 1997: both animations play exactly 4 times (8 beats, 4000 ms). The
+    // other devices keep their old windows.
+    if (r && r.ok && r.needMore) playPose('heal_more', is1997Brick() ? EMO97_MS : 3500, 'heal');
+    else if (r && r.ok) playPose('happy', is1997Brick() ? EMO97_MS : 1600, 'heal');
     else playPose('refuse', 1200);
   }
 
@@ -3866,6 +3899,93 @@
     persist();
   }
 
+  // ---- v176 (Eric 2026-12-05): skip keys on the 1997 bricks (Ver.1-5) ----
+  // C ends any happy + sun / angry + cross / skull animation at once and goes
+  // to the main screen. Every result is already applied by then (or is applied
+  // here exactly once), so nothing is counted twice and nothing is left busy.
+  function goMain97() {
+    view = 'play';
+    sel = -1;
+  }
+
+  // B or C while the meal animation plays. The food is already applied in
+  // doFeed (Engine.feedMeat / feedProtein before the animation starts), so
+  // skipping changes nothing but the screen. B goes back to the food menu
+  // (unless the pet is asleep or the meal does not return there); C goes home.
+  function skipEatAnim97(toFoodMenu) {
+    if (!is1997Brick() || !state || !eatAnim || !eatAnim.on || eatAnim.refused) return false;
+    if (view !== 'play') return false;
+    var wantFood = toFoodMenu === true && !!eatAnim.returnToFood && !state.sleeping;
+    eatAnim.on = false;
+    eatAnim.t = 0;
+    eatAnim.returnToFood = false;
+    feedReturnPending = false;
+    if (wantFood) {
+      view = 'food';
+      var fi = selectable().indexOf('FEED');
+      if (fi >= 0) sel = fi;
+    } else {
+      goMain97();
+    }
+    return true;
+  }
+
+  // C on a link-battle result screen (the fight is over, the verdict is shown).
+  function skipLinkResult97() {
+    if (!is1997Brick() || view !== 'link' || linkBattleDone) return false;
+    var v = (window.LinkRoom && window.LinkRoom.view) ? window.LinkRoom.view() : null;
+    if (!v || !(v.outcomeReady || linkEnded) || (v.ms || 0) < 23500) return false;
+    // finishLinkToPlay records the battle once (linkBattleDone) and closes the room.
+    finishLinkToPlay(linkEnded ? !!linkResultWon : !!v.won);
+    sel = -1;
+    return true;
+  }
+
+  // C during an emotion animation (poses, Ver.1 "after", Ver.2-5 finish scene,
+  // solo battle result). Returns true when it ended one.
+  function endEmotionByC97() {
+    if (!is1997Brick() || !state) return false;
+    var now = performance.now();
+    // happy / angry / heal_more poses: flush and heal cheers, the training end, ...
+    if (poseFx.name && now < poseFx.until &&
+        (poseFx.name === 'happy' || poseFx.name === 'angry' || poseFx.name === 'heal_more')) {
+      poseFx = { name: null, until: 0, extra: null };
+      goMain97();
+      return true;
+    }
+    if (view === 'train' && train) {
+      // Ver.1: the reaction after a round. Apply the session if 3 hits / 3 blocks
+      // already decided it; otherwise it is a cancel (counted once, no strength
+      // or weight change), exactly like C before the command.
+      if (train.mode === 'highlow' && !train.done && train.phase === 'after') {
+        decideVer1Train();
+        if (!train.decided && window.Engine && window.Engine.cancelTraining) window.Engine.cancelTraining(state);
+        train.done = true;
+        persist();
+        goMain97();
+        return true;
+      }
+      // Ver.2-5: the finish scene (shot, burst, broken target, miss). The result
+      // was applied the moment the meter was stopped (beginVer25Shot).
+      if (V25_MODES[train.mode] && train.done && train.phase && train.phase !== 'end') {
+        train.phase = 'end';
+        goMain97();
+        return true;
+      }
+    }
+    // Solo 1997 battle: only the result screen (beats of the win / loss face).
+    if (view === 'battle' && battleFx && battleFx.active) {
+      var res = normalizeBattleResult(battleFx.result);
+      if ((res === 'win' || res === 'loss') && battle97Phase(battle97Clock(), res === 'win', res === 'loss') === 'result') {
+        cpuBattleCloseAt = 0;
+        finishBattleFx(); // records the result once (battleFx.recorded), view = 'play'
+        sel = -1;
+        return true;
+      }
+    }
+    return false;
+  }
+
   function pressA() {
     if (Date.now() - chordAt < 900) return;
     lastKeyAt = Date.now();
@@ -3909,6 +4029,7 @@
     if (anyOverlay()) return;
     if (skipReactionMood()) return;
     if (maybeNewEggCombo()) return;
+    if (skipEatAnim97(true)) return;
     if (v1ActionBusy()) return;
     if (v1EggLocked()) { sel = -1; view = 'clock'; return; }
     if (isClockSetView()) {
@@ -3931,11 +4052,17 @@
     if (Date.now() - chordAt < 900) return;
     lastKeyAt = Date.now();
     beep();
-    if (!anyOverlay() && view === 'link') { if (window.LinkRoom) window.LinkRoom.press('C'); return; }
+    if (!anyOverlay() && view === 'link') {
+      if (skipLinkResult97()) return;
+      if (window.LinkRoom) window.LinkRoom.press('C');
+      return;
+    }
     if (!anyOverlay() && view === 'linkWait') { cancelLinkWait(); return; }
     if (anyOverlay()) { hideAllOverlays(); return; }
     if (maybeNewEggCombo()) return;
     if (maybeClockSetCombo()) return;
+    if (skipEatAnim97(false)) return;
+    if (endEmotionByC97()) return;
     if (v1ActionBusy()) return;
     if (v1EggLocked()) { sel = -1; return; }
     if (isClockSetView()) {
@@ -4165,9 +4292,12 @@
         flushAnim.off += 1;
         if (flushAnim.off > (v1fl ? FLUSH97_STEPS : 24)) {
           flushAnim.on = false;
-          // v96 (1997): centred cheer with the blinking sun, about 3 s.
+          // v96 (1997): centred cheer with the blinking sun, 4 times (v176).
           if (state && !state.dead) {
-            if (v1fl) playPose('happy', FLUSH97_HAPPY_MS, 'flush');
+            if (v1fl) {
+              // v176: no happy + sun after flushing while asleep.
+              if (!flushAnim.asleep && !state.sleeping) playPose('happy', FLUSH97_HAPPY_MS, 'flush');
+            }
             else playPose('happy', 2000);
           }
         }

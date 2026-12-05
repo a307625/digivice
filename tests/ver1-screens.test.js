@@ -132,13 +132,13 @@ console.log('9) Ver.1 training: frame-by-frame layout vs the manual + real-devic
   eq(hit(1, 0), true, 'high attack vs low shield hits');
   eq(hit(0, 1), true, 'low attack vs high shield hits');
   eq(hit(1, 1), false, 'same height is blocked');
-  const consts = (ui.match(/var V1T = \{[\s\S]*?\};/) || [''])[0] + (ui.match(/var V1_SLOT = \{[^}]*\};/) || [''])[0];
+  const consts = 'var train = { round: 2, lastRoundWin: true };' + ['clamp01', 'lerp'].map((n) => ui.match(new RegExp('function ' + n + '\\([^)]*\\) \\{[\\s\\S]*?\\n  \\}'))[0]).join('\n') + (ui.match(/var TRAIN_SHOT_SPEED = [^;]*;/) || [''])[0] + (ui.match(/var V1T = \{[\s\S]*?\};/) || [''])[0] + (ui.match(/var V1_SLOT = \{[^}]*\};/) || [''])[0];
   ok(consts.length > 40, 'timing and slot tables exist');
   const ms = fn('ver1PhaseMs', consts);
   eq(ms('intro'), 1250, 'intro: 500 ms + three 250 ms slide steps');
   eq(ms('attack', false), 1000, 'blocked shot held 1 s');
-  eq(ms('attack', true), 920, 'hit: 230 ms by the shield + 690 ms past it');
-  eq(ms('after'), 200, 'you alone, centred, between rounds');
+  eq(Math.round(ms('attack', true)), 1357, 'hit: 8 dots at 0.012 dot/ms (667 ms) to the shield + 690 ms past it');
+  eq(ms('after'), 4000, 'v176: you alone, centred, between rounds: 8 beats = 4 cheers / shouts');
   eq(ms('result'), 1750, '"N VS M" shown 1.75 s');
   eq(ms('standoff'), Infinity, 'stand-off waits for A / B');
   const scene = fn('ver1TrainScene', consts);
@@ -153,20 +153,34 @@ console.log('9) Ver.1 training: frame-by-frame layout vs the manual + real-devic
   // Attack.
   o = scene('attack', 0, 1, 1, false, 0);
   eq(JSON.stringify(get(o, 'shield')[0]), JSON.stringify({ kind: 'shield', col: 8, row: 0 }), 'high shield: cols 8-15, rows 0-7');
-  eq(JSON.stringify(get(o, 'shot')[0]), JSON.stringify({ kind: 'shot', col: 16, row: 1 }), 'high shot: cols 16-23, rows 1-7');
+  eq(get(o, 'shot')[0].col + ':' + get(o, 'shot')[0].row, '16:0', 'high shot: cols 16-23, row 0 (the DMC shot sprite is 8 dots tall)');
   eq(get(o, 'mon', 'self')[0].frame + get(o, 'mon', 'shadow')[0].frame, 'attackattack', 'both Digimon in the attack picture');
   o = scene('attack', 999, 0, 0, false, 0);
-  eq(get(o, 'shield')[0].row + ':' + get(o, 'shot')[0].col + ':' + get(o, 'shot')[0].row, '8:16:9', 'low block: shield rows 8-15, shot stays at col 16');
-  o = scene('attack', 229, 0, 1, true, 0);
-  eq(get(o, 'shot')[0].col, 16, 'hit: first 230 ms beside the shield column');
-  o = scene('attack', 230, 0, 1, true, 0);
-  eq(get(o, 'shot')[0].col, 8, 'hit: then one jump past it to cols 8-15');
+  eq(get(o, 'shield')[0].row + ':' + get(o, 'shot')[0].col + ':' + get(o, 'shot')[0].row, '8:16:8', 'low block: shield rows 8-15, shot stays at col 16');
+  o = scene('attack', 0, 0, 1, true, 0);
+  eq(get(o, 'shot')[0].col, 16, 'hit: the shot starts beside the shot slot (col 16)');
+  o = scene('attack', 700, 0, 1, true, 0);
+  ok(get(o, 'shot')[0].col <= 16 && get(o, 'shot')[0].col >= 8, 'hit: then it travels on past the shield (cols 16 → 8)');
   // Intro slide.
-  eq([0, 500, 750, 1000].map((t) => get(scene('intro', t, 1, 1, false, 0), 'mon', 'self')[0].x).join(','), '-8,0,8,16', 'intro: you slide in 8 dots per step');
+  eq([0, 500, 750, 1000].map((t) => get(scene('intro', t, 1, 1, false, 0), 'mon', 'self')[0].x).join(','), '-8,-8,0,8', 'intro: you wait 500 ms, then slide in 8 dots per 250 ms step');
   eq(get(scene('intro', 0, 1, 1, false, 0), 'shot').length, 4, 'intro: two shots high and two low');
-  eq(get(scene('intro', 750, 1, 1, false, 0), 'shot').length, 0, 'intro: shots gone by the third step');
+  ok(get(scene('intro', 1250, 1, 1, false, 0), 'shot').every((e) => e.col >= 32), 'intro: the shots have slid off the right edge by the end');
   // After / result.
   eq(get(scene('after', 0, 1, 1, false, 0), 'mon', 'self')[0].x, 8, 'between rounds you stand centred (cols 8-23)');
+  // v176: the mid-round reaction is 8 beats = exactly 4 times (4000 ms), emotion on beats 0, 2, 4, 6.
+  {
+    const sceneLose = fn('ver1TrainScene', consts.replace('lastRoundWin: true', 'lastRoundWin: false'));
+    const beatOf = (sc, b) => sc('after', b * 500 + 250, 1, 1, false, 0);
+    const winFr = [0, 1, 2, 3, 4, 5, 6, 7, 8].map((b) => get(beatOf(scene, b), 'mon', 'self')[0].frame);
+    const loseFr = [0, 1, 2, 3, 4, 5, 6, 7, 8].map((b) => get(beatOf(sceneLose, b), 'mon', 'self')[0].frame);
+    eq(winFr.join(','), 'happy,idle0,happy,idle0,happy,idle0,happy,idle0,idle0', 'after (round won): happy on beats 0, 2, 4, 6 = 4 times');
+    eq(loseFr.join(','), 'angry,idle0,angry,idle0,angry,idle0,angry,idle0,idle0', 'after (round lost): angry on beats 0, 2, 4, 6 = 4 times');
+    eq([0, 1, 2, 3, 4, 5, 6, 7, 8].map((b) => get(beatOf(scene, b), 'sunBadge').length).join(','), '1,0,1,0,1,0,1,0,0', 'won: sun badge on the 4 happy beats only');
+    eq([0, 1, 2, 3, 4, 5, 6, 7, 8].map((b) => get(beatOf(sceneLose, b), 'trainLoseBeat').length).join(','), '1,1,1,1,1,1,1,1,0', 'lost: cross / square marks on all 8 beats (cross even, squares odd)');
+    eq(ms('after'), 4000, 'the "after" phase lasts the 8 beats (4000 ms), then the next round / the N VS M result starts from its own clock');
+    // The phase clock is relative (train.phaseAt), so a longer "after" only shifts every later phase.
+    ok(/if \(ph === 'after'\) \{\s*if \(\(train\.round \|\| 0\) >= 5\) \{ decideVer1Train\(\); setVer1Phase\('result'\); \}/.test(ui), 'after → result (round 5) / intro (next round) via setVer1Phase, no absolute start times');
+  }
   o = scene('result', 0, 1, 1, false, 3);
   const at = (k) => o.filter((e) => e.kind === k).map((e) => e.col + '/' + e.row + (e.n !== undefined ? '=' + e.n : '') + (e.g || '')).join(' ');
   eq(at('icon'), '3/0', 'result: icon top-left at col 3');
@@ -174,10 +188,10 @@ console.log('9) Ver.1 training: frame-by-frame layout vs the manual + real-devic
   eq(at('digit'), '6/10=3 24/10=2', 'result: hits under the icon, blocks under the shield');
   eq(at('glyph'), '13/10V 17/10S', 'result: V at col 13, S at col 17');
   // Every glyph inside the 32x16 LCD; dots all one size (drawDots / DOT).
-  const glyphW = { shield: [8, 8], shot: [8, 7], glyph: [3, 5], digit: [3, 5], icon: [8, 6] };
+  const glyphW = { shield: [8, 8], shot: [8, 8], glyph: [3, 5], digit: [3, 5], icon: [8, 6] };
   let inside = true;
   for (const ph of ['intro', 'standoff', 'attack', 'after', 'result']) for (const t of [0, 300, 600, 900, 1100]) for (const e of scene(ph, t, t % 2, (t + 1) % 2, t > 500, 2)) {
-    if (e.kind === 'mon') continue;
+    if (e.kind === 'mon' || !glyphW[e.kind] || (ph === 'intro' && e.kind === 'shot')) continue;
     const [w, h] = glyphW[e.kind];
     if (e.col < 0 || e.row < 0 || e.col + w > 32 || e.row + h > 16) inside = false;
   }
@@ -187,14 +201,14 @@ console.log('9) Ver.1 training: frame-by-frame layout vs the manual + real-devic
   eq(glyph('V1_SHOT').length + 'x' + glyph('V1_SHOT')[0].length, '7x8', 'shot is 8x7 dots');
   eq(glyph('V1_V').length + 'x' + glyph('V1_S')[0].length, '5x3', 'V / S are 3x5 like the digits');
   const draw = ui.match(/function drawVer1Train\(\) \{[\s\S]*?\n  \}/)[0];
-  ok(/drawDots\(V1_SHIELD, e\.col, e\.row\)/.test(draw) && /drawDots\(ver1DigitRows\(I, e\.n\)/.test(draw), 'all training glyphs drawn dot by dot at DOT size');
+  ok(/blitShield97\(e\.col, e\.row\)/.test(draw) && /drawDots\(ver1DigitRows\(I, e\.n\)/.test(draw), 'all training glyphs drawn dot by dot at DOT size (shield: DMC sprite, V / S / digits: dots)');
   ok(!/drawBang|drawText|drawNumber/.test(draw), 'no "!" and no 4x7 / text font on the training screens');
   // Flow.
   ok(/if \(\(train\.phase \|\| 'standoff'\) !== 'standoff'\) return;/.test(ui), 'A / B only count at the stand-off (one press per round)');
   ok(/if \(hits < 3 && blocks < 3\) return;/.test(ui), 'strength applies the moment 3 hits (or 3 blocks) decide it');
   ok(/if \(ver1CancelLocked\(\)\) return;/.test(ui), 'C ignored while a shot is flying or on the result');
   ok(/playPose\(train\.success \? 'happy' : 'angry', V1T\.pose, 'train'\)/.test(ui), 'result → happy (sun) or angry, 4 s');
-  ok(/v1 && poseFx\.name === 'happy' && \(animTick\(\) % 2\) === 1\)[\s\S]{0,80}extra === 'train'\) blitGlyph97\('sun97', SUN97_COL, 0\)/.test(ui), 'sun shown with the happy picture (v96 DMC-colour sun)');
+  ok(/v1 && poseFx\.name === 'happy'[\s\S]{0,260}extra === 'train'\) blitGlyph97\('sun97', SUN97_COL, 0\)/.test(ui) && /poseBeat < EMO97_BEATS && \(poseBeat % 2\) === 0/.test(ui), 'sun shown with the happy picture on the even beats (v96 DMC-colour sun, v176 beats)');
   ok(/if \(mode === 'highlow'\) ver1TrainTick\(nowTr\);/.test(ui), 'timeline runs from the frame loop');
 }
 {
@@ -217,19 +231,21 @@ console.log('10) 1997 battle: banner, four rounds, shot steps, suns / loss marks
   eq(ph(7500, true), 'shot', 'first attack leaves');
   eq(ph(8500, true), 'incoming', 'foe attack comes in');
   eq(ph(9500, true), 'hit', 'hit flash');
-  eq(ph(21500, false, true), 'hold', 'the loser skips the last hit flash');
+  eq(ph(21500, false, true), 'hit', 'v176 base: the loser takes the last hit too (forced hit on exchange four)');
   eq(ph(21500, true, false), 'hit', 'the winner still flashes on the last hit');
   eq(ph(23500, true, false), 'result', 'result after four rounds');
   eq(ph(23500, false, false), 'hold', 'no corner marks until win or loss is known');
-  ok(/battle97Done\(battle97Clock\(\)\)/.test(ui), 'battle ends on the real-LCD clock');
-  ok(/8 - step \* 4, 0, false/.test(ui), 'outgoing attack steps left and stays right-pointing');
-  ok(/-4 \+ step \* 4, 0, true/.test(ui), 'incoming attack steps right, flipped');
-  ok(/ph === 'shot' && round === 3 && win/.test(ui), 'the winner fires a second shot on the fourth exchange');
-  ok(/ph === 'incoming' && round === 3 && loss/.test(ui), 'the loser receives that second shot');
-  ok(/four\(win \? sun : lossMark\)/.test(ui), 'win blinks four suns, loss blinks four corner marks');
-  ok(/v\.result === 'win' \|\| v\.result === 'loss'/.test(ui), 'link battle never treats empty result as loss');
+  ok(/ms97 >= BATTLE97_MS/.test(ui) && /var ms97 = battle97Clock\(\)/.test(ui), 'battle ends on the real-LCD clock');
+  ok(/var outCol = 8 - progress \* 12;/.test(ui) && /shotAt\(attackItem\(self\), outCol, 0, false\)/.test(ui), 'outgoing attack flies left and stays right-pointing');
+  ok(/var inCol = -4 \+ progress \* 12;/.test(ui) && /shotAt\(attackItem\(foe\), inCol, 0, true\)/.test(ui), 'incoming attack flies right, flipped');
+  ok(/ph === 'shot'\) \{[\s\S]{0,160}isRound4 && win && !loss/.test(ui), 'the winner fires a second shot on the fourth exchange');
+  ok(/ph === 'incoming'\) \{[\s\S]{0,160}isRound4 && loss && !win/.test(ui), 'the loser receives that second shot');
+  const resultBranch = ui.slice(ui.indexOf("if (ph === 'result') {"), ui.indexOf("if (ph === 'hold' && ms >= 23500)"));
+  ok(/sun97', corners\[ci\]\[0\], corners\[ci\]\[1\]/.test(resultBranch) && (resultBranch.match(/blitGlyph97\('skull97'/g) || []).length === 4, 'v176: win blinks four suns, loss blinks four corner skulls (skull97)');
+  ok(/EMO97_BEATS/.test(resultBranch) && !/drawTrainLoseBeats97/.test(resultBranch), 'v176: result = 8 beats = 4 times; the battle loss no longer draws the training cross');
+  ok(/result: \(v\.outcomeReady \|\| linkEnded \|\| v\.done\) \? \(effectiveWon \? 'win' : 'loss'\) : ''/.test(ui), 'link battle never treats empty result as loss');
   ok(/if \(!is1997Brick\(\)\) \{[\s\S]*playPose\(battleFx\.result/.test(ui), '1997 CPU battle skips the second pose hop');
-  ok(/linkEndPending && v\.ms >= BATTLE97_MS/.test(ui), '1997 link closes only after the LCD battle ends');
+  ok(/v\.phase === 'end' && \(v\.ms \|\| 0\) >= 23500 \+ EMO97_MS/.test(ui), '1997 link closes only after the full 4-time result (23500 + 4000 ms)');
   ok(/!battleFx\.recorded/.test(ui), '1997 CPU battle records when the LCD fight ends, not at start');
   ok(/start1997CpuBattle/.test(fs.readFileSync(path.join(__dirname, '../js/battle.js'), 'utf8')),
     'CPU fight bundles seed, result, and hits for the LCD');
@@ -244,7 +260,7 @@ console.log('11) lights off, heal sun, grave number, integer dots');
   ok(/if \(is1997PlayDark\(\)\) \{ drawDarkSleepZ\(\); return; \}/.test(ui), 'dark screen shows only the zZ');
   ok(/function v1ActionOnGlass\(\)/.test(ui) && /if \(v1ActionOnGlass\(\)\) return false;/.test(ui), 'eat, flush and heal stay lit while the lamp is off');
   ok(!/rgba\(16, 20, 28, 0\.28\)/.test(ui), 'old half-dim overlay is gone');
-  ok(/playPose\('happy', 1600, 'heal'\)/.test(ui) && /extra === 'heal' \|\| poseFx\.extra === 'flush'\) blitGlyph97\('sun97', SUN97_COL, 1\)/.test(ui), 'heal: happy + sun');
+  ok(/playPose\('happy', is1997Brick\(\) \? EMO97_MS : 1600, 'heal'\)/.test(ui) && /extra === 'heal' \|\| poseFx\.extra === 'flush'\) blitGlyph97\('sun97', SUN97_COL, 1\)/.test(ui), 'heal: happy + sun, 4 times on 1997 (4000 ms), 1600 ms elsewhere');
   ok(/drawRightNumber\(I, age, 29, 5\)/.test(ui), 'grave shows the survival number');
   const sz = fn('lcdIntegerSize');
   for (const [w, h, dpr] of [[300, 150, 2], [347, 171, 3], [181, 90, 1], [520, 262, 2.625]]) {

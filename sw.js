@@ -9,7 +9,7 @@
  * - Only same-origin, non-redirected, 200 'basic' responses are cached.
  * - Old caches are deleted only after the new one is complete.
  */
-var CACHE = 'digivice-v175'; // v175 1997 battle banner
+var CACHE = 'digivice-v176'; // v176 1997 emotion animations: exactly 4 times (8 beats), battle loss = 4 corner skulls, injured refuses feed/train, C/B skips
 var APP_SHELL = './index.html';
 var ASSETS = [
   './',

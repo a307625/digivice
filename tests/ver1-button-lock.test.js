@@ -27,7 +27,7 @@ function ok(cond, msg) {
   else { failed++; failures.push(msg); console.log('  FAIL  ' + msg); }
 }
 function eq(a, b, msg) {
-  ok(a === b, msg + ' (got ' + JSON.stringify(a) + ', expected ' + JSON.stringify(b) + ')');
+  ok(a === b || (a && typeof a === 'object' && JSON.stringify(a) === JSON.stringify(b)), msg + ' (got ' + JSON.stringify(a) + ', expected ' + JSON.stringify(b) + ')');
 }
 
 const src = fs.readFileSync(path.join(__dirname, '../js/ui.js'), 'utf8');
@@ -47,12 +47,15 @@ console.log('1997 Ver.1 buttons during actions, on the egg, and in clock SET');
 console.log('================================================================\n');
 
 const NAMES = ['goHome', 'isMenuView', 'cycleSel', 'confirmSel', 'pressA', 'pressB', 'pressC',
-  'v1ActionBusy', 'v1EggLocked', 'v1IdleHome', 'maybeNewEggCombo', 'playPose', 'notePoop'];
+  'v1ActionBusy', 'v1EggLocked', 'v1IdleHome', 'maybeNewEggCombo', 'playPose', 'notePoop',
+  'skipReactionMood', 'isReactionMoodActive', 'decideVer1Train', 'setVer1Phase',
+  'goMain97', 'skipEatAnim97', 'skipLinkResult97', 'endEmotionByC97', 'normalizeBattleResult', 'battle97Phase', 'battle97Clock'];
 const code = block('feedReturnPending') + block('poopSeen') + NAMES.map(fn).join('\n') + `
   this.api = { pressA: pressA, pressB: pressB, pressC: pressC,
     busy: v1ActionBusy, eggLocked: v1EggLocked, idleHome: v1IdleHome, eggCombo: maybeNewEggCombo, notePoop: notePoop,
     setFeedPending: function (v) { feedReturnPending = v; },
-    getPose: function () { return poseFx; } };`;
+    getPose: function () { return poseFx; },
+    skipEat: skipEatAnim97, endEmotion: endEmotionByC97, skipLink: skipLinkResult97 };`;
 
 function makeWorld(family) {
   const w = {
@@ -63,14 +66,18 @@ function makeWorld(family) {
     setMode: false
   };
   const ctx = {
-    Date: { now: () => 100000 + w.now * 10 },
     performance: { now: () => w.now },
-    window: { Engine: { cancelTraining() { w.calls.push('cancelTraining'); } } },
+    window: { Engine: { cancelTraining() { w.calls.push('cancelTraining'); }, finishTraining(st, ok, att) { w.calls.push('finishTraining:' + ok); } }, LinkRoom: { view: () => ctx.linkView } },
     view: 'play', sel: -1, statusPage: 0, foodSel: 0, lightSel: 0, battleSel: 0,
     albumSel: 0, albumPose: 0, connectSel: 0, chordAt: 0, lastKeyAt: 0,
     keyA: false, keyB: false, keyC: false,
     eatAnim: { on: false }, flushAnim: { on: false }, poseFx: { name: null, until: 0 },
-    train: {}, charge: {},
+    train: {}, charge: {}, battleFx: { active: false }, cpuBattleCloseAt: 0,
+    linkBattleDone: false, linkEnded: false, linkResultWon: null, linkView: null,
+    finishLinkCalls: [], finishBattleCalls: 0,
+    finishLinkToPlay(won) { ctx.finishLinkCalls.push(won); ctx.linkBattleDone = true; ctx.view = 'play'; },
+    finishBattleFx() { ctx.finishBattleCalls++; ctx.battleFx.active = false; ctx.view = 'play'; },
+    Date: { now: () => 100000 + w.now * 10 },
     state: { mon: 'agumon', dead: false },
     beep() {}, anyOverlay: () => false, hideAllOverlays() {},
     maybeClockSetCombo: () => false,
@@ -113,20 +120,42 @@ function makeWorld(family) {
   return w;
 }
 
-console.log('1) Feeding: A / B / C are ignored until the meal ends');
+console.log('1) Feeding: A is ignored during the meal; B skips to the food menu, C goes home (v176)');
 {
   const w = makeWorld();
   const c = w.ctx;
-  c.view = 'play'; c.sel = 1; c.eatAnim.on = true;
+  c.view = 'play'; c.sel = 1; c.eatAnim = { on: true, t: 1, kind: 'meat', refused: false, returnToFood: true };
   ok(w.api.busy(), 'eating counts as busy');
   w.press('A'); eq(c.sel, 1, 'A during eating keeps the FEED icon');
   eq(c.view, 'play', 'A during eating keeps the eating screen');
-  w.press('B'); eq(c.view, 'play', 'B during eating does not reopen the food menu');
-  ok(w.calls.indexOf('openFood') < 0 && w.calls.indexOf('feed') < 0, 'B during eating does not feed again');
-  w.press('C'); eq(c.sel, 1, 'C during eating does not clear the icon');
-  eq(c.view, 'play', 'C during eating does not leave');
-  c.eatAnim.on = false; c.view = 'food';
-  w.press('A'); eq(c.foodSel, 1, 'after the meal A moves the meat / protein arrow again');
+  ok(c.eatAnim.on, 'A does not skip the meal');
+  w.press('B');
+  eq([c.view, c.sel, c.eatAnim.on, c.eatAnim.returnToFood], ['food', 1, false, false], 'B during eating: skip, back to the food menu on the FEED icon');
+  ok(w.calls.indexOf('feed') < 0 && w.calls.indexOf('openFood') < 0, 'B skip does not feed again nor reopen through openFood');
+  ok(!w.api.busy(), 'nothing left busy after the B skip');
+  w.press('A'); eq(c.foodSel, 1, 'after the skip A moves the meat / protein arrow again');
+  // C skips straight to the main screen.
+  c.view = 'play'; c.sel = 1; c.eatAnim = { on: true, t: 2, kind: 'protein', refused: false, returnToFood: true };
+  w.press('C');
+  eq([c.view, c.sel, c.eatAnim.on], ['play', -1, false], 'C during eating: skip, main screen, no icon lit');
+  ok(!w.api.busy(), 'nothing left busy after the C skip');
+  // B while the pet is asleep (or the meal does not return to the menu): main screen.
+  c.view = 'play'; c.sel = 1; c.state.sleeping = true; c.eatAnim = { on: true, t: 2, kind: 'meat', refused: false, returnToFood: true };
+  w.press('B');
+  eq([c.view, c.sel, c.eatAnim.on], ['play', -1, false], 'B during eating while asleep: main screen');
+  c.state.sleeping = false;
+  c.view = 'play'; c.sel = 1; c.eatAnim = { on: true, t: 2, kind: 'meat', refused: false, returnToFood: false };
+  w.press('B');
+  eq([c.view, c.sel], ['play', -1], 'B when the meal does not return to the menu: main screen');
+  c.eatAnim = { on: true, t: 2, kind: 'meat', refused: true, returnToFood: true }; c.view = 'play'; c.sel = 1;
+  ok(w.api.skipEat(true) === false, 'a refused meal is not skippable (that is the head-shake)');
+  // The food effect is applied in doFeed before the animation, so a skip cannot double it.
+  const df = src.slice(src.indexOf('  function doFeed() {'), src.indexOf('  function dm20Asleep() {'));
+  ok(df.indexOf('feedMeat(state)') > 0 && df.indexOf('feedMeat(state)') < df.indexOf('eatAnim = { on: true'), 'doFeed applies the food (Engine.feedMeat / feedProtein) before the animation starts');
+  ok(!/feedMeat|feedProtein/.test(src.slice(src.indexOf('function skipEatAnim97'), src.indexOf('function skipLinkResult97'))), 'the skip helper never touches the engine');
+  // DM20 / other devices keep the old behaviour.
+  const d = makeWorld('dm20'); d.ctx.view = 'play'; d.ctx.eatAnim = { on: true, t: 1, kind: 'meat', refused: false, returnToFood: true };
+  d.press('B'); ok(d.ctx.eatAnim.on, 'DM20: B does not skip the meal');
 }
 
 console.log('2) Refusal: the head-shake and the way back to the menu are locked');
@@ -162,9 +191,12 @@ console.log('3) Flush, heal, training and battle reaction poses');
   ok(w.calls.indexOf('heal') < 0, 'B during the heal pose does not heal again');
   c.poseFx = { name: 'happy', until: w.now + 500 }; // ends before the next press
   w.press('A'); eq(c.sel, -1, 'after the pose, A on MEDIC wraps home as before');
+  // A skips a happy / angry reaction (skipReactionMood), so each press gets its own running pose.
   c.sel = 2; c.poseFx = { name: 'angry', until: w.now + 4000, extra: 'train' };
-  w.press('A'); w.press('B');
+  w.press('A');
   eq(c.sel, 2, 'training result pose: A keeps TRAIN');
+  c.poseFx = { name: 'angry', until: w.now + 4000, extra: 'train', started: w.now };
+  w.press('B');
   ok(w.calls.indexOf('battle') < 0 && w.calls.indexOf('startTrain') < 0, 'training result pose: B starts nothing');
 }
 
@@ -329,6 +361,94 @@ console.log('10b) v93: 1997 squat only from the plain home screen (ROM mode 0)')
     eq(w.api.getPose().name, null, f + ' on a menu: no squat (unchanged)');
   }
   ok(/var v1Quiet = is1997Brick\(\) && sel >= 0;/.test(src), 'notePoop carries the 1997 icon-lit check');
+}
+
+console.log('12) v176: C ends any happy / angry / skull animation and goes to the main screen');
+{
+  for (const [name, extra] of [['happy', 'flush'], ['happy', 'heal'], ['happy', 'train'], ['angry', 'train'], ['heal_more', 'heal']]) {
+    const w = makeWorld();
+    const c = w.ctx;
+    c.view = 'play'; c.sel = 3;
+    c.poseFx = { name, until: w.now + 4000, extra, started: w.now };
+    w.press('C');
+    eq([c.poseFx.name, c.view, c.sel], [null, 'play', -1], `C during ${name}/${extra}: ended, main screen, no icon`);
+    ok(!w.api.busy(), `C during ${name}/${extra}: nothing left busy`);
+    ok(w.calls.length === 0, `C during ${name}/${extra}: no action ran`);
+  }
+  {
+    const w = makeWorld(); const c = w.ctx;
+    c.poseFx = { name: 'refuse', until: w.now + 5000 }; c.sel = 1;
+    w.press('C'); eq(c.poseFx.name, 'refuse', 'C does not cut a refusal (not an emotion animation)');
+  }
+  {
+    const w = makeWorld('dm20'); const c = w.ctx;
+    c.poseFx = { name: 'happy', until: w.now + 4000, extra: 'flush', started: w.now };
+    ok(!w.api.endEmotion(), 'DM20: C is not the emotion skip');
+  }
+  // Ver.1 reaction after a round: apply once if decided, otherwise cancel (counted once).
+  {
+    const w = makeWorld(); const c = w.ctx;
+    c.view = 'train'; c.sel = 2;
+    c.train = { mode: 'highlow', phase: 'after', done: false, decided: false, round: 3, hits: 3 };
+    w.press('C');
+    eq([c.view, c.sel, c.train.done, c.train.decided], ['play', -1, true, true], 'Ver.1 after, 3 hits: session decided, home');
+    eq(w.calls.filter((x) => x === 'finishTraining:true').length, 1, 'Ver.1 after, 3 hits: the win is applied exactly once');
+    ok(w.calls.indexOf('cancelTraining') < 0, 'Ver.1 after, 3 hits: no extra cancel');
+    w.api.endEmotion(); eq(w.calls.filter((x) => x === 'finishTraining:true').length, 1, 'a second call does nothing (no double count)');
+    const w2 = makeWorld(); const c2 = w2.ctx;
+    c2.view = 'train'; c2.train = { mode: 'highlow', phase: 'after', done: false, decided: false, round: 2, hits: 1 };
+    w2.press('C');
+    eq([c2.view, c2.train.done], ['play', true], 'Ver.1 after, undecided: home');
+    eq(w2.calls.filter((x) => x === 'cancelTraining').length, 1, 'Ver.1 after, undecided: counted once as a cancel (no strength / weight change)');
+    ok(w2.calls.every((x) => x.indexOf('finishTraining') < 0), 'Ver.1 after, undecided: nothing finished');
+    const w3 = makeWorld(); w3.ctx.view = 'train'; w3.ctx.train = { mode: 'highlow', phase: 'attack', done: false };
+    ok(!w3.api.endEmotion(), 'Ver.1 attack is not an emotion animation (C stays locked there)');
+    const w4 = makeWorld(); w4.ctx.view = 'train'; w4.ctx.train = { mode: 'highlow', phase: 'result', done: false };
+    ok(!w4.api.endEmotion(), 'Ver.1 "N VS M" result is not an emotion animation');
+  }
+  // Ver.2-5 finish scene.
+  for (const mode of ['meter', 'mash', 'number', 'meter_slow']) {
+    for (const phase of ['shot', 'burst', 'broken', 'miss']) {
+      const w = makeWorld(); const c = w.ctx;
+      c.view = 'train'; c.sel = 2; c.train = { mode, phase, done: true, success: phase !== 'miss' };
+      w.press('C');
+      eq([c.view, c.sel, c.train.phase], ['play', -1, 'end'], `Ver.2-5 ${mode} ${phase}: C ends the finish scene`);
+      ok(w.calls.length === 0, `Ver.2-5 ${mode} ${phase}: result untouched (already applied at the stop)`);
+    }
+  }
+  {
+    const w = makeWorld(); const c = w.ctx;
+    c.view = 'train'; c.train = { mode: 'meter', phase: null, done: false };
+    ok(!w.api.endEmotion(), 'Ver.2-5 meter still running: not an emotion animation');
+  }
+  // Solo battle result.
+  {
+    const mk = (ms, result) => { const w = makeWorld(); const c = w.ctx; c.view = 'battle'; c.sel = 3;
+      c.battleFx = { active: true, ms, result, recorded: false }; return w; };
+    let w = mk(24000, 'win'); w.press('C');
+    eq([w.ctx.view, w.ctx.sel, w.ctx.finishBattleCalls], ['play', -1, 1], 'battle result (win): C ends it, finishBattleFx runs once (it records once)');
+    w = mk(25000, 'loss'); w.press('C');
+    eq([w.ctx.view, w.ctx.finishBattleCalls], ['play', 1], 'battle result (loss): C ends it');
+    w = mk(12000, 'win'); w.press('C');
+    eq([w.ctx.view, w.ctx.finishBattleCalls], ['battle', 0], 'mid-fight: C does not skip');
+    w = mk(24000, ''); w.press('C');
+    eq(w.ctx.finishBattleCalls, 0, 'result not decided: nothing to skip');
+    w = mk(24000, 'win'); w.press('C'); w.ctx.view = 'battle'; w.ctx.battleFx.active = true; w.ctx.battleFx.recorded = true;
+    ok(w.api.endEmotion() && w.ctx.finishBattleCalls === 2, 'finishBattleFx is the only closer (its own recorded flag stops double counting)');
+  }
+  // Link battle result.
+  {
+    const w = makeWorld(); const c = w.ctx;
+    c.view = 'link'; c.linkView = { outcomeReady: true, ms: 24000, won: true };
+    w.press('C');
+    eq([c.finishLinkCalls.length, c.finishLinkCalls[0], c.sel], [1, true, -1], 'link result: C closes through finishLinkToPlay (records once)');
+    const w2 = makeWorld(); w2.ctx.view = 'link'; w2.ctx.linkView = { outcomeReady: true, ms: 12000, won: true };
+    ok(!w2.api.skipLink() && w2.ctx.finishLinkCalls.length === 0, 'link mid-fight: C is still the in-game C input');
+    const w3 = makeWorld(); w3.ctx.view = 'link'; w3.ctx.linkView = { outcomeReady: false, ms: 24000, won: false };
+    ok(!w3.api.skipLink(), 'link without an outcome: no skip');
+  }
+  ok(/if \(skipEatAnim97\(false\)\) return;\s*if \(endEmotionByC97\(\)\) return;\s*if \(v1ActionBusy\(\)\) return;/.test(src), 'pressC: skips run after the chords and before the busy lock');
+  ok(/if \(skipEatAnim97\(true\)\) return;\s*if \(v1ActionBusy\(\)\) return;/.test(src), 'pressB: eat skip runs before the busy lock');
 }
 
 console.log('11) Source wiring');

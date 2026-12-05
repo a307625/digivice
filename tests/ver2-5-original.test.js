@@ -143,9 +143,9 @@ function varBlock(name, endMark) {
 
 console.log('3) Ver.2-5 training scene');
 const T = (() => {
-  const code = varBlock('V25_MODES', '\n') + varBlock('V25 =', '};\n') + varBlock('V25_BAG', '];\n') +
+  const code = varBlock('TRAIN_SHOT_SPEED', '\n') + varBlock('V25_MODES', '\n') + varBlock('V25 =', '};\n') + varBlock('V25_BAG', '];\n') +
     varBlock('V25_MASH_BY_STAGE', '\n') +
-    ['v25MashNeed', 'v25Level', 'ver25TrainScene', 'ver25PhaseMs', 'ver25NextPhase', 'beginVer25Shot', 'ver25TrainTick', 'ver1CancelLocked', 'resolveTrain', 'trainInput', 'v1IdleHome']
+    ['clamp01', 'lerp', 'v25MashNeed', 'v25Level', 'ver25TrainScene', 'ver25PhaseMs', 'ver25NextPhase', 'beginVer25Shot', 'ver25TrainTick', 'ver1CancelLocked', 'resolveTrain', 'trainInput', 'v1IdleHome']
       .map(fn).join('\n') + `
   this.api = { scene: ver25TrainScene, tick: ver25TrainTick, resolve: resolveTrain, input: trainInput,
     cancelLocked: ver1CancelLocked, idle: v1IdleHome, V25: V25, need: v25MashNeed };
@@ -188,13 +188,14 @@ for (const v of [2, 3, 4, 5]) {
     ok(sc.some((e) => e.kind === 'bar' && e.level === 6), `Ver.${v}: segmented Power bar at level 6`);
   }
   // Scene layout.
-  const shot = A.scene(mode, 'shot', 0, 10, true);
+  const shot = A.scene(mode, 'shot', 600, 10, true);
   ok(shot.some((e) => e.kind === 'target' && e.col === 0) && shot.some((e) => e.kind === 'mon' && e.x === 16 && e.frame === 'attack' && e.flip === false),
     `Ver.${v}: target on the LEFT, Digimon on the RIGHT facing left (Ver.2 manual)`);
-  eq([A.scene(mode, 'shot', 0).find((e) => e.kind === 'shot').col, A.scene(mode, 'shot', 600).find((e) => e.kind === 'shot').col], [12, 8], `Ver.${v}: shot flies right → left`);
+  ok(!A.scene(mode, 'shot', 0).some((e) => e.kind === 'shot') && A.scene(mode, 'shot', 0).some((e) => e.kind === 'mon' && e.frame === 'idle0'), `Ver.${v}: first 0.5 s the Digimon holds still, no shot yet`);
+  eq([A.scene(mode, 'shot', 500).find((e) => e.kind === 'shot').col, A.scene(mode, 'shot', 500 + A.V25.shot).find((e) => e.kind === 'shot').col], [12, 8], `Ver.${v}: shot flies right → left (col 12 → 8)`);
   eq([A.scene(mode, 'burst', 0)[0].dark, A.scene(mode, 'burst', 600)[0].dark], [false, true], `Ver.${v}: hit mark light, then dark`);
   ok(A.scene(mode, 'broken', 0).some((e) => e.kind === 'target' && e.frame === 'broken'), `Ver.${v}: success breaks the target`);
-  ok(A.scene(mode, 'miss', 0).some((e) => e.kind === 'target' && e.frame === 'idle0') && A.scene(mode, 'miss', 0).some((e) => e.kind === 'mon' && e.frame === 'angry'), `Ver.${v}: miss leaves the target, Digimon angry`);
+  ok(A.scene(mode, 'miss', 0).some((e) => e.kind === 'target' && e.frame === 'idle0') && A.scene(mode, 'miss', 0).some((e) => e.kind === 'mon' && e.frame === 'idle0') && !A.scene(mode, 'miss', 500).some((e) => e.kind === 'mon' && e.frame === 'angry'), `Ver.${v}: miss leaves the target, Digimon stands (v176: the angry shout is the 4-time end pose)`);
 
   if (mode !== 'mash') {
     // Timing: one 10 % step per STEP ms; wraps after full.
@@ -209,9 +210,9 @@ for (const v of [2, 3, 4, 5]) {
     A.input('B');
     eq([t.done, t.success, t.phase], [true, false, 'shot'], `Ver.${v}: stop at 90 % → miss`);
     eq(T.finished, [[false, true]], `Ver.${v}: miss is reported to the engine as an attempt`);
-    ok(A.cancelLocked(), `Ver.${v}: C is ignored during the scene`);
+    ok(A.cancelLocked(), `Ver.${v}: the old C lock still holds for the training handler; pressC ends the finish scene earlier (ver1-button-lock section 12)`);
     run(1000 + 1000 + 20);
-    ok(T.log.some((e) => e.pose === 'angry' && e.extra === 'train') && T.sb.view === 'play', `Ver.${v}: miss → angry pose, back home`);
+    ok(T.log.some((e) => e.pose === 'angry' && e.extra === 'train' && e.ms === 4000) && T.sb.view === 'play', `Ver.${v}: miss → angry pose (4 shouts = 4000 ms), back home`);
     // Stop full → win.
     t = freshTrain(mode); t.level = 10;
     A.input(v === 4 ? 'A' : 'B');

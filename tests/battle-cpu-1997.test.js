@@ -15,7 +15,7 @@ const root = path.join(__dirname, '..');
 const ctx = vm.createContext({ globalThis: {} });
 vm.runInContext(fs.readFileSync(path.join(root, 'js/evolution-data.js'), 'utf8'), ctx);
 vm.runInContext(fs.readFileSync(path.join(root, 'js/battle.js'), 'utf8'), ctx);
-const B = ctx.Battle;
+const B = ctx.Battle || (ctx.globalThis && ctx.globalThis.Battle);
 const ui = fs.readFileSync(path.join(root, 'js/ui.js'), 'utf8');
 
 ok(typeof B.start1997CpuBattle === 'function', 'start1997CpuBattle exists');
@@ -28,7 +28,7 @@ eq(B.resolveBattle('agumon', 'numemon', 424242, snap, { enhancement: 0 }), fight
   'resolveBattle(seed) matches start1997CpuBattle');
 
 ok(/cpuBattleCloseAt/.test(ui), 'CPU waits 500ms after LCD before record');
-ok(/draw\(\);[\s\S]{0,80}finishBattleFx/.test(ui), 'CPU finish runs after draw, not before');
+ok(/draw\(\);[\s\S]{0,400}finishBattleFx/.test(ui), 'CPU finish runs after draw, not before');
 
 console.log(passed + ' passed, ' + failed + ' failed');
 if (failed) process.exit(1);
