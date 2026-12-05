@@ -71,8 +71,11 @@ console.log('2) Ver.2-5 targets: 8x16 COLOR glyphs, user PNG override still firs
       const g = G[nm];
       ok(g && g.w === 8 && g.h === 16 && g.frames.idle0.length === 16 && g.frames.idle0.every((r) => r.length === 8), nm + ' is 8x16');
       ok(g.frames.idle0.every((r) => [...r].every((ch) => +ch < g.pal.length)), nm + ' uses only its palette');
-      ok(want[id].every((c) => g.pal.indexOf(c) > 0), nm + ' carries the photo colours ' + want[id].join(' '));
-      ok(/^v179-/.test(g.src), nm + ' is the v179 redraw');
+      // v180: Ver.2/4/5 broken frames were redrawn from the broken photos
+      // (tests/v180-broken-targets.test.js); the Ver.5 stump has its own palette.
+      const v180 = nm !== id && id !== 'train_v3';
+      if (!(v180 && id === 'train_v5')) ok(want[id].every((c) => g.pal.indexOf(c) > 0), nm + ' carries the photo colours ' + want[id].join(' '));
+      ok((v180 ? /^v180-/ : /^v179-/).test(g.src), nm + (v180 ? ' is the v180 photo redraw' : ' is the v179 redraw'));
     }
     const rows = G[id].frames.idle0;
     ok(rows.some((r) => r.charAt(7) !== '0'), id + ': reaches col 7, so the shot (col 8) lands on its right edge');

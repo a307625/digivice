@@ -9,7 +9,7 @@
  * - Only same-origin, non-redirected, 200 'basic' responses are cached.
  * - Old caches are deleted only after the new one is complete.
  */
-var CACHE = 'digivice-v179'; // v179: Ver.2-5 COLOR training targets + Digimon at col 24 (shot 16 -> 8), COLOR poop blink, 1997 flush sweep pushes objects, empty flush allowed
+var CACHE = 'digivice-v180'; // v180: Ver.2/4/5 broken training targets from the COLOR photos; 1997 emotions back to 4 times (EMO97 8 beats)
 var APP_SHELL = './index.html';
 var ASSETS = [
   './',
