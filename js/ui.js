@@ -1050,11 +1050,17 @@
     if (!state && !flushAnim.on) return;
     var n = poopCount();
     if (n <= 0) return;
-    var v1f = flushAnim.on && is1997Brick();
+    var v97 = is1997Brick();
+    var v1f = flushAnim.on && v97;
     var off = (flushAnim.on && !v1f) ? flushAnim.off : 0;
     // Sitting poop wiggles. During a flush the scroll is the motion;
     // mirroring the wave makes the water flip instead of flow.
-    var flip = !flushAnim.on && (animTick() % 2) === 1;
+    // v179 (1997): the pile never mirrors; frame A / B swap the stink dots
+    // and highlights. A flush freezes the frame it started on.
+    var flip = !v97 && !flushAnim.on && (animTick() % 2) === 1;
+    var phase97 = v1f ? (flushAnim.poopPhase || 0) : (animTick() % 2);
+    var name97 = phase97 ? 'poop97b' : 'poop97';
+    var wave97 = v1f ? flush97WaveCol() : FW;
     var pw = 8;
     var cols = Math.ceil(n / 2);
     var i, c, t, x, y, wy;
@@ -1064,7 +1070,12 @@
       y = ((i % 2 === 0) ? pw : 0) + off;
       // 1997 piles use DMC sprite 533 (the brown stack on the COLOR glass).
       // The shared poop cell is near-black ink on a colour brick.
-      if (y < FH) blitItem(is1997Brick() ? 'poop97' : 'poop', fx(x), fy(y), ITEM, flip);
+      // v179: a 1997 pile stays put until the wave front reaches its right
+      // edge, then rides in front of the wave off the left edge.
+      if (v1f) x = Math.min(x, wave97 - pw);
+      if (v1f && x <= -pw) continue;
+      if (v97) glyph97(name97);
+      if (y < FH) blitItem(v97 ? name97 : 'poop', fx(x), fy(y), ITEM, flip);
     }
     if (!flushAnim.on || v1f) return;
     for (c = 0; c < cols; c++) {
@@ -1188,7 +1199,19 @@
       fr = 'lose';
       flip = false;
     }
-    drawMonAt(mx, my, fr, flip);
+    // v179 (1997 flush): the screen is frozen on the frame the flush started
+    // with; the Digimon waits until the wave front reaches its right edge,
+    // then rides in front of the wave off the left edge. It is back only
+    // after the sweep (the cheer, or the plain stand when asleep / empty).
+    var monGone = false;
+    if (v1 && flushAnim.on) {
+      if (flushAnim.fr) fr = flushAnim.fr;
+      var col0 = Math.round((mx - fx(0)) / DOT);
+      var colW = Math.min(col0, flush97WaveCol() - monW);
+      mx = fx(colW);
+      monGone = colW <= -monW;
+    }
+    if (!monGone) drawMonAt(mx, my, fr, flip);
     // v96 (1997): injury skull, DMC dark skull, top-right corner, blinking.
     // A fight applies the injury at the start, but the skull waits until the
     // win/loss face on the home screen has finished.
@@ -1586,12 +1609,32 @@
     mashMs: 5000,
     shotNear: 500,
     shotHold: 500, // 發射前怪獸不動 0.5 秒
-    shot: Math.round(4 / TRAIN_SHOT_SPEED), // 4 格 ÷ 0.012 格/ms = 333 ms
+    shot: Math.round(8 / TRAIN_SHOT_SPEED), // v179: default Ver.2 flight, 8 格 ÷ 0.012 格/ms = 667 ms (see V25_LAYOUT)
     burst: 1000,
     broken: 1000,
     miss: 1000,
     pose: EMO97_MS
   };
+  /* v179: per-version layout, measured on the Digital Monster COLOR photos
+     (Ver.2 sandbag, Ver.3 brick wall, Ver.4 rock, Ver.5 tree). The target
+     fills cols 0-7; the Digimon's 16-dot cell starts at col 24, so only its
+     front half is on the glass. The shot (8 dots wide) starts right in front
+     of the Digimon (mon - 8) and stops on the target's right edge, so the
+     flight time follows the distance at TRAIN_SHOT_SPEED. Change mon /
+     target here and the shot start, end and time all follow. */
+  var V25_LAYOUT = {
+    2: { mon: 24, target: 0, targetW: 8 },
+    3: { mon: 24, target: 0, targetW: 8 },
+    4: { mon: 24, target: 0, targetW: 8 },
+    5: { mon: 24, target: 0, targetW: 8 }
+  };
+  function v25Layout(mode) {
+    var L = V25_LAYOUT[V25_MODES[mode]] || V25_LAYOUT[2];
+    var from = L.mon - 8;
+    var to = L.target + L.targetW;
+    return { mon: L.mon, target: L.target, from: from, to: to,
+      shotMs: Math.round(Math.max(0, from - to) / TRAIN_SHOT_SPEED) };
+  }
   var V25_BAG = ['00011000', '00011000', '00111100', '01111110', '01000010', '01000010', '01000010', '01000010',
     '01000010', '01000010', '01000010', '01000010', '01000010', '01111110', '00111100', '00000000'];
   /* v101 (Eric: Ver.3 uses the colour-version rule): fill the meter with B
@@ -1622,34 +1665,35 @@
       }
       return o;
     }
+    var lay = v25Layout(mode);
     if (phase === 'shot') {
-      o.push({ kind: 'target', frame: 'idle0', col: 0 });
+      o.push({ kind: 'target', frame: 'idle0', col: lay.target });
       if (ms < V25.shotHold) {
-        // 前 1 秒：怪獸保持靜止，尚未發射
-        o.push({ kind: 'mon', x: 16, frame: 'idle0', flip: false });
+        // 前 0.5 秒：怪獸保持靜止，尚未發射
+        o.push({ kind: 'mon', x: lay.mon, frame: 'idle0', flip: false });
       } else {
-        // 1 秒後：怪獸進入 attack 並發射子彈
+        // 0.5 秒後：怪獸進入 attack，子彈從怪獸前方飛到目標右緣
         var flyMs = ms - V25.shotHold;
-        var u = clamp01(flyMs / V25.shot);
-        var shotCol = lerp(12, 8, u);
-        o.push({ kind: 'mon', x: 16, frame: 'attack', flip: false });
+        var u = clamp01(flyMs / Math.max(1, lay.shotMs));
+        var shotCol = lerp(lay.from, lay.to, u);
+        o.push({ kind: 'mon', x: lay.mon, frame: 'attack', flip: false });
         o.push({ kind: 'shot', col: shotCol, row: 4 });
       }
     } else if (phase === 'burst') {
       o.push({ kind: 'burst', dark: (Math.floor(ms / 500) % 2) === 1 });
     } else if (phase === 'broken') {
-      o.push({ kind: 'target', frame: 'broken', col: 0 });
-      o.push({ kind: 'mon', x: 16, frame: 'idle0', flip: false });
+      o.push({ kind: 'target', frame: 'broken', col: lay.target });
+      o.push({ kind: 'mon', x: lay.mon, frame: 'idle0', flip: false });
     } else if (phase === 'miss') {
-      o.push({ kind: 'target', frame: 'idle0', col: 0 });
-      // v176: the angry face belongs to the 4-time end pose that follows, so the
-      // 1 s miss scene itself keeps the Digimon standing (else it would be a 5th shout).
-      o.push({ kind: 'mon', x: 16, frame: 'idle0', flip: false });
+      o.push({ kind: 'target', frame: 'idle0', col: lay.target });
+      // v176: the angry face belongs to the 3-time end pose that follows, so the
+      // 1 s miss scene itself keeps the Digimon standing (else it would be a 4th shout).
+      o.push({ kind: 'mon', x: lay.mon, frame: 'idle0', flip: false });
     }
     return o;
   }
-  function ver25PhaseMs(phase) {
-    if (phase === 'shot') return V25.shotHold + V25.shot;
+  function ver25PhaseMs(phase, mode) {
+    if (phase === 'shot') return V25.shotHold + (mode ? v25Layout(mode).shotMs : V25.shot);
     if (phase === 'burst') return V25.burst;
     if (phase === 'broken') return V25.broken;
     if (phase === 'miss') return V25.miss;
@@ -1740,7 +1784,7 @@
       return;
     }
     if (!train.phase || train.phase === 'end') return;
-    if (now - (train.phaseAt || now) < ver25PhaseMs(train.phase)) return;
+    if (now - (train.phaseAt || now) < ver25PhaseMs(train.phase, train.mode)) return;
     var next = ver25NextPhase(train.phase, train.success);
     train.phase = next;
     train.phaseAt = now;
@@ -2368,66 +2412,75 @@
     wave97: { w: 8, h: 16, pal: ['#00000000', '#295dd6ff', '#3a8af7ff', '#def7ffff'],
       frames: { idle0: ['00123200', '01232000', '12320000', '01232000', '00123200', '01232000', '12320000', '01232000',
         '00123200', '01232000', '12320000', '01232000', '00123200', '01232000', '12320000', '01232000'] }, src: 'dmc-color-534' },
-    poop97: { w: 8, h: 8, pal: ['#00000000', '#6b5931ff', '#6b5a31ff', '#211508ff', '#312110ff', '#ded7ceff'],
-      frames: { idle0: ['00000001', '01000010', '12000001', '01030000', '00032000', '00034200', '03422320', '03423320'] }, src: 'dmc-color-533' },
-    // Ver.2-5 1997 training targets (8x16, left slot cols 0-7):
-    // Ver.2 hanging punching bag, Ver.3 brick wall, Ver.4 boulder, Ver.5 log tower.
-    train_v2: { w: 8, h: 16, pal: ['#00000000', '#1a1c16ff', '#6a3018ff', '#c05028ff', '#e88850ff', '#8a94a0ff'],
+    // v179: COLOR-device photos: an 8-wide brown pile, tip left of centre,
+    // two white highlights, tan stink dots that jump between two places
+    // (frame A / B at 2 Hz). The pile itself does not mirror.
+    poop97: { w: 8, h: 8, pal: ['#00000000', '#6e4a34ff', '#4e3222ff', '#f6efeaff', '#bfa078ff'],
+      frames: { idle0: ['40000040', '04000004', '40020040', '00021000', '00113100', '00111110', '01311111', '01111111'] }, src: 'v179-poop-color-a' },
+    poop97b: { w: 8, h: 8, pal: ['#00000000', '#6e4a34ff', '#4e3222ff', '#f6efeaff', '#bfa078ff'],
+      frames: { idle0: ['04000004', '40000040', '04020004', '00021000', '00113100', '00111310', '01111111', '01111111'] }, src: 'v179-poop-color-b' },
+    // Ver.2-5 1997 training targets (8x16, left slot cols 0-7), v179 redrawn
+    // from the Digital Monster COLOR photos: Ver.2 red sandbag (knob on top,
+    // pink highlight, dark-red right side), Ver.3 khaki brick wall (dark
+    // mortar, 5 courses), Ver.4 yellow / olive rock (flat left, rounded top
+    // right), Ver.5 tree (green crown, olive trunk on a wider foot).
+    // A user PNG assets/user-sprites/dm1997/train_v<N>_<frame>.png still wins.
+    train_v2: { w: 8, h: 16, pal: ['#00000000', '#5a1420ff', '#d8283aff', '#f88ca0ff', '#a8182aff', '#7a1424ff', '#e0c890ff'],
       frames: { idle0: [
-        '00015000', '00051000', '00155100', '01433320',
-        '01433320', '01222220', '01443320', '01443320',
-        '01433320', '01433320', '01222220', '01433320',
-        '01333220', '00122100', '00000000', '00000000'
-      ] }, src: 'v2-sandbag' },
-    train_v2_broken: { w: 8, h: 16, pal: ['#00000000', '#1a1c16ff', '#6a3018ff', '#c05028ff', '#e88850ff', '#8a94a0ff'],
+        '00000000', '00001000', '00222240', '02333224',
+        '02322224', '02322224', '02322224', '02322224',
+        '02222224', '02222224', '02222224', '02222224',
+        '02222224', '02222244', '02222444', '00444450'
+      ] }, src: 'v179-v2-sandbag-color' },
+    train_v2_broken: { w: 8, h: 16, pal: ['#00000000', '#5a1420ff', '#d8283aff', '#f88ca0ff', '#a8182aff', '#7a1424ff', '#e0c890ff'],
       frames: { idle0: [
-        '00015000', '00051000', '00155100', '00120100',
-        '00000000', '00000000', '00000000', '00000000',
-        '00000000', '01001000', '01200210', '01430320',
-        '01433220', '01222210', '01322121', '00111100'
-      ] }, src: 'v2-sandbag-broken' },
-    train_v3: { w: 8, h: 16, pal: ['#00000000', '#1a1c16ff', '#7a2c1cff', '#b84830ff', '#e07858ff', '#d8ccb8ff'],
+        '00000000', '00001000', '00222240', '02302024',
+        '00200004', '00000000', '00000000', '00000000',
+        '00000000', '00000000', '02002040', '02202224',
+        '02222224', '02222244', '62222444', '66444456'
+      ] }, src: 'v179-v2-sandbag-broken' },
+    train_v3: { w: 8, h: 16, pal: ['#00000000', '#4a3a12ff', '#bba65aff', '#d6c681ff'],
       frames: { idle0: [
-        '00000000', '01111110', '01435431', '01325321',
-        '01555551', '01354351', '01253251', '01555551',
-        '01435431', '01325321', '01555551', '01354351',
-        '01253251', '01555551', '01435431', '01111111'
-      ] }, src: 'v3-bricks' },
-    train_v3_broken: { w: 8, h: 16, pal: ['#00000000', '#1a1c16ff', '#7a2c1cff', '#b84830ff', '#e07858ff', '#d8ccb8ff'],
-      frames: { idle0: [
-        '00000000', '00000000', '00000000', '00000000',
-        '00000000', '00000000', '00000000', '00000000',
-        '00000000', '01410000', '01210141', '01510121',
-        '01431151', '01321431', '01225321', '01111111'
-      ] }, src: 'v3-bricks-broken' },
-    train_v4: { w: 8, h: 16, pal: ['#00000000', '#1a1c16ff', '#4a525cff', '#7c8694ff', '#b8c2ceff', '#30363eff'],
-      frames: { idle0: [
-        '00000000', '00011000', '00144100', '01443210',
-        '01433221', '01335321', '14353321', '14333221',
-        '13325221', '13222521', '13222221', '12252221',
-        '12222251', '01222210', '01522510', '00111100'
-      ] }, src: 'v4-rock' },
-    train_v4_broken: { w: 8, h: 16, pal: ['#00000000', '#1a1c16ff', '#4a525cff', '#7c8694ff', '#b8c2ceff', '#30363eff'],
+        '11111111', '13333131', '12222121', '11111111',
+        '13133331', '12122221', '11111111', '13333131',
+        '12222121', '11111111', '13133331', '12122221',
+        '11111111', '13333131', '12222121', '11111111'
+      ] }, src: 'v179-v3-brick-wall-color' },
+    train_v3_broken: { w: 8, h: 16, pal: ['#00000000', '#4a3a12ff', '#bba65aff', '#d6c681ff'],
       frames: { idle0: [
         '00000000', '00000000', '00000000', '00000000',
         '00000000', '00000000', '00000000', '00000000',
-        '00000000', '00000000', '01100000', '01410110',
-        '14311431', '13211321', '12510121', '01100010'
-      ] }, src: 'v4-rock-broken' },
-    train_v5: { w: 8, h: 16, pal: ['#00000000', '#1a1c16ff', '#4a2810ff', '#7a4824ff', '#a86a38ff', '#3a8430ff'],
+        '00000000', '01100000', '13110110', '12121131',
+        '11111111', '13333131', '12222121', '11111111'
+      ] }, src: 'v179-v3-brick-wall-broken' },
+    train_v4: { w: 8, h: 16, pal: ['#00000000', '#8a7428ff', '#cdb44cff', '#e6d470ff', '#f6eca8ff', '#a89032ff'],
       frames: { idle0: [
-        '00155100', '01555510', '01433210', '01423210',
-        '01433210', '01432215', '01423210', '01433210',
-        '01432210', '01423210', '01433210', '01432210',
-        '01423210', '01433221', '14332221', '11111111'
-      ] }, src: 'v5-tree' },
-    train_v5_broken: { w: 8, h: 16, pal: ['#00000000', '#1a1c16ff', '#4a2810ff', '#7a4824ff', '#a86a38ff', '#3a8430ff'],
+        '00000000', '33320000', '43332000', '44332100',
+        '43432210', '34332210', '33435221', '43325221',
+        '33352521', '23325221', '32352521', '23232521',
+        '32325221', '25232521', '22525251', '15151511'
+      ] }, src: 'v179-v4-rock-color' },
+    train_v4_broken: { w: 8, h: 16, pal: ['#00000000', '#8a7428ff', '#cdb44cff', '#e6d470ff', '#f6eca8ff', '#a89032ff'],
       frames: { idle0: [
         '00000000', '00000000', '00000000', '00000000',
         '00000000', '00000000', '00000000', '00000000',
-        '00000000', '00000000', '01001000', '01401200',
-        '01433210', '01423221', '14332221', '11111111'
-      ] }, src: 'v5-tree-broken' }
+        '00000000', '00000000', '00000000', '33200000',
+        '43210320', '33520431', '25213321', '11511511'
+      ] }, src: 'v179-v4-rock-broken' },
+    train_v5: { w: 8, h: 16, pal: ['#00000000', '#1c6a1eff', '#3ea834ff', '#8ee050ff', '#b49c46ff', '#6a5622ff', '#dcc878ff'],
+      frames: { idle0: [
+        '00122100', '01223310', '12223321', '12222331',
+        '12222321', '12222231', '12222221', '12222221',
+        '12222221', '12222221', '01222210', '00111100',
+        '00564500', '00564500', '05444450', '00555500'
+      ] }, src: 'v179-v5-tree-color' },
+    train_v5_broken: { w: 8, h: 16, pal: ['#00000000', '#1c6a1eff', '#3ea834ff', '#8ee050ff', '#b49c46ff', '#6a5622ff', '#dcc878ff'],
+      frames: { idle0: [
+        '00000000', '00000000', '00000000', '00000000',
+        '00000000', '00000000', '00000000', '00000000',
+        '00000000', '00000000', '00000000', '00050500',
+        '00564500', '00564500', '25444450', '22555522'
+      ] }, src: 'v179-v5-tree-broken' }
   };
   function registerGlyphs97() {
     var I = items();
@@ -3629,11 +3682,18 @@
   function doFlush() {
     if (!state || state.dead) return;
     var n = state.poop || 0;
-    if (n <= 0) { playPose('refuse', 900); return; }
+    var v97 = is1997Brick();
+    if (n <= 0 && !v97) { playPose('refuse', 900); return; }
     // asleep (lights on or off) when it starts: the pile is cleaned but there is no cheer.
-    flushAnim = { on: true, t: 0, n: n, off: 0, asleep: !!state.sleeping };
-    window.Engine.flush(state);
-    persist();
+    // v179 (1997): an empty flush is allowed: the same frozen screen and
+    // sweep washes the Digimon away, but nothing is cleaned, no stat or care
+    // count changes, and there is no cheer (only a flush with poop cleans).
+    flushAnim = { on: true, t: 0, n: n, off: 0, asleep: !!state.sleeping, empty: n <= 0,
+      fr: monFrame(), poopPhase: animTick() % 2 };
+    if (n > 0) {
+      window.Engine.flush(state);
+      persist();
+    }
   }
 
   function doLights() {
@@ -4358,7 +4418,8 @@
           if (state && !state.dead) {
             if (v1fl) {
               // v176: no happy + sun after flushing while asleep.
-              if (!flushAnim.asleep && !state.sleeping) playPose('happy', FLUSH97_HAPPY_MS, 'flush');
+              // v179: an empty flush cleaned nothing, so no cheer either.
+              if (!flushAnim.asleep && !state.sleeping && !flushAnim.empty) playPose('happy', FLUSH97_HAPPY_MS, 'flush');
             }
             else playPose('happy', 2000);
           }
@@ -5501,6 +5562,7 @@
         if (o.battleFx) { for (var b in o.battleFx) battleFx[b] = o.battleFx[b]; }
         if (o.pose) playPose(o.pose.name, o.pose.ms || 600000, o.pose.extra);
         if (o.eatAnim) eatAnim = o.eatAnim;
+        if (o.flushAnim) flushAnim = o.flushAnim;
         if ('walkX' in o) walk.x = o.walkX;
         if ('animAt' in o) shotAnimAt = o.animAt;
         draw();
@@ -5521,6 +5583,7 @@
       },
       walkX: function () { return walk.x; },
       trainGen: function () { return trainGen; },
+      v25Timing: function () { var L = v25Layout(train.mode || 'meter'); return { hold: V25.shotHold, shot: L.shotMs, layout: L }; },
       nextTrainGen: nextTrainGen,
       scheduleTrainResultPose: scheduleTrainResultPose,
       attackItem: attackItem,

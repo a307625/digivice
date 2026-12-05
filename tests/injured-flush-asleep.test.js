@@ -106,7 +106,7 @@ console.log('3) Flush while asleep: cleans, no happy + sun');
       FLUSH97_MS: 30, FLUSH97_STEPS: 40, FLUSH_MS: 60, FLUSH97_HAPPY_MS: 3000,
       window: { Engine }, persist() {},
       playPose(n, ms, extra) { w.poses.push([n, ms, extra]); },
-      is1997Brick: () => family !== 'dm20'
+      is1997Brick: () => family !== 'dm20', monFrame: () => 'idle0', animTick: () => 0
     };
     vm.createContext(sb);
     vm.runInContext(doFlushSrc + '\nthis.doFlush = doFlush;', sb);
@@ -124,14 +124,14 @@ console.log('3) Flush while asleep: cleans, no happy + sun');
     r = run(true, lights);
     eq([r.piles, r.on, r.poses.length], [0, false, 0], 'asleep, lights ' + (lights ? 'on' : 'off') + ': cleaned normally, NO cheer');
   }
-  ok(/flushAnim = \{ on: true, t: 0, n: n, off: 0, asleep: !!state\.sleeping \};/.test(src), 'doFlush records the sleep state at the start');
-  ok(/if \(!flushAnim\.asleep && !state\.sleeping\) playPose\('happy', FLUSH97_HAPPY_MS, 'flush'\)/.test(src), 'the cheer is skipped when asleep at the start or at the end');
+  ok(/flushAnim = \{ on: true, t: 0, n: n, off: 0, asleep: !!state\.sleeping, empty: n <= 0,/.test(src), 'doFlush records the sleep state at the start');
+  ok(/if \(!flushAnim\.asleep && !state\.sleeping && !flushAnim\.empty\) playPose\('happy', FLUSH97_HAPPY_MS, 'flush'\)/.test(src), 'the cheer is skipped when asleep at the start or at the end (v179: and after an empty flush)');
 }
 
 console.log('1) Ver.2-5 miss scene: no angry face (the angry shout is the 3-time end pose)');
 {
   const m = src.match(/function ver25TrainScene\([^)]*\) \{[\s\S]*?\n  \}/)[0];
-  const pre = 'var V25 = { shotHold: 500, shot: 333 }; function clamp01(v){return v<0?0:v>1?1:v;} function lerp(a,b,t){return a+(b-a)*t;}';
+  const pre = 'var V25 = { shotHold: 500, shot: 667 }; function v25Layout(){return { mon: 24, target: 0, from: 16, to: 8, shotMs: 667 };} function clamp01(v){return v<0?0:v>1?1:v;} function lerp(a,b,t){return a+(b-a)*t;}';
   const scene = new Function(pre + m + '; return ver25TrainScene;')();
   for (const ms of [0, 250, 500, 750, 999]) {
     const mon = scene('meter', 'miss', ms, 9, false).filter((e) => e.kind === 'mon');
