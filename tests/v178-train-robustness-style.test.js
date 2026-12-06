@@ -121,7 +121,7 @@ console.log('3) Koromon bubbles use ui.js presentation, not a rewrite of attack-
 
 console.log('4) ver1TrainScene: one bubble in the aimed lane, a stacked pair only in the intro');
 {
-  const consts = (ui.match(/var EMO97_BEAT_MS = [^;]*;/) || [''])[0] + (ui.match(/var EMO97_BEATS = [^;]*;/) || [''])[0] + (ui.match(/var EMO97_MS = [^;]*;/) || [''])[0] + (ui.match(/var TRAIN_SHOT_SPEED = [^;]*;/) || [''])[0] + 'var train = { round: 2, lastRoundWin: true };' + ['clamp01', 'lerp'].map((n) => ui.match(new RegExp('function ' + n + '\\([^)]*\\) \\{[\\s\\S]*?\\n  \\}'))[0]).join('\n') + (ui.match(/var V1T = \{[\s\S]*?\};/) || [''])[0] + (ui.match(/var V1_SLOT = \{[^}]*\};/) || [''])[0];
+  const consts = (ui.match(/var EMO97_BEAT_MS = [^;]*;/) || [''])[0] + (ui.match(/var EMO97_BEATS = [^;]*;/) || [''])[0] + (ui.match(/var EMO97_MS = [^;]*;/) || [''])[0] + (ui.match(/var TRAIN_SHOT_SPEED = [^;]*;/) || [''])[0] + 'var train = { round: 2, lastRoundWin: true };' + ['clamp01', 'lerp', 'shotDot97'].map((n) => ui.match(new RegExp('function ' + n + '\\([^)]*\\) \\{[\\s\\S]*?\\n  \\}'))[0]).join('\n') + (ui.match(/var V1T = \{[\s\S]*?\};/) || [''])[0] + (ui.match(/var V1_SLOT = \{[^}]*\};/) || [''])[0];
   const scene = fn('ver1TrainScene', consts);
   const shots = (ph, ms, attack, guard, hit, sprite) => scene(ph, ms, attack, guard, hit, 0, sprite).filter((e) => e.kind === 'shot');
   eq(shots('attack', 0, 1, 1, false, 'shot97Warm').length, 1, 'Agumon-style shot: one projectile');
@@ -157,7 +157,7 @@ console.log('5) SHIELD97 is the colour-device teardrop with a red cross, not the
 
 console.log('6) Ver.1 result left: v181 fixed you97 mark (was the monster at scale 1 in v178)');
 {
-  const consts = (ui.match(/var EMO97_BEAT_MS = [^;]*;/) || [''])[0] + (ui.match(/var EMO97_BEATS = [^;]*;/) || [''])[0] + (ui.match(/var EMO97_MS = [^;]*;/) || [''])[0] + (ui.match(/var TRAIN_SHOT_SPEED = [^;]*;/) || [''])[0] + 'var train = { round: 5, lastRoundWin: true };' + ['clamp01', 'lerp'].map((n) => ui.match(new RegExp('function ' + n + '\\([^)]*\\) \\{[\\s\\S]*?\\n  \\}'))[0]).join('\n') + (ui.match(/var V1T = \{[\s\S]*?\};/) || [''])[0] + (ui.match(/var V1_SLOT = \{[^}]*\};/) || [''])[0];
+  const consts = (ui.match(/var EMO97_BEAT_MS = [^;]*;/) || [''])[0] + (ui.match(/var EMO97_BEATS = [^;]*;/) || [''])[0] + (ui.match(/var EMO97_MS = [^;]*;/) || [''])[0] + (ui.match(/var TRAIN_SHOT_SPEED = [^;]*;/) || [''])[0] + 'var train = { round: 5, lastRoundWin: true };' + ['clamp01', 'lerp', 'shotDot97'].map((n) => ui.match(new RegExp('function ' + n + '\\([^)]*\\) \\{[\\s\\S]*?\\n  \\}'))[0]).join('\n') + (ui.match(/var V1T = \{[\s\S]*?\};/) || [''])[0] + (ui.match(/var V1_SLOT = \{[^}]*\};/) || [''])[0];
   const scene = fn('ver1TrainScene', consts);
   const o = scene('result', 0, 1, 1, false, 3);
   const mon = o.filter((e) => e.kind === 'resultMon');

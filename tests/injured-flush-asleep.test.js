@@ -131,7 +131,7 @@ console.log('3) Flush while asleep: cleans, no happy + sun');
 console.log('1) Ver.2-5 miss scene: no angry face (the angry shout is the 4-time end pose)');
 {
   const m = src.match(/function ver25TrainScene\([^)]*\) \{[\s\S]*?\n  \}/)[0];
-  const pre = 'var V25 = { shotHold: 500, shot: 667 }; function v25Layout(){return { mon: 24, target: 0, from: 16, to: 8, shotMs: 667 };} function clamp01(v){return v<0?0:v>1?1:v;} function lerp(a,b,t){return a+(b-a)*t;}';
+  const pre = 'var V25 = { shotHold: 500, shot: 667 }; function v25Layout(){return { mon: 24, target: 0, from: 16, to: 8, shotMs: 667 };} function clamp01(v){return v<0?0:v>1?1:v;} function lerp(a,b,t){return a+(b-a)*t;} function shotDot97(c,f,t){return t<f?Math.ceil(c-1e-6):Math.floor(c+1e-6);}';
   const scene = new Function(pre + m + '; return ver25TrainScene;')();
   for (const ms of [0, 250, 500, 750, 999]) {
     const mon = scene('meter', 'miss', ms, 9, false).filter((e) => e.kind === 'mon');

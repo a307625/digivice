@@ -25,7 +25,7 @@ function varSrc(name, end) { const a = ui.indexOf('  var ' + name); if (a < 0) t
 
 const layoutPrelude = varSrc('EMO97_BEAT_MS', '\n') + varSrc('EMO97_BEATS', '\n') + varSrc('EMO97_MS', '\n') + varSrc('TRAIN_SHOT_SPEED', '\n') +
   varSrc('V25_MODES', '\n') + varSrc('V25 =', '};\n') + varSrc('V25_LAYOUT', '};\n') +
-  ['clamp01', 'lerp', 'v25Layout', 'ver25TrainScene', 'ver25PhaseMs'].map(fnSrc).join('\n');
+  ['clamp01', 'lerp', 'shotDot97', 'v25Layout', 'ver25TrainScene', 'ver25PhaseMs'].map(fnSrc).join('\n');
 
 console.log('1) Ver.2-5: Digimon at col 24, shot from col 16 to the target right edge (col 8)');
 {

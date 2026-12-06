@@ -1789,7 +1789,7 @@
         // 0.5 秒後：怪獸進入 attack，子彈從怪獸前方飛到目標右緣
         var flyMs = ms - V25.shotHold;
         var u = clamp01(flyMs / Math.max(1, lay.shotMs));
-        var shotCol = lerp(lay.from, lay.to, u);
+        var shotCol = shotDot97(lerp(lay.from, lay.to, u), lay.from, lay.to);
         o.push({ kind: 'mon', x: lay.mon, frame: 'attack', flip: false });
         o.push({ kind: 'shot', col: shotCol, row: 4 });
       }
@@ -1976,6 +1976,19 @@
   function lerp(a, b, t) {
     return a + (b - a) * t;
   }
+  /* v181 (Eric t233u): 1997 attack shots move in whole LCD dots. The
+     interpolated column is rounded to the nearest dot (clamped to the flight
+     span), so the speed and the total flight time are unchanged: the shot
+     leaves its start cell half a dot-time in, and sits on the target edge /
+     shield for the last half dot-time before the hit, so it never looks
+     short of the target and never passes it. (Snapping toward the start
+     would show the end cell for 0 ms; snapping toward the end would arrive
+     a whole step early.) */
+  function shotDot97(col, from, to) {
+    var lo = Math.min(from, to), hi = Math.max(from, to);
+    var c = Math.round(col + (to < from ? -1e-9 : 1e-9));
+    return c < lo ? lo : (c > hi ? hi : c);
+  }
   var SHIELD97 = {
     w: 8,
     h: 8,
@@ -2134,8 +2147,8 @@
       var introHi = atkName === 'shot97Bubble' ? 3 : 0;
       var introLo = atkName === 'shot97Bubble' ? 9 : 8;
       for (var c = 16; c < 32; c += 8) {
-        o.push({ kind: 'shot', item: atkName, col: c + offset, row: introHi });
-        o.push({ kind: 'shot', item: atkName, col: c + offset, row: introLo });
+        o.push({ kind: 'shot', item: atkName, col: shotDot97(c + offset, c, c + 24), row: introHi });
+        o.push({ kind: 'shot', item: atkName, col: shotDot97(c + offset, c, c + 24), row: introLo });
       }
     } else if (phase === 'standoff') {
       o.push({ kind: 'mon', who: 'shadow', x: V1_SLOT.shadow, frame: 'idle0', flip: true });
@@ -2148,15 +2161,15 @@
       var shotCol = V1_SLOT.shotNear;
       if (hit) {
         if (ms < V1T.hitNear) {
-          shotCol = lerp(V1_SLOT.shotNear, V1_SLOT.shield, clamp01(ms / V1T.hitNear));
+          shotCol = shotDot97(lerp(V1_SLOT.shotNear, V1_SLOT.shield, clamp01(ms / V1T.hitNear)), V1_SLOT.shotNear, V1_SLOT.shield);
         } else {
-          shotCol = lerp(V1_SLOT.shield, V1_SLOT.shotFar, clamp01((ms - V1T.hitNear) / V1T.hitFar));
+          shotCol = shotDot97(lerp(V1_SLOT.shield, V1_SLOT.shotFar, clamp01((ms - V1T.hitNear) / V1T.hitFar)), V1_SLOT.shield, V1_SLOT.shotFar);
         }
       } else {
         var blockStopCol = V1_SLOT.shield + 8;
         var blockSpanMs = Math.max(1, V1T.hitNear || 500);
         var uBlock = clamp01(ms / blockSpanMs);
-        shotCol = lerp(V1_SLOT.shotNear, blockStopCol, uBlock);
+        shotCol = shotDot97(lerp(V1_SLOT.shotNear, blockStopCol, uBlock), V1_SLOT.shotNear, blockStopCol);
       }
       // One lane, same as every other species. The 5-dot bubble is nudged +1
       // so it sits in the middle of the 8-dot half (photo: low bubble in the grass).
@@ -2902,8 +2915,8 @@
     blitMon(self, fx(16), fy(0), MON, selfFr, false);
 
     var isRound4 = (round === 3);
-    var outCol = 8 - progress * 12;
-    var inCol = -4 + progress * 12;
+    var outCol = shotDot97(8 - progress * 12, 8, -4);   // v181: whole-dot steps
+    var inCol = shotDot97(-4 + progress * 12, -4, 8);
 
     if (ph === 'shot') {
       var selfAtk = attackItem(self);

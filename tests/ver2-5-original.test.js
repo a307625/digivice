@@ -145,7 +145,7 @@ console.log('3) Ver.2-5 training scene');
 const T = (() => {
   const code = varBlock('EMO97_BEAT_MS', '\n') + varBlock('EMO97_BEATS', '\n') + varBlock('EMO97_MS', '\n') + varBlock('TRAIN_SHOT_SPEED', '\n') + varBlock('V25_MODES', '\n') + varBlock('V25 =', '};\n') + varBlock('V25_LAYOUT', '};\n') + varBlock('V25_BAG', '];\n') +
     varBlock('V25_MASH_BY_STAGE', '\n') +
-    ['clamp01', 'lerp', 'v25Layout', 'v25MashNeed', 'v25Level', 'ver25TrainScene', 'ver25PhaseMs', 'ver25NextPhase', 'beginVer25Shot', 'ver25TrainTick', 'ver1CancelLocked', 'resolveTrain', 'trainInput', 'v1IdleHome']
+    ['clamp01', 'lerp', 'shotDot97', 'v25Layout', 'v25MashNeed', 'v25Level', 'ver25TrainScene', 'ver25PhaseMs', 'ver25NextPhase', 'beginVer25Shot', 'ver25TrainTick', 'ver1CancelLocked', 'resolveTrain', 'trainInput', 'v1IdleHome']
       .map(fn).join('\n') + `
   this.api = { scene: ver25TrainScene, tick: ver25TrainTick, resolve: resolveTrain, input: trainInput,
     cancelLocked: ver1CancelLocked, idle: v1IdleHome, V25: V25, need: v25MashNeed };

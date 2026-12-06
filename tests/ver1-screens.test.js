@@ -132,7 +132,7 @@ console.log('9) Ver.1 training: frame-by-frame layout vs the manual + real-devic
   eq(hit(1, 0), true, 'high attack vs low shield hits');
   eq(hit(0, 1), true, 'low attack vs high shield hits');
   eq(hit(1, 1), false, 'same height is blocked');
-  const consts = (ui.match(/var EMO97_BEAT_MS = [^;]*;/) || [''])[0] + (ui.match(/var EMO97_BEATS = [^;]*;/) || [''])[0] + (ui.match(/var EMO97_MS = [^;]*;/) || [''])[0] + 'var train = { round: 2, lastRoundWin: true };' + ['clamp01', 'lerp'].map((n) => ui.match(new RegExp('function ' + n + '\\([^)]*\\) \\{[\\s\\S]*?\\n  \\}'))[0]).join('\n') + (ui.match(/var TRAIN_SHOT_SPEED = [^;]*;/) || [''])[0] + (ui.match(/var V1T = \{[\s\S]*?\};/) || [''])[0] + (ui.match(/var V1_SLOT = \{[^}]*\};/) || [''])[0];
+  const consts = (ui.match(/var EMO97_BEAT_MS = [^;]*;/) || [''])[0] + (ui.match(/var EMO97_BEATS = [^;]*;/) || [''])[0] + (ui.match(/var EMO97_MS = [^;]*;/) || [''])[0] + 'var train = { round: 2, lastRoundWin: true };' + ['clamp01', 'lerp', 'shotDot97'].map((n) => ui.match(new RegExp('function ' + n + '\\([^)]*\\) \\{[\\s\\S]*?\\n  \\}'))[0]).join('\n') + (ui.match(/var TRAIN_SHOT_SPEED = [^;]*;/) || [''])[0] + (ui.match(/var V1T = \{[\s\S]*?\};/) || [''])[0] + (ui.match(/var V1_SLOT = \{[^}]*\};/) || [''])[0];
   ok(consts.length > 40, 'timing and slot tables exist');
   const ms = fn('ver1PhaseMs', consts);
   eq(ms('intro'), 1250, 'intro: 500 ms + three 250 ms slide steps');
@@ -237,8 +237,8 @@ console.log('10) 1997 battle: banner, four rounds, shot steps, suns / loss marks
   eq(ph(23500, true, false), 'result', 'result after four rounds');
   eq(ph(23500, false, false), 'hold', 'no corner marks until win or loss is known');
   ok(/ms97 >= BATTLE97_MS/.test(ui) && /var ms97 = battle97Clock\(\)/.test(ui), 'battle ends on the real-LCD clock');
-  ok(/var outCol = 8 - progress \* 12;/.test(ui) && /shotAt\(selfAtk, outCol, selfRow0, false\)/.test(ui), 'outgoing attack flies left and stays right-pointing');
-  ok(/var inCol = -4 \+ progress \* 12;/.test(ui) && /shotAt\(foeAtk, inCol, foeRow0, true\)/.test(ui), 'incoming attack flies right, flipped');
+  ok(/var outCol = shotDot97\(8 - progress \* 12, 8, -4\);/.test(ui) && /shotAt\(selfAtk, outCol, selfRow0, false\)/.test(ui), 'outgoing attack flies left and stays right-pointing');
+  ok(/var inCol = shotDot97\(-4 \+ progress \* 12, -4, 8\);/.test(ui) && /shotAt\(foeAtk, inCol, foeRow0, true\)/.test(ui), 'incoming attack flies right, flipped');
   ok(/selfAtk === 'shot97Bubble' \? 1 : 0/.test(ui) && /isRound4 && win && !loss/.test(ui) && /shotAt\(selfAtk, outCol, selfRow0 \+ 8, false\)/.test(ui), 'the winner fires a second shot on the fourth exchange');
   ok(/foeAtk === 'shot97Bubble' \? 1 : 0/.test(ui) && /isRound4 && loss && !win/.test(ui) && /shotAt\(foeAtk, inCol, foeRow0 \+ 8, true\)/.test(ui), 'the loser receives that second shot');
   const resultBranch = ui.slice(ui.indexOf("if (ph === 'result') {"), ui.indexOf("if (ph === 'hold' && ms >= 23500)"));

@@ -9,7 +9,7 @@
  * - Only same-origin, non-redirected, 200 'basic' responses are cached.
  * - Old caches are deleted only after the new one is complete.
  */
-var CACHE = 'digivice-v181'; // v181: mirrored ground poop + poop attack = ground pile, flush slides the frozen screen with the wave, background upload hook + Ver.4 tint, no orientation lock, fixed Ver.1 result mark, shield top edge
+var CACHE = 'digivice-v181'; // v181: mirrored ground poop + poop attack = ground pile, flush slides the frozen screen with the wave, background upload hook + Ver.4 tint, no orientation lock, fixed Ver.1 result mark, shield top edge, 1997 shots step whole dots (v181 r2)
 var APP_SHELL = './index.html';
 var ASSETS = [
   './',
