@@ -496,6 +496,13 @@
     return !!(poseFx.name === 'heal_more' && performance.now() < poseFx.until);
   }
 
+  // v182 (Eric t234u): while the injured 1997 Digimon refuses food it shakes
+  // its head in place and the skull is hidden; the skull returns as soon as
+  // the refuse pose ends.
+  function isRefusePose() {
+    return !!(poseFx.name === 'refuse' && performance.now() < poseFx.until);
+  }
+
   // A new pile, while the pet is on screen and awake, plays the squat then the sit.
   // Catch-up that happens off the play screen only leaves the pile.
   function notePoop() {
@@ -1299,8 +1306,9 @@
     if (!monGone) drawMonAt(mx, my, fr, flip);
     // v96 (1997): injury skull, DMC dark skull, top-right corner, blinking.
     // A fight applies the injury at the start, but the skull waits until the
-    // win/loss face on the home screen has finished.
-    if (v1 && state.injured && !isHealingMore() && !battleHoldAlerts() && view !== 'dying' && !state.dead && (animTick() % 2) === 0) {
+    // win/loss face on the home screen has finished. v182: hidden while the
+    // refuse head-shake plays.
+    if (v1 && state.injured && !isHealingMore() && !isRefusePose() && !battleHoldAlerts() && view !== 'dying' && !state.dead && (animTick() % 2) === 0) {
       blitGlyph97('skull97', SKULL97_COL, SKULL97_ROW);
     }
 
@@ -1737,7 +1745,7 @@
      flight time follows the distance at TRAIN_SHOT_SPEED. Change mon /
      target here and the shot start, end and time all follow. */
   var V25_LAYOUT = {
-    2: { mon: 24, target: 0, targetW: 8 },
+    2: { mon: 24, target: 0, targetW: 7 },   // v182: the sandbag is 7 wide (cols 0-6)
     3: { mon: 24, target: 0, targetW: 8 },
     4: { mon: 24, target: 0, targetW: 8 },
     5: { mon: 24, target: 0, targetW: 8 }
@@ -2142,8 +2150,8 @@
       var p = ms < V1T.intro0 ? 0 : clamp01((ms - V1T.intro0) / slideTotalMs);
       var offset = p * (8 * V1T.introSteps);
       o.push({ kind: 'mon', who: 'self', x: -8 + offset, frame: 'idle0', flip: false });
-      // Koromon's DMC bubble is 5 dots tall; place the intro pair around the
-      // horizon (rows 3 and 9) so the two orbs sit as on the colour device.
+      // The baby bubble is 4 dots tall; the intro pair sits at rows 3-6 and
+      // 9-12 around the horizon, as on the colour device (photo A).
       var introHi = atkName === 'shot97Bubble' ? 3 : 0;
       var introLo = atkName === 'shot97Bubble' ? 9 : 8;
       for (var c = 16; c < 32; c += 8) {
@@ -2204,7 +2212,7 @@
       // always the same fixed 8x8 "you" mark (black blob, two ear points,
       // yellow eyes, red mouth), shield-sized, on the shield's row. It is
       // not a copy of your own Digimon (v178 drew state.mon at scale 1).
-      o.push({ kind: 'resultMon', col: 2, row: 0 });
+      o.push({ kind: 'resultMon', col: 1, row: 0 });
       o.push({ kind: 'shield', col: 22, row: 0 });
       o.push({ kind: 'digit', n: hits, col: 6, row: 10 });
       o.push({ kind: 'glyph', g: 'V', col: 13, row: 10 });
@@ -2411,16 +2419,26 @@
 
   // Official 8×8 技ドット for this species. Right-pointing art; flip when
   // the shot travels left. No published cell → the shared shot.
-  // 1997 Koromon on the colour device fires a small light-blue bubble
-  // (two stacked in the intro / a round-4 battle pair; one in the aimed
-  // lane otherwise). Official 8×8 'awa' in attack-dots.js is unchanged.
-  function isKoromon97(monId) {
+  // v182 (Eric t234u): every 1997 Baby I / Baby II fires the same bubble.
+  // NHOKO 技ドット (16-w2.html) lists Botamon/Koromon, Punimon/Tsunomon,
+  // Poyomon/Tokomon, Yuramon/Tanemon (酸性のアワ) and Zurumon/Pagumon
+  // (毒性のアワ) all with the one dot w/awa.gif, which attack-dots.js keeps as
+  // 'awa'. So the check is data-driven: baby1/baby2 stage in EvolutionData
+  // and the official 'awa' cell, no hard-coded species list. The colour
+  // device shows that bubble as the pale-blue puff below (training only;
+  // babies cannot battle). attack-dots.js is unchanged.
+  function isBabyBubble97(monId) {
     if (!is1997Brick() || !monId) return false;
-    return String(monId).toLowerCase() === 'koromon';
+    var D = window.EvolutionData;
+    var m = D && D.MONSTERS ? D.MONSTERS[String(monId).toLowerCase()] : null;
+    if (!m || (m.stage !== 'baby1' && m.stage !== 'baby2')) return false;
+    var A = window.VpetAttack;
+    var name = A && A.itemFor ? A.itemFor(String(monId).toLowerCase(), 'dm1997') : null;
+    return name === 'atk_awa' || name === 'awa';
   }
 
   function attackItem(monId) {
-    if (isKoromon97(monId)) {
+    if (isBabyBubble97(monId)) {
       glyph97('shot97Bubble');
       return 'shot97Bubble';
     }
@@ -2471,20 +2489,23 @@
     shot97Bubble: {
       w: 8,
       h: 8,
-      pal: ['#00000000', '#7cc4ffff', '#b8e4ffff', '#f4fbffff'],
+      // v182 (photo A, Ver.1 intro): a soft round 4 x 4 puff, pale blue rim,
+      // whiter centre, no dark outline; art in cells 0-3 so the intro pair
+      // reads at cols 20-23, rows 3-6 and 9-12.
+      pal: ['#00000000', '#a8d8f4ff', '#d4eefcff', '#ffffffff'],
       frames: {
         idle0: [
-          '00011000',
-          '00123100',
-          '01233210',
-          '01222210',
-          '00111100',
+          '01200000',
+          '13320000',
+          '23310000',
+          '02100000',
+          '00000000',
           '00000000',
           '00000000',
           '00000000'
         ]
       },
-      src: 'v1-shot-bubble'
+      src: 'v182-shot-bubble'
     },
     shot97Warm: {
       w: 8,
@@ -2554,10 +2575,13 @@
     // (frame A / B at 2 Hz). The pile itself does not mirror.
     // v181 (Eric t230u): the v179 base was left-right reversed; both frames
     // are now mirrored (tip right of centre, long slope to the left).
-    // v181 (Eric t232u): Ver.1 training result, the fixed "you" mark left
+    // v181 (Eric t232u) / v182 (photo D): Ver.1 training result, the fixed "you" mark left
     // of "N VS M": black blob with two ear points, yellow eyes, red mouth.
-    you97: { w: 8, h: 8, pal: ['#00000000', '#141414ff', '#f8d838ff', '#e02828ff'],
-      frames: { idle0: ['01000010', '01100110', '11111111', '11211211', '11111111', '11333311', '11111111', '01111110'] }, src: 'v181-you-mark' },
+you97: { w: 10, h: 8, pal: ['#00000000', '#141414ff', '#f8d838ff', '#f04820ff', '#9aa0a8ff'],
+      // v182 (Eric t234u, photo D): 10 x 6 blob (rows 2-7), wider than tall,
+      // facing left: grey-edged ear points on top, one yellow eye on the
+      // left, orange-red mouth lower left. Drawn at col 1 -> cols 1-10.
+      frames: { idle0: ['0000000000', '0000000000', '0414041400', '0111111110', '1111111111', '1211111111', '1111111111', '0331111110'] }, src: 'v182-you-mark' },
     poop97: { w: 8, h: 8, pal: ['#00000000', '#6e4a34ff', '#4e3222ff', '#f6efeaff', '#bfa078ff'],
       frames: { idle0: ['04000004', '40000040', '04002004', '00012000', '00131100', '01111100', '11111310', '11111110'] }, src: 'v181-poop-color-a' },
     poop97b: { w: 8, h: 8, pal: ['#00000000', '#6e4a34ff', '#4e3222ff', '#f6efeaff', '#bfa078ff'],
@@ -2568,21 +2592,24 @@
     // mortar, 5 courses), Ver.4 yellow / olive rock (flat left, rounded top
     // right), Ver.5 tree (green crown, olive trunk on a wider foot).
     // A user PNG assets/user-sprites/dm1997/train_v<N>_<frame>.png still wins.
-    train_v2: { w: 8, h: 16, pal: ['#00000000', '#5a1420ff', '#d8283aff', '#f88ca0ff', '#a8182aff', '#7a1424ff', '#e0c890ff'],
+train_v2: { w: 8, h: 16, pal: ['#00000000', '#5a1420ff', '#d8283aff', '#f88ca0ff', '#a8182aff', '#7a1424ff', '#e0c890ff', '#fcd4e6ff'],
+      // v182 (photo E + v179 COLOR photo, sampled): cols 0-6, knob on top,
+      // pink highlight on the RIGHT (cols 4-5) running up into the top row.
       frames: { idle0: [
-        '00000000', '00001000', '00222240', '02333224',
-        '02322224', '02322224', '02322224', '02322224',
-        '02222224', '02222224', '02222224', '02222224',
-        '02222224', '02222244', '02222444', '00444450'
-      ] }, src: 'v179-v2-sandbag-color' },
-    // v180 (COLOR photo, white shell): only the upper bag hangs on, knob + 7 rows, torn fringe; nothing left below.
-    train_v2_broken: { w: 8, h: 16, pal: ['#00000000', '#5a1420ff', '#d8283aff', '#f88ca0ff', '#a8182aff', '#7a1424ff', '#e0c890ff'],
+        '00000000', '00010000', '04223300', '42223340',
+        '42237740', '42237340', '42223340', '42223740',
+        '42223340', '42222340', '42222240', '42222240',
+        '42222240', '42222240', '42222440', '04444400'
+      ] }, src: 'v182-v2-sandbag-color' },
+train_v2_broken: { w: 8, h: 16, pal: ['#00000000', '#5a1420ff', '#d8283aff', '#f88ca0ff', '#a8182aff', '#7a1424ff', '#e0c890ff', '#fcd4e6ff'],
+      // v182 (photo H + v180 photo, sampled): only the top piece hangs on,
+      // highlight on the right, torn fringe; nothing below.
       frames: { idle0: [
-        '00000000', '00001000', '00222240', '02223324',
-        '02223324', '02223324', '02223324', '02222324',
-        '02222224', '02030204', '00000000', '00000000',
+        '00000000', '00010000', '04223300', '42223340',
+        '42237740', '42237340', '42223340', '42223740',
+        '04020340', '00000000', '00000000', '00000000',
         '00000000', '00000000', '00000000', '00000000'
-      ] }, src: 'v180-v2-sandbag-broken-photo' },
+      ] }, src: 'v182-v2-sandbag-broken' },
     train_v3: { w: 8, h: 16, pal: ['#00000000', '#4a3a12ff', '#bba65aff', '#d6c681ff'],
       frames: { idle0: [
         '11111111', '13333131', '12222121', '11111111',
@@ -2597,36 +2624,42 @@
         '00000000', '01100000', '13110110', '12121131',
         '11111111', '13333131', '12222121', '11111111'
       ] }, src: 'v179-v3-brick-wall-broken' },
-    train_v4: { w: 8, h: 16, pal: ['#00000000', '#8a7428ff', '#cdb44cff', '#e6d470ff', '#f6eca8ff', '#a89032ff'],
+train_v4: { w: 8, h: 16, pal: ['#00000000', '#b4b07aff', '#d2ce94ff', '#e8e4a2ff', '#f6f4daff'],
+      // v182 (photo B + v179 COLOR photo, sampled dot by dot): pale butter
+      // yellow, cream highlight, soft khaki shading; flat left side, rounded
+      // top-right shoulder, ragged outline, right edge on col 7.
       frames: { idle0: [
-        '00000000', '33320000', '43332000', '44332100',
-        '43432210', '34332210', '33435221', '43325221',
-        '33352521', '23325221', '32352521', '23232521',
-        '32325221', '25232521', '22525251', '15151511'
-      ] }, src: 'v179-v4-rock-color' },
-    // v180 (COLOR photo, red shell): a low flat slab, rows 12-15, a notch in the top edge.
-    train_v4_broken: { w: 8, h: 16, pal: ['#00000000', '#8a7428ff', '#cdb44cff', '#e6d470ff', '#f6eca8ff', '#a89032ff'],
-      frames: { idle0: [
-        '00000000', '00000000', '00000000', '00000000',
-        '00000000', '00000000', '00000000', '00000000',
-        '00000000', '00000000', '00000000', '00000000',
-        '33330330', '34332231', '23525221', '22222251'
-      ] }, src: 'v180-v4-rock-broken-photo' },
-    train_v5: { w: 8, h: 16, pal: ['#00000000', '#1c6a1eff', '#3ea834ff', '#8ee050ff', '#b49c46ff', '#6a5622ff', '#dcc878ff'],
-      frames: { idle0: [
-        '00122100', '01223310', '12223321', '12222331',
-        '12222321', '12222231', '12222221', '12222221',
-        '12222221', '12222221', '01222210', '00111100',
-        '00564500', '00564500', '05444450', '00555500'
-      ] }, src: 'v179-v5-tree-color' },
-    // v180 (COLOR photo, green shell): a near-black brown stump, rows 11-15, stepped top.
-    train_v5_broken: { w: 8, h: 16, pal: ['#00000000', '#1e160cff', '#3a2c18ff', '#5e4c2cff'],
+        '11100000', '43310000', '33111000', '21334100',
+        '11333100', '21333100', '41233110', '44222141',
+        '43321141', '33312131', '33134431', '32134331',
+        '22223321', '22212211', '21123331', '11111111'
+      ] }, src: 'v182-v4-rock-color' },
+train_v4_broken: { w: 8, h: 16, pal: ['#00000000', '#b4b07aff', '#d2ce94ff', '#e8e4a2ff', '#f6f4daff'],
+      // v182 (photo F + v180 photo): a low flat slab, 3 rows, lighter top edge.
       frames: { idle0: [
         '00000000', '00000000', '00000000', '00000000',
         '00000000', '00000000', '00000000', '00000000',
-        '00000000', '00000000', '00000000', '01210000',
-        '01233100', '01232100', '12222210', '01111100'
-      ] }, src: 'v180-v5-tree-broken-photo' }
+        '00000000', '00000000', '00000000', '00000000',
+        '00000000', '34433431', '22332221', '11211111'
+      ] }, src: 'v182-v4-rock-broken' },
+train_v5: { w: 8, h: 16, pal: ['#00000000', '#2a6e26ff', '#46a036ff', '#8ee050ff', '#c0a850ff', '#5e4c20ff', '#e6d690ff'],
+      // v182 (photo C + v179 COLOR photo, sampled): cypress crown with a
+      // pointed top, cols 1-7, light-green speckles, short trunk on a wider foot.
+      frames: { idle0: [
+        '00001100', '00013210', '00122321', '00123221',
+        '01222321', '01222231', '01222221', '01222221',
+        '01222221', '01222221', '01222221', '00122210',
+        '00546500', '00546500', '05444450', '00555500'
+      ] }, src: 'v182-v5-tree-color' },
+train_v5_broken: { w: 8, h: 16, pal: ['#00000000', '#1e160cff', '#3a2c18ff', '#5e4c2cff'],
+      // v182 (photo G + v180 photo, sampled): jagged near-black stump, cols 1-6,
+      // splintered top (left side higher), wider foot. 5 rows on the ground.
+      frames: { idle0: [
+        '00000000', '00000000', '00000000', '00000000',
+        '00000000', '00000000', '00000000', '00000000',
+        '00000000', '00000000', '00000000', '00110000',
+        '00123100', '01233100', '01233210', '00111100'
+      ] }, src: 'v182-v5-tree-broken' }
   };
   function registerGlyphs97() {
     var I = items();
@@ -5733,7 +5766,7 @@
       nextTrainGen: nextTrainGen,
       scheduleTrainResultPose: scheduleTrainResultPose,
       attackItem: attackItem,
-      isKoromon97: isKoromon97,
+      isBabyBubble97: isBabyBubble97,
       ver1TrainScene: ver1TrainScene
     };
 

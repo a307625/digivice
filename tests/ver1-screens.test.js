@@ -113,7 +113,11 @@ console.log('6) status pages: labels, units, no leading zeros, A pages');
 console.log('7) clock: 0:00 at midnight / noon, no leading zero (1997)');
 {
   ok(/if \(h === 0 && !jpHour\) h = 12;/.test(ui), '1997 keeps 0 for the 12 o\'clock hour');
-  ok(/if \(jpHour\) I\.drawNumber\(ctx, h, h < 10 \? dx \+ 5 \* ITEM : dx, dy, ITEM, 0\);/.test(ui), 'single-digit hour, right-aligned to the colon');
+  // v182: the 1997 face moved into drawClock1997 (clock1997Layout) long ago;
+  // this check still looked for the old inline drawClock line, which is why it
+  // failed. The behaviour (0 for the 12 o'clock hour, one digit, right-aligned
+  // to the colon) never changed.
+  ok(/if \(blinkOn\) I\.drawNumber\(ctx, h, h < 10 \? fx\(L\.hourX \+ 5\) : fx\(L\.hourX\), fy\(L\.bigY\), ITEM, 0\);/.test(ui), 'single-digit hour, right-aligned to the colon');
 }
 
 console.log('8) feed / lights menus and eating layout');
@@ -183,7 +187,7 @@ console.log('9) Ver.1 training: frame-by-frame layout vs the manual + real-devic
   }
   o = scene('result', 0, 1, 1, false, 3);
   const at = (k) => o.filter((e) => e.kind === k).map((e) => e.col + '/' + e.row + (e.n !== undefined ? '=' + e.n : '') + (e.g || '')).join(' ');
-  eq(at('resultMon'), '2/0', 'result: monster sprite top-left at col 2 (8-dot scale)');
+  eq(at('resultMon'), '1/0', 'result: v182 you mark top-left at col 1 (10 wide, cols 1-10)');
   eq(at('icon'), '', 'result: no generic pet icon');
   eq(at('shield'), '22/0', 'result: shield top-right at col 22');
   eq(at('digit'), '6/10=3 24/10=2', 'result: hits under the monster, blocks under the shield');

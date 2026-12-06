@@ -32,12 +32,13 @@ for (const mode of ['meter', 'mash', 'number', 'meter_slow']) {
   }
   ok(cols.every(Number.isInteger), mode + ': every column is an integer');
   ok(cols.every((c, i) => i === 0 || cols[i - 1] - c === 0 || cols[i - 1] - c === 1), mode + ': moves 1 dot per step');
-  eq([cols[0], cols[cols.length - 1]], [16, 8], mode + ': starts at 16, ends on the target edge (8)');
-  const dotMs = L.shotMs / 8, end = sb.V25.shotHold + L.shotMs;
+  // v182: the Ver.2 sandbag is 7 wide, so its shot stops on col 7 (L.to).
+  eq([cols[0], cols[cols.length - 1]], [16, L.to], mode + ': starts at 16, ends on the target edge (' + L.to + ')');
+  const span = 16 - L.to, dotMs = L.shotMs / span, end = sb.V25.shotHold + L.shotMs;
   const at = (ms) => sb.s25(mode, 'shot', ms, 10, true).find((e) => e.kind === 'shot').col;
-  eq([at(end - dotMs / 2 - 2), at(end - dotMs / 2 + 2), at(end - 1)], [9, 8, 8], mode + ': on the edge only for the last half dot-time (≈' + Math.round(dotMs / 2) + ' ms), then the burst');
+  eq([at(end - dotMs / 2 - 2), at(end - dotMs / 2 + 2), at(end - 1)], [L.to + 1, L.to, L.to], mode + ': on the edge only for the last half dot-time (≈' + Math.round(dotMs / 2) + ' ms), then the burst');
   eq([at(sb.V25.shotHold + dotMs / 2 - 2), at(sb.V25.shotHold + dotMs / 2 + 2)], [16, 15], mode + ': first step after half a dot-time (same average speed)');
-  eq(sb.pms('shot', mode), sb.V25.shotHold + Math.round(8 / sb.SPEED), mode + ': phase length unchanged (hold + 8 dots / TRAIN_SHOT_SPEED)');
+  eq(sb.pms('shot', mode), sb.V25.shotHold + Math.round(span / sb.SPEED), mode + ': phase length = hold + distance / TRAIN_SHOT_SPEED (speed unchanged)');
 }
 console.log('2) Ver.1 training: hit and block paths');
 {

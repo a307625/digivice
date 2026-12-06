@@ -41,7 +41,7 @@ const NAMES = ['walkMaxX', 'walkUpdate', 'drawMonAt', 'drawPlay', 'flush97WaveCo
   'poopCount', 'poopCols', 'drawPoop', 'glyph97', 'blitGlyph97', 'v1HatchFrame', 'evo97Pick', 'drawEvo',
   'battle97Phase', 'shotDot97', 'zig', 'drawHitBurst', 'drawBattle1997', 'battleHoldAlerts',
   // v176: the real pose logic (4 times = 8 beats) runs in this sandbox too
-  'poseBeatNow', 'isHealingMore', 'monFrame', 'fillBitmap97', 'drawTrainLoseBeats97', 'normalizeBattleResult'];
+  'poseBeatNow', 'isHealingMore', 'isRefusePose', 'monFrame', 'fillBitmap97', 'drawTrainLoseBeats97', 'normalizeBattleResult'];
 const code = varBlock('EMO97_BEAT_MS', '\n') + varBlock('EMO97_BEATS', '\n') + varBlock('EMO97_MS', '\n') +
   varBlock('GLYPHS97', '\n  };\n') +
   varBlock('SUN97_COL', '\n') + varBlock('SKULL97_COL', '\n') + varBlock('FLUSH97_MS', '\n') +

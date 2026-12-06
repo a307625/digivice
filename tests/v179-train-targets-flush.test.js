@@ -35,17 +35,19 @@ console.log('1) Ver.2-5: Digimon at col 24, shot from col 16 to the target right
   for (const v of [2, 3, 4, 5]) {
     const mode = MODE[v];
     const L = sb.L(mode);
-    eq([L.mon, L.target, L.from, L.to], [24, 0, 16, 8], 'Ver.' + v + ': layout from the COLOR photo (mon 24, target 0-7, shot 16 → 8)');
-    eq(L.shotMs, Math.round(8 / sb.SPEED), 'Ver.' + v + ': flight time = 8 dots / TRAIN_SHOT_SPEED (667 ms)');
+    // v182: the Ver.2 sandbag is 7 wide (cols 0-6), so its shot stops on col 7.
+    const edge = v === 2 ? 7 : 8;
+    eq([L.mon, L.target, L.from, L.to], [24, 0, 16, edge], 'Ver.' + v + ': layout from the COLOR photo (mon 24, target 0-' + (edge - 1) + ', shot 16 → ' + edge + ')');
+    eq(L.shotMs, Math.round((16 - edge) / sb.SPEED), 'Ver.' + v + ': flight time = distance / TRAIN_SHOT_SPEED');
     eq(sb.pms('shot', mode), sb.V25.shotHold + L.shotMs, 'Ver.' + v + ': the shot phase lasts hold + flight');
     const pre = sb.scene(mode, 'shot', 100, 10, true);
     eq(pre.filter((e) => e.kind === 'mon').map((e) => [e.x, e.frame]), [[24, 'idle0']], 'Ver.' + v + ': pre-shot the Digimon stands at col 24');
     ok(!pre.some((e) => e.kind === 'shot'), 'Ver.' + v + ': no shot before the 0.5 s hold');
     const start = sb.scene(mode, 'shot', sb.V25.shotHold, 10, true).find((e) => e.kind === 'shot');
     const end = sb.scene(mode, 'shot', sb.V25.shotHold + L.shotMs, 10, true).find((e) => e.kind === 'shot');
-    eq([start.col, end.col], [16, 8], 'Ver.' + v + ': shot starts in front of the Digimon and lands on the target right edge');
+    eq([start.col, end.col], [16, edge], 'Ver.' + v + ': shot starts in front of the Digimon and lands on the target right edge');
     const mid = sb.scene(mode, 'shot', sb.V25.shotHold + L.shotMs / 2, 10, true).find((e) => e.kind === 'shot');
-    eq(mid.col, 12, 'Ver.' + v + ': mid-flight halfway (col 12)');
+    eq(mid.col, edge === 8 ? 12 : 11, 'Ver.' + v + ': mid-flight halfway (12, or 11 for the 9-dot Ver.2 flight)');
     eq(sb.scene(mode, 'broken', 0).filter((e) => e.kind === 'mon').map((e) => e.x), [24], 'Ver.' + v + ': broken scene keeps the Digimon at col 24');
     eq(sb.scene(mode, 'miss', 0).filter((e) => e.kind === 'mon').map((e) => [e.x, e.frame]), [[24, 'idle0']], 'Ver.' + v + ': miss scene keeps the Digimon at col 24, standing');
     ok(sb.scene(mode, 'burst', 0).some((e) => e.kind === 'burst'), 'Ver.' + v + ': burst unchanged (full glass)');
@@ -64,7 +66,7 @@ console.log('2) Ver.2-5 targets: 8x16 COLOR glyphs, user PNG override still firs
   const G = new Function('return ' + block.replace(/^\s*var GLYPHS97 = /, '').replace(/;\s*$/, ''))();
   const want = {
     train_v2: ['#d8283aff', '#f88ca0ff'], train_v3: ['#bba65aff', '#4a3a12ff'],
-    train_v4: ['#e6d470ff', '#cdb44cff'], train_v5: ['#3ea834ff', '#b49c46ff']
+    train_v4: ['#e8e4a2ff', '#b4b07aff'], train_v5: ['#46a036ff', '#c0a850ff']
   };
   for (const id of Object.keys(want)) {
     for (const nm of [id, id + '_broken']) {
@@ -73,14 +75,18 @@ console.log('2) Ver.2-5 targets: 8x16 COLOR glyphs, user PNG override still firs
       ok(g.frames.idle0.every((r) => [...r].every((ch) => +ch < g.pal.length)), nm + ' uses only its palette');
       // v180: Ver.2/4/5 broken frames were redrawn from the broken photos
       // (tests/v180-broken-targets.test.js); the Ver.5 stump has its own palette.
+      // v182: Ver.2/4/5 targets and broken frames redrawn again (photos B-H).
       const v180 = nm !== id && id !== 'train_v3';
+      const v182 = id !== 'train_v3';
       if (!(v180 && id === 'train_v5')) ok(want[id].every((c) => g.pal.indexOf(c) > 0), nm + ' carries the photo colours ' + want[id].join(' '));
-      ok((v180 ? /^v180-/ : /^v179-/).test(g.src), nm + (v180 ? ' is the v180 photo redraw' : ' is the v179 redraw'));
+      ok((v182 ? /^v182-/ : /^v179-/).test(g.src), nm + (v182 ? ' is the v182 photo redraw' : ' is the v179 redraw'));
     }
     const rows = G[id].frames.idle0;
-    ok(rows.some((r) => r.charAt(7) !== '0'), id + ': reaches col 7, so the shot (col 8) lands on its right edge');
+    // v182: the Ver.2 sandbag is 7 wide; its shot stops on col 7 instead.
+    const last = id === 'train_v2' ? 6 : 7;
+    ok(rows.some((r) => r.charAt(last) !== '0') && rows.every((r) => r.slice(last + 1).replace(/0/g, '') === ''), id + ': right edge on col ' + last + ', so the shot (col ' + (last + 1) + ') lands on it');
   }
-  ok(G.train_v2.frames.idle0[1] === '00001000', 'Ver.2 sandbag has its knob on top');
+  ok(G.train_v2.frames.idle0[1] === '00010000', 'Ver.2 sandbag has its knob on top (v182: centred on the 7-wide bag)');
   ok(G.train_v3.frames.idle0.filter((r) => r === '11111111').length === 6, 'Ver.3 wall: five brick courses between dark mortar lines');
   ok(/^1+$/.test(G.train_v4.frames.idle0[15].replace(/5/g, '1')) && G.train_v4.frames.idle0[1].charAt(0) !== '0' && G.train_v4.frames.idle0[1].charAt(7) === '0', 'Ver.4 rock: flat left side, rounded top right');
   ok(G.train_v5.frames.idle0.slice(0, 11).every((r) => /^[0123]+$/.test(r)) && G.train_v5.frames.idle0.slice(12).every((r) => /^[0456]+$/.test(r)), 'Ver.5 tree: green crown on top, olive trunk below');

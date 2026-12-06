@@ -148,7 +148,7 @@ const T = (() => {
     ['clamp01', 'lerp', 'shotDot97', 'v25Layout', 'v25MashNeed', 'v25Level', 'ver25TrainScene', 'ver25PhaseMs', 'ver25NextPhase', 'beginVer25Shot', 'ver25TrainTick', 'ver1CancelLocked', 'resolveTrain', 'trainInput', 'v1IdleHome']
       .map(fn).join('\n') + `
   this.api = { scene: ver25TrainScene, tick: ver25TrainTick, resolve: resolveTrain, input: trainInput,
-    cancelLocked: ver1CancelLocked, idle: v1IdleHome, V25: V25, need: v25MashNeed };
+    cancelLocked: ver1CancelLocked, idle: v1IdleHome, V25: V25, need: v25MashNeed, layout: v25Layout };
   this.getTrain = function () { return train; };
   this.setTrain = function (t) { train = t; };`;
   const w = { log: [], finished: [], cancelled: 0 };
@@ -211,7 +211,7 @@ for (const v of [2, 3, 4, 5]) {
     eq([t.done, t.success, t.phase], [true, false, 'shot'], `Ver.${v}: stop at 90 % → miss`);
     eq(T.finished, [[false, true]], `Ver.${v}: miss is reported to the engine as an attempt`);
     ok(A.cancelLocked(), `Ver.${v}: the old C lock still holds for the training handler; pressC ends the finish scene earlier (ver1-button-lock section 12)`);
-    run(A.V25.shotHold + A.V25.shot + A.V25.miss + 20); // v179: 0.5 s hold + 667 ms flight + 1 s miss
+    run(A.V25.shotHold + A.layout(mode).shotMs + A.V25.miss + 20); // 0.5 s hold + flight (667 ms; v182 Ver.2 sandbag 750 ms) + 1 s miss
     ok(T.log.some((e) => e.pose === 'angry' && e.extra === 'train' && e.ms === 4000) && T.sb.view === 'play', `Ver.${v}: miss → angry pose (4 shouts = 4000 ms, v180), back home`);
     // Stop full → win.
     t = freshTrain(mode); t.level = 10;

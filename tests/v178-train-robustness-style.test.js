@@ -109,14 +109,13 @@ console.log('3) Koromon bubbles use ui.js presentation, not a rewrite of attack-
 {
   ok(/koromon:\s*\{\s*brick:\s*'awa'\s*\}/.test(attackDots), "attack-dots.js still lists koromon as official 'awa'");
   ok(/shot97Bubble: \{/.test(ui), 'shot97Bubble glyph lives in ui.js GLYPHS97');
-  const bub = ui.match(/shot97Bubble: \{[\s\S]*?src: 'v1-shot-bubble'/)[0];
-  ok(/#7cc4ffff/.test(bub) && /#b8e4ffff/.test(bub) && /#f4fbffff/.test(bub), 'bubble palette is light blue-white');
+  const bub = ui.match(/shot97Bubble: \{[\s\S]*?src: 'v182-shot-bubble'/)[0];
+  ok(/#a8d8f4ff/.test(bub) && /#d4eefcff/.test(bub) && /#ffffffff/.test(bub), 'v182: bubble palette is pale blue / white, no dark outline');
   const rows = bub.match(/idle0: \[([\s\S]*?)\]/)[0];
-  ok((rows.match(/'00000000'/g) || []).length === 3, 'bubble art is 5 dots tall (last 3 rows empty)');
-  ok(/function isKoromon97\(monId\)/.test(ui) && /String\(monId\)\.toLowerCase\(\) === 'koromon'/.test(ui), 'isKoromon97 is an exact 1997 koromon check');
-  ok(/if \(isKoromon97\(monId\)\) \{[\s\S]{0,80}return 'shot97Bubble';/.test(ui), 'attackItem returns shot97Bubble only for 1997 Koromon');
-  // Other 'awa' babies must not be silently remapped.
-  ok(!/isBotamon|punimon|tsunomon/.test(ui.match(/function isKoromon97[\s\S]*?\n  \}/)[0] + ui.match(/function attackItem[\s\S]*?\n  \}/)[0]), 'Botamon / Punimon / Tsunomon keep official attack-dots cells');
+  ok((rows.match(/'00000000'/g) || []).length === 4, 'v182: bubble art is 4 dots tall (last 4 rows empty)');
+  ok(/function isBabyBubble97\(monId\)/.test(ui) && /m\.stage !== 'baby1' && m\.stage !== 'baby2'/.test(ui), 'v182: every 1997 Baby I / II (stage data), not a koromon-only check');
+  ok(/if \(isBabyBubble97\(monId\)\) \{[\s\S]{0,80}return 'shot97Bubble';/.test(ui), 'attackItem returns shot97Bubble for 1997 babies');
+  ok(!/botamon|koromon|punimon|tsunomon|poyomon|tokomon|yuramon|tanemon|zurumon|pagumon/.test(ui.match(/function isBabyBubble97[\s\S]*?\n  \}/)[0]), 'no hard-coded species list');
 }
 
 console.log('4) ver1TrainScene: one bubble in the aimed lane, a stacked pair only in the intro');
@@ -162,7 +161,7 @@ console.log('6) Ver.1 result left: v181 fixed you97 mark (was the monster at sca
   const o = scene('result', 0, 1, 1, false, 3);
   const mon = o.filter((e) => e.kind === 'resultMon');
   eq(mon.length, 1, 'result has one resultMon');
-  eq(mon[0].col + ',' + mon[0].row, '2,0', 'monster is top-left at col 2 (8-dot cell, above the digits)');
+  eq(mon[0].col + ',' + mon[0].row, '1,0', 'v182: the 10-wide you mark is top-left at col 1 (cols 1-10, above the digits)');
   eq(o.filter((e) => e.kind === 'icon' && e.name === 'pet').length, 0, 'pet icon is gone');
   eq(o.filter((e) => e.kind === 'shield')[0].col, 22, 'shield stays top-right at col 22');
   const draw = ui.match(/function drawVer1Train\(\) \{[\s\S]*?\n  \}/)[0];

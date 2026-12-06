@@ -48,9 +48,10 @@ console.log('4) no orientation lock');
 console.log('5) Ver.1 result mark and shield');
 {
   const y = G.you97;
-  ok(y && y.w === 8 && y.h === 8 && y.frames.idle0.length === 8, 'you97 is 8x8 (shield size)');
-  ok(y.pal.includes('#141414ff') && y.pal.includes('#f8d838ff') && y.pal.includes('#e02828ff'), 'black body, yellow eyes, red mouth');
-  ok(y.frames.idle0[0] === '01000010', 'two ear points');
+  // v182 (photo D): 10 x 6 blob, wider than tall, facing left.
+  ok(y && y.w === 10 && y.h === 8 && y.frames.idle0.length === 8 && y.frames.idle0.every((r) => r.length === 10), 'you97 is 10 wide, 8 high (art rows 2-7)');
+  ok(y.pal.includes('#141414ff') && y.pal.includes('#f8d838ff') && y.pal.includes('#f04820ff'), 'black body, yellow eye, orange-red mouth');
+  ok((y.frames.idle0[2].match(/1/g) || []).length === 2 && /4/.test(y.frames.idle0[2]), 'two grey-edged ear points');
   const draw = ui.match(/function drawVer1Train\(\) \{[\s\S]*?\n  \}/)[0];
   ok(/blitGlyph97\('you97', e\.col, e\.row\)/.test(draw), 'result draws you97, not state.mon');
   const sh = ui.match(/var SHIELD97 = \{[\s\S]*?src: 'v1-shield-color'/)[0];
