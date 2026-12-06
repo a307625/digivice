@@ -9,7 +9,7 @@
  * - Only same-origin, non-redirected, 200 'basic' responses are cached.
  * - Old caches are deleted only after the new one is complete.
  */
-var CACHE = 'digivice-v183'; // v183: result icon = Botamon sprite, hung v181 sandbag with a "7" highlight, v181 tree back, 8x8 baby bubble
+var CACHE = 'digivice-v184'; // v184: Ver.3 / Ver.4 shell icon bands rebuilt the Ver.1 way (transparent hole, soft sky / field)
 var APP_SHELL = './index.html';
 var ASSETS = [
   './',
