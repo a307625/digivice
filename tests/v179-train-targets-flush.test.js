@@ -107,7 +107,7 @@ console.log('4) Poop: COLOR pile, two blink frames, no mirroring');
   const a = G.poop97.frames.idle0, b = G.poop97b.frames.idle0;
   ok(a.length === 8 && b.length === 8 && a.every((r) => r.length === 8), 'poop97 / poop97b are 8x8');
   const pile = (rows) => rows.map((r) => r.replace(/[13]/g, 'P').replace(/4/g, '0'));
-  eq(pile(a).slice(3), pile(b).slice(3), 'the pile shape is the same in both frames (no mirror)');
+  eq(pile(a).slice(3), pile(b).slice(3), 'the pile shape is the same in both frames (no blink mirror)');
   ok(a.join('') !== b.join(''), 'frame A and B differ (stink dots / highlights move)');
   ok(a.slice(0, 3).join('').indexOf('4') >= 0 && b.slice(0, 3).join('').indexOf('4') >= 0, 'stink dots in both frames');
   ok(a.join('').indexOf('3') >= 0 && b.join('').indexOf('3') >= 0, 'white highlights in both frames');
@@ -116,27 +116,36 @@ console.log('4) Poop: COLOR pile, two blink frames, no mirroring');
   ok(/var phase97 = v1f \? \(flushAnim\.poopPhase \|\| 0\) : \(animTick\(\) % 2\)/.test(dp), '1997 blink = frame A / B on the 2 Hz tick, frozen during a flush');
 }
 
-console.log('5) Flush (1997): frozen, objects wait for the wave, then ride it off the left edge');
+console.log('5) Flush (1997, v181): frozen; once the wave touches the first object the whole picture slides with it');
 {
-  // drawPoop in a sandbox: record where each pile is drawn for a given wave column.
   const draws = [];
   const sb = {
     Math, FW: 32, FH: 16, ITEM: 4, state: { poop: 0 }, flushAnim: { on: true, n: 4, off: 0, poopPhase: 1 },
-    is1997Brick: () => true, animTick: () => 0, glyph97() {}, fx: (d) => d, fy: (d) => d,
+    is1997Brick: () => true, animTick: () => 0, glyph97() {}, fx: (d) => d, fy: (d) => d, isFinite,
     blitItem(name, x, y) { draws.push([name, x, y]); },
     poopCount() { return this.flushAnim.n; }
   };
   vm.createContext(sb);
-  vm.runInContext(fnSrc('flush97WaveCol') + fnSrc('drawPoop') + '\nthis.draw = drawPoop; this.poopCount = function(){ return flushAnim.on ? flushAnim.n : state.poop; };', sb);
+  vm.runInContext(fnSrc('flush97WaveCol') + fnSrc('flush97TriggerCol') + fnSrc('flush97Shift') + fnSrc('drawPoop') + '\nthis.draw = drawPoop; this.poopCount = function(){ return flushAnim.on ? flushAnim.n : state.poop; };', sb);
   vm.runInContext('poopCount = this.poopCount;', sb);
-  const at = (off) => { draws.length = 0; sb.flushAnim.off = off; sb.draw(); return draws.map((d) => d[1]); };
-  eq(at(0), [24, 24, 16, 16], 'wave off-screen: piles where they were');
-  eq(at(4), [20, 20, 16, 16], 'wave at col 28: the right column rides in front of it, the left column waits');
-  eq(at(12), [12, 12, 12, 12], 'wave at col 20: both columns pushed together');
+  const at = (off, trig) => { draws.length = 0; sb.flushAnim.off = off; if (trig === undefined) delete sb.flushAnim.trig; else sb.flushAnim.trig = trig; sb.draw(); return draws.map((d) => d[1]); };
+  eq(at(0), [24, 24, 16, 16], 'wave at the right edge: piles where they were');
+  eq(at(4), [20, 20, 12, 12], 'the right pile is touched at once: every column slides 4 together (spacing kept, no squeeze)');
+  eq(at(12), [12, 12, 4, 4], '... 12 steps: still 8 dots apart');
   eq(at(40), [], 'wave gone: every pile left the glass');
   ok(draws.length === 0 || draws.every((d) => d[0] === 'poop97b'), 'frozen on the blink frame the flush started with');
+  // trigger = rightmost object (pile at the edge, or the Digimon visible right edge)
+  sb.flushAnim = { on: true, n: 0, off: 0 };
+  eq(vm.runInContext('flush97TriggerCol(4, 14)', sb), 18, 'no poop: the trigger is the Digimon right edge');
+  sb.flushAnim = { on: true, n: 2, off: 0 };
+  eq(vm.runInContext('flush97TriggerCol(4, 14)', sb), 32, 'with poop: the right-edge pile is reached first');
+  sb.flushAnim = { on: true, n: 0, off: 10, trig: 18 };
+  eq(vm.runInContext('flush97Shift()', sb), 0, 'nothing moves before the wave front touches it (wave col 22)');
+  sb.flushAnim.off = 20;
+  eq(vm.runInContext('flush97Shift()', sb), 6, 'then the picture slides 1 dot per wave step (wave col 12 → shift 6)');
   const dpl = fnSrc('drawPlay');
-  ok(/var colW = Math\.min\(col0, flush97WaveCol\(\) - monW\);/.test(dpl) && /if \(!monGone\) drawMonAt/.test(dpl), 'the Digimon waits, then is pushed by the wave and gone at the left edge');
+  ok(!/Math\.min\(col0, flush97WaveCol\(\) - monW\)/.test(dpl) && !/Math\.min\(x, wave97 - pw\)/.test(fnSrc('drawPoop')), 'v179 squeeze clamps are gone');
+  ok(/var colW = col0 - flush97Shift\(\);/.test(dpl) && /if \(!monGone\) drawMonAt/.test(dpl), 'the Digimon moves with the same shift and is gone past the left edge');
   ok(/if \(flushAnim\.fr\) fr = flushAnim\.fr;/.test(dpl), 'the Digimon frame is frozen during the flush');
   ok(/function drawFlushSweep97\(\)/.test(ui) && /blitGlyph97\('wave97', wx, 0\)/.test(ui), 'Eric\'s wave97 water graphic is still the one drawn');
 }

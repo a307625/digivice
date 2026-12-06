@@ -335,25 +335,14 @@
     });
   }
 
-  function tryLockOrient(orient) {
-    try {
-      if (window.screen && screen.orientation && typeof screen.orientation.lock === 'function') {
-        var p = screen.orientation.lock(orient || 'landscape');
-        if (p && p.catch) p.catch(function () {});
-      }
-    } catch (e) {}
-  }
-
-  function updateRotateHint(need) {
+  // v181 (Eric t231u): no orientation lock. The app used to call
+  // screen.orientation.lock('landscape') and cover a portrait screen with a
+  // "please rotate to landscape" overlay (#rotate-hint). Both are gone: the
+  // shell scales to fit either way. Kept as a no-op so the layout pass and
+  // its tests still have one place to call.
+  function updateRotateHint() {
     var el = $('rotate-hint');
-    if (!el) return;
-    if (shotMode) { el.classList.remove('show'); el.style.display = 'none'; return; }
-    need = need || currentDevice().orient || 'landscape';
-    el.setAttribute('data-need', need);
-    el.style.display = '';
-    var land = window.innerWidth >= window.innerHeight;
-    var ok = (need === 'landscape') ? land : !land;
-    el.classList.toggle('show', !ok);
+    if (el) el.classList.remove('show');
   }
 
   var DV_PARTNER_SHELL = {
@@ -409,8 +398,7 @@
       if (bb) bb.setAttribute('aria-label', 'B 決定');
       if (bc) bc.setAttribute('aria-label', 'C 取消');
     }
-    tryLockOrient(d.orient);
-    updateRotateHint(d.orient);
+    updateRotateHint();
     sizeLcd();
   }
 
@@ -811,10 +799,11 @@
     var win = $('lcd-window');
     if (!win || !lcdFit || !is1997Brick()) return;
     var ver = backdropVersion();
-    var key = ver + ':' + lcdFit.top + ':' + lcdFit.dot + ':' + lcdFit.winH;
+    var up = bg97Image(ver);
+    var key = ver + ':' + (up ? 'img:' + bg97TimeOfDay() : 'card') + ':' + lcdFit.top + ':' + lcdFit.dot + ':' + lcdFit.winH;
     if (key === lastBleedKey) return;
     lastBleedKey = key;
-    var bg = DM1997_BG[ver] || DM1997_BG[1];
+    var bg = (up && bg97Edge(up)) || DM1997_BG[ver] || DM1997_BG[1];
     var q = lcdFit.dot / DOT; // one canvas px in CSS px
     var phase = ((lcdFit.top % (2 * q)) + 2 * q) % (2 * q);
     var lines = 'repeating-linear-gradient(to bottom, rgba(20,30,20,0.05) 0px, rgba(20,30,20,0.05) ' + q.toFixed(3) +
@@ -924,7 +913,9 @@
       '55555555555555555555555555555555',
       '44444444444444444444444444444444'
     ]},
-    4: { pal: ['#8ec8ea', '#f7fbff', '#8aa0b4', '#6a9a62', '#3e6e48', '#b7c4a4'], rows: [
+    // v181: tint only (rows unchanged): the COLOR Ver.4 card has blue-violet
+    // mountains over pale grey-white ground (red Ver.4 photos), not green fields.
+    4: { pal: ['#8ec8ea', '#f7fbff', '#8aa0b4', '#9a9cc4', '#c6cad8', '#dfe2ea'], rows: [
       '00000000000000000000000000000000',
       '00000111000000000000111000000000',
       '00001111110000000011111100000000',
@@ -982,9 +973,96 @@
     }
     return 1;
   }
+  /* v181: official COLOR backgrounds (Bandai art) are NOT drawn or shipped
+     by the app. When the owner uploads them, assets/user-sprites/manifest.json
+     lists them under "backgrounds": { "dm1997": { "1": { "day": "backgrounds/
+     dm1997_v1_day.png", "dusk": ..., "night": ... }, ... } } (or a plain
+     string = day only). Each file is the full 96x96 COLOR screen; the
+     playfield is its middle band (y 24-71, 96x48 = 32x16 dots at 3 px), drawn
+     over the whole 32x16 glass. Without a file the drawn placeholder card
+     (DM1997_BG) stays. Day 6:00-15:59, dusk 16:00-18:59, night 19:00-5:59 on
+     the device clock (nhoko dc-op / humulos manual). */
+  var BG97_CROP = { y: 24 / 96, h: 48 / 96 };
+  var BG97_IMG = {};
+  var bg97Requested = false;
+  function bg97TimeOfDay() {
+    var sec = null;
+    try { if (state && window.Engine && window.Engine.clockSeconds) sec = window.Engine.clockSeconds(state); } catch (e) { sec = null; }
+    var h = (typeof sec === 'number' && isFinite(sec)) ? Math.floor(sec / 3600) % 24 : new Date().getHours();
+    if (h >= 6 && h < 16) return 'day';
+    if (h >= 16 && h < 19) return 'dusk';
+    return 'night';
+  }
+  function bg97Files(entry) {
+    if (!entry) return null;
+    if (typeof entry === 'string') return { day: entry };
+    return (typeof entry === 'object') ? entry : null;
+  }
+  function requestBg97() {
+    if (bg97Requested || typeof fetch !== 'function' || typeof Image === 'undefined') return;
+    bg97Requested = true;
+    fetch('./assets/user-sprites/manifest.json').then(function (r) { return r.ok ? r.json() : null; }).then(function (m) {
+      var set = m && m.backgrounds && m.backgrounds.dm1997;
+      if (!set) return;
+      Object.keys(set).forEach(function (v) {
+        var files = bg97Files(set[v]);
+        if (!files) return;
+        Object.keys(files).forEach(function (tod) {
+          if (!/^(day|dusk|night)$/.test(tod) || typeof files[tod] !== 'string') return;
+          var im = new Image();
+          im.onload = function () {
+            if (!(im.naturalWidth > 0 && im.naturalHeight > 0)) return;
+            BG97_IMG[v + ':' + tod] = { img: im, edge: null };
+            lastBleedKey = '';
+          };
+          im.src = './assets/user-sprites/' + files[tod].replace(/^\.?\//, '');
+        });
+      });
+    }).catch(function () {});
+  }
+  function bg97Image(ver) {
+    requestBg97();
+    var tod = bg97TimeOfDay();
+    return BG97_IMG[ver + ':' + tod] || BG97_IMG[ver + ':day'] || null;
+  }
+  // Edge colours of an uploaded background, in the DM1997_BG shape the bleed
+  // code reads (col 0 / col 31 of each of the 16 rows).
+  function bg97Edge(e) {
+    if (e.edge) return e.edge;
+    var pal = [], rows = [], y, i;
+    try {
+      var c = document.createElement('canvas');
+      c.width = 32; c.height = 16;
+      var x = c.getContext('2d');
+      x.imageSmoothingEnabled = true;
+      var im = e.img, sh = im.naturalHeight * BG97_CROP.h;
+      x.drawImage(im, 0, im.naturalHeight * BG97_CROP.y, im.naturalWidth, sh, 0, 0, 32, 16);
+      var d = x.getImageData(0, 0, 32, 16).data;
+      var hex = function (o) { return '#' + [d[o], d[o + 1], d[o + 2]].map(function (n) { return ('0' + n.toString(16)).slice(-2); }).join(''); };
+      for (y = 0; y < 16; y++) {
+        pal.push(hex((y * 32) * 4), hex((y * 32 + 31) * 4));
+        var row = '';
+        for (i = 0; i < 32; i++) row += String.fromCharCode(48 + (i < 16 ? 2 * y : 2 * y + 1));
+        rows.push(row);
+      }
+      e.edge = { pal: pal, rows: rows };
+    } catch (err) { e.edge = null; }
+    return e.edge;
+  }
   function draw1997Backdrop() {
     var ver = backdropVersion();
     if (lcdFit) updateLcdBleed();
+    var up = bg97Image(ver);
+    if (up) {
+      var im = up.img;
+      ctx.save();
+      ctx.imageSmoothingEnabled = true;
+      ctx.drawImage(im, 0, im.naturalHeight * BG97_CROP.y, im.naturalWidth, im.naturalHeight * BG97_CROP.h, 0, 0, 32 * DOT, 16 * DOT);
+      ctx.restore();
+      ctx.fillStyle = 'rgba(20, 30, 20, 0.05)';
+      for (var yy = 0; yy < LCD_H; yy += 2) ctx.fillRect(0, yy, LCD_W, 1);
+      return;
+    }
     var bg = DM1997_BG[ver] || DM1997_BG[1];
     var y, x, row;
     for (y = 0; y < 16; y++) {
@@ -1071,9 +1149,9 @@
       y = ((i % 2 === 0) ? pw : 0) + off;
       // 1997 piles use DMC sprite 533 (the brown stack on the COLOR glass).
       // The shared poop cell is near-black ink on a colour brick.
-      // v179: a 1997 pile stays put until the wave front reaches its right
-      // edge, then rides in front of the wave off the left edge.
-      if (v1f) x = Math.min(x, wave97 - pw);
+      // v181: no squeezing. The frozen piles move only with the whole
+      // picture, once the wave has touched the first object (flush97Shift).
+      if (v1f) x -= flush97Shift();
       if (v1f && x <= -pw) continue;
       if (v97) glyph97(name97);
       if (y < FH) blitItem(v97 ? name97 : 'poop', fx(x), fy(y), ITEM, flip);
@@ -1200,15 +1278,21 @@
       fr = 'lose';
       flip = false;
     }
-    // v179 (1997 flush): the screen is frozen on the frame the flush started
-    // with; the Digimon waits until the wave front reaches its right edge,
-    // then rides in front of the wave off the left edge. It is back only
-    // after the sweep (the cheer, or the plain stand when asleep / empty).
+    // v181 (Eric t230u, 1997 flush): the whole screen is frozen on the frame
+    // the flush started with. Nothing moves while the wave comes in from the
+    // right. The moment its front touches the first object (a pile, or the
+    // Digimon when there is none), the whole frozen picture slides left with
+    // the wave, keeping its spacing, and is wiped off the left edge. Behind
+    // the wave the glass is clean. The Digimon is back only after the sweep.
     var monGone = false;
     if (v1 && flushAnim.on) {
       if (flushAnim.fr) fr = flushAnim.fr;
       var col0 = Math.round((mx - fx(0)) / DOT);
-      var colW = Math.min(col0, flush97WaveCol() - monW);
+      if (typeof flushAnim.trig !== 'number') {
+        flushAnim.monCol = col0;
+        flushAnim.trig = flush97TriggerCol(col0, monVisibleRight(fr, flip, monW));
+      }
+      var colW = col0 - flush97Shift();
       mx = fx(colW);
       monGone = colW <= -monW;
     }
@@ -1265,6 +1349,35 @@
      everything it has passed (piles and the Digimon) is gone behind it. */
   function flush97WaveCol() {
     return FW - (flushAnim.off || 0);
+  }
+  // v181: the rightmost occupied column of the frozen picture: a pile (piles
+  // fill from the right edge) or the Digimon's visible right edge.
+  function flush97TriggerCol(monCol, monRight) {
+    var t = (typeof monCol === 'number' && typeof monRight === 'number') ? monCol + monRight : -Infinity;
+    if ((flushAnim.n || 0) > 0) t = Math.max(t, FW);
+    return isFinite(t) ? t : FW;
+  }
+  // How far the whole frozen picture has slid left: 0 until the wave front
+  // (its left column) touches the trigger column, then 1 dot per wave step.
+  function flush97Shift() {
+    if (!flushAnim.on) return 0;
+    var trig = (typeof flushAnim.trig === 'number') ? flushAnim.trig : flush97TriggerCol();
+    return Math.max(0, trig - flush97WaveCol());
+  }
+  // Visible right edge of the Digimon cell in dots (1..monW), from its
+  // opaque pixels; the full cell when the canvas cannot be read.
+  function monVisibleRight(fr, flip, monW) {
+    try {
+      var c = state && state.mon ? spriteCanvas(state.mon, fr, MON, flip) : null;
+      if (!c || !c.getContext) return monW;
+      var w = c.width, h = c.height;
+      var d = c.getContext('2d').getImageData(0, 0, w, h).data;
+      var px = w / monW;
+      for (var x = w - 1; x >= 0; x--) {
+        for (var y = 0; y < h; y++) if (d[(y * w + x) * 4 + 3] > 0) return Math.floor(x / px) + 1;
+      }
+      return 0;
+    } catch (e) { return monW; }
   }
   function drawFlushSweep97() {
     var wx = flush97WaveCol();
@@ -1867,9 +1980,10 @@
     w: 8,
     h: 8,
     pal: ['#00000000', '#949aa8ff', '#c8cedaff', '#ffffffff', '#e82838ff', '#b01828ff'],
+    // v181 (Eric t232u): top edge all outline grey; row 0 was '00122100'.
     frames: {
       idle0: [
-        '00122100',
+        '00111100',
         '01333310',
         '13344331',
         '13444431',
@@ -2073,7 +2187,10 @@
         }
       }
     } else if (phase === 'result') {
-      // Colour device: the actual monster (8-dot / scale 1), not the pet icon.
+      // v181 (Eric t232u, Ver.1 result photo "3 VS 2"): the left icon is
+      // always the same fixed 8x8 "you" mark (black blob, two ear points,
+      // yellow eyes, red mouth), shield-sized, on the shield's row. It is
+      // not a copy of your own Digimon (v178 drew state.mon at scale 1).
       o.push({ kind: 'resultMon', col: 2, row: 0 });
       o.push({ kind: 'shield', col: 22, row: 0 });
       o.push({ kind: 'digit', n: hits, col: 6, row: 10 });
@@ -2129,7 +2246,7 @@
       else if (e.kind === 'trainLoseBeat') drawTrainLoseBeats97(e.ms, e.beat, true);
       else if (e.kind === 'frustratedBadge') blitFrustrated97(e.ms);
       else if (e.kind === 'resultMon') {
-        if (state && state.mon) blitMon(state.mon, fx(e.col), fy(e.row), 1, 'idle0', false);
+        if (glyph97('you97')) blitGlyph97('you97', e.col, e.row);
         else blitItem('pet', fx(e.col), fy(e.row), ITEM);
       }
       else if (e.kind === 'icon') blitItem(e.name, fx(e.col), fy(e.row), ITEM);
@@ -2297,6 +2414,11 @@
     var A = window.VpetAttack;
     var fam = (currentDevice() && currentDevice().family) || '';
     var name = A && monId ? A.itemFor(monId, fam) : null;
+    // v181 (Eric t230u): on the 1997 bricks a poop attack ('un' in
+    // attack-dots.js: Numemon, Sukamon, Nanimon, ...) throws the same pile
+    // as the one on the ground (poop97, COLOR art, ground orientation).
+    // attack-dots.js itself is unchanged.
+    if ((name === 'atk_un' || name === 'un') && is1997Brick() && glyph97('poop97')) return 'poop97';
     var I = items();
     if (name && I && I.ITEMS && I.ITEMS[name]) return name;
     return 'shot';
@@ -2306,7 +2428,8 @@
     var start = fromRight ? fx(20) : fx(12);
     var end = fromRight ? fx(8) : fx(24);
     var px = start + (end - start) * u;
-    blitItem(attackItem(monId), px, fy(yDot), ITEM, fromRight);
+    var shotName = attackItem(monId);
+    blitItem(shotName, px, fy(yDot), ITEM, fromRight && shotName !== 'poop97');
     if (u > 0.55) blitItem('hit', end - 4 * DOT, fy(yDot - 2), ITEM);
   }
 
@@ -2416,10 +2539,16 @@
     // v179: COLOR-device photos: an 8-wide brown pile, tip left of centre,
     // two white highlights, tan stink dots that jump between two places
     // (frame A / B at 2 Hz). The pile itself does not mirror.
+    // v181 (Eric t230u): the v179 base was left-right reversed; both frames
+    // are now mirrored (tip right of centre, long slope to the left).
+    // v181 (Eric t232u): Ver.1 training result, the fixed "you" mark left
+    // of "N VS M": black blob with two ear points, yellow eyes, red mouth.
+    you97: { w: 8, h: 8, pal: ['#00000000', '#141414ff', '#f8d838ff', '#e02828ff'],
+      frames: { idle0: ['01000010', '01100110', '11111111', '11211211', '11111111', '11333311', '11111111', '01111110'] }, src: 'v181-you-mark' },
     poop97: { w: 8, h: 8, pal: ['#00000000', '#6e4a34ff', '#4e3222ff', '#f6efeaff', '#bfa078ff'],
-      frames: { idle0: ['40000040', '04000004', '40020040', '00021000', '00113100', '00111110', '01311111', '01111111'] }, src: 'v179-poop-color-a' },
+      frames: { idle0: ['04000004', '40000040', '04002004', '00012000', '00131100', '01111100', '11111310', '11111110'] }, src: 'v181-poop-color-a' },
     poop97b: { w: 8, h: 8, pal: ['#00000000', '#6e4a34ff', '#4e3222ff', '#f6efeaff', '#bfa078ff'],
-      frames: { idle0: ['04000004', '40000040', '04020004', '00021000', '00113100', '00111310', '01111111', '01111111'] }, src: 'v179-poop-color-b' },
+      frames: { idle0: ['40000040', '04000004', '40002040', '00012000', '00131100', '01311100', '11111110', '11111110'] }, src: 'v181-poop-color-b' },
     // Ver.2-5 1997 training targets (8x16, left slot cols 0-7), v179 redrawn
     // from the Digital Monster COLOR photos: Ver.2 red sandbag (knob on top,
     // pink highlight, dark-red right side), Ver.3 khaki brick wall (dark
@@ -2667,6 +2796,7 @@
       '.##.....#...#.....#.....#.....##'
     ];
     function shotAt(name, col, y, flip) {
+      if (name === 'poop97') flip = false; // v181: the pile keeps its ground orientation
       ctx.save();
       ctx.beginPath();
       ctx.rect(fx(0), fy(0), 32 * DOT, 16 * DOT);
@@ -4285,7 +4415,6 @@
     window.addEventListener('orientationchange', function () {
       scheduleRelayout(300);
       setTimeout(relayout, 600);
-      setTimeout(function () { tryLockOrient(currentDevice().orient); }, 300);
     });
     if (window.visualViewport) window.visualViewport.addEventListener('resize', function () { scheduleRelayout(150); });
     window.addEventListener('pageshow', relayoutAndSettle);

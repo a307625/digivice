@@ -37,7 +37,7 @@ function varBlock(name, endMark) {
   if (start < 0) throw new Error('missing var ' + name);
   return src.slice(start, src.indexOf(endMark, start) + endMark.length);
 }
-const NAMES = ['walkMaxX', 'walkUpdate', 'drawMonAt', 'drawPlay', 'flush97WaveCol', 'drawFlushSweep97',
+const NAMES = ['walkMaxX', 'walkUpdate', 'drawMonAt', 'drawPlay', 'flush97WaveCol', 'flush97TriggerCol', 'flush97Shift', 'monVisibleRight', 'drawFlushSweep97',
   'poopCount', 'poopCols', 'drawPoop', 'glyph97', 'blitGlyph97', 'v1HatchFrame', 'evo97Pick', 'drawEvo',
   'battle97Phase', 'zig', 'drawHitBurst', 'drawBattle1997', 'battleHoldAlerts',
   // v176: the real pose logic (4 times = 8 beats) runs in this sandbox too
@@ -202,7 +202,7 @@ console.log('4) Flush: wave sweeps right → left, then a 4 s (4-time) cheer wit
   const poop = w.G.poop97;
   // v179: redrawn from the Digital Monster COLOR photos (8-wide brown pile, two white
   // highlights, tan stink dots that swap places between frame A and B; the pile never mirrors).
-  eq(poop.src, 'v179-poop-color-a', 'pile follows the COLOR-device photo (frame A)');
+  eq(poop.src, 'v181-poop-color-a', 'pile follows the COLOR-device photo (frame A), v181 mirrored per Eric');
   eq(poop.pal[1], '#6e4a34ff', 'pile is mid brown, not ink');
   ok(poop.pal.indexOf('#f6efeaff') > 0 && poop.frames.idle0.join('').indexOf('3') >= 0, 'pile has the white highlights');
   const atk = fs.readFileSync(path.join(__dirname, '../js/attack-dots.js'), 'utf8');

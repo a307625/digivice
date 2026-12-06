@@ -148,14 +148,14 @@ console.log('5) SHIELD97 is the colour-device teardrop with a red cross, not the
   ok(!/#e8b838ff/.test(block) && !/#2b59a8ff/.test(block), 'old gold-centre / blue buckler colours are gone');
   const rows = block.match(/idle0: \[([\s\S]*?)\]/)[1].match(/'[0-5]+'/g).map((x) => x.slice(1, -1));
   eq(rows.length, 8, 'shield is 8×8');
-  eq(rows[0], '00122100', 'rounded top (4 dots wide)');
+  eq(rows[0], '00111100', 'rounded top (4 dots wide), v181: all outline grey');
   eq(rows[7], '00011000', 'pointed bottom (2 dots)');
   ok(/4/.test(rows[2]) && /4/.test(rows[3]) && /4/.test(rows[4]), 'red cross occupies the mid rows');
   ok(rows[3].indexOf('4444') >= 0, 'horizontal bar of the cross is 4 dots');
   ok(/I\.ITEMS\.shield97 = SHIELD97/.test(ui), 'ensureShield97 always installs the new art');
 }
 
-console.log('6) Ver.1 result left is the actual monster at scale 1, not the pet icon');
+console.log('6) Ver.1 result left: v181 fixed you97 mark (was the monster at scale 1 in v178)');
 {
   const consts = (ui.match(/var EMO97_BEAT_MS = [^;]*;/) || [''])[0] + (ui.match(/var EMO97_BEATS = [^;]*;/) || [''])[0] + (ui.match(/var EMO97_MS = [^;]*;/) || [''])[0] + (ui.match(/var TRAIN_SHOT_SPEED = [^;]*;/) || [''])[0] + 'var train = { round: 5, lastRoundWin: true };' + ['clamp01', 'lerp'].map((n) => ui.match(new RegExp('function ' + n + '\\([^)]*\\) \\{[\\s\\S]*?\\n  \\}'))[0]).join('\n') + (ui.match(/var V1T = \{[\s\S]*?\};/) || [''])[0] + (ui.match(/var V1_SLOT = \{[^}]*\};/) || [''])[0];
   const scene = fn('ver1TrainScene', consts);
@@ -166,7 +166,7 @@ console.log('6) Ver.1 result left is the actual monster at scale 1, not the pet 
   eq(o.filter((e) => e.kind === 'icon' && e.name === 'pet').length, 0, 'pet icon is gone');
   eq(o.filter((e) => e.kind === 'shield')[0].col, 22, 'shield stays top-right at col 22');
   const draw = ui.match(/function drawVer1Train\(\) \{[\s\S]*?\n  \}/)[0];
-  ok(/e\.kind === 'resultMon'/.test(draw) && /blitMon\(state\.mon, fx\(e\.col\), fy\(e\.row\), 1, 'idle0', false\)/.test(draw), 'drawVer1Train blits the monster at scale 1 (8 LCD dots; MON=2 would cover the digits)');
+  ok(/e\.kind === 'resultMon'/.test(draw) && /blitGlyph97\('you97', e\.col, e\.row\)/.test(draw) && !/blitMon\(state\.mon, fx\(e\.col\), fy\(e\.row\)/.test(draw), 'v181: drawVer1Train draws the fixed you97 mark, never your own Digimon');
   const v25 = ui.match(/function drawVer25Train\(\) \{[\s\S]*?\n  \}/)[0];
   ok(!/resultMon/.test(v25), 'Ver.2–5 training is not given a resultMon branch (Gemini put it in the wrong drawer)');
 }

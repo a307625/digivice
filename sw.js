@@ -9,7 +9,7 @@
  * - Only same-origin, non-redirected, 200 'basic' responses are cached.
  * - Old caches are deleted only after the new one is complete.
  */
-var CACHE = 'digivice-v180'; // v180: Ver.2/4/5 broken training targets from the COLOR photos; 1997 emotions back to 4 times (EMO97 8 beats)
+var CACHE = 'digivice-v181'; // v181: mirrored ground poop + poop attack = ground pile, flush slides the frozen screen with the wave, background upload hook + Ver.4 tint, no orientation lock, fixed Ver.1 result mark, shield top edge
 var APP_SHELL = './index.html';
 var ASSETS = [
   './',

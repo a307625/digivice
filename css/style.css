@@ -37,25 +37,7 @@ body {
   justify-content: center;
 }
 
-/* JS toggles .show when the physical orientation does not match the egg's device. */
-.rotate-hint {
-  display: none;
-  position: fixed;
-  inset: 0;
-  z-index: 200;
-  background: rgba(8, 10, 14, 0.9);
-  color: #eee;
-  align-items: center;
-  justify-content: center;
-  text-align: center;
-  font-size: 17px;
-  line-height: 1.55;
-  padding: 24px;
-  pointer-events: none;
-}
-.rotate-hint.show { display: flex; }
-.rotate-hint[data-need="portrait"] .rotate-msg-land { display: none; }
-.rotate-hint[data-need="landscape"] .rotate-msg-port { display: none; }
+/* v181: the rotate-to-landscape overlay (.rotate-hint) was removed; no orientation lock. */
 
 /* Tiny, nearly hidden extra-functions button — extreme top-right of the PAGE */
 .extra-btn {
