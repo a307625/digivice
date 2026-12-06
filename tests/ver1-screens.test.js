@@ -33,13 +33,15 @@ console.log('1) draw1997Backdrop never reads DM1997_BG[NaN] (crash fix)');
   ok(/function backdropVersion\(\)/.test(ui), 'backdropVersion fallback exists');
   ok(/var bg = DM1997_BG\[ver\] \|\| DM1997_BG\[1\];/.test(ui), 'backdrop falls back to Ver.1 art');
   ok(!/if \(ver < 1 \|\| ver > 5\) ver = 1;/.test(ui), 'old NaN-blind clamp is gone');
-  const mk = (st, dev) => fn('backdropVersion', 'var state = ' + JSON.stringify(st) + '; var window = { Engine: { mon: function (s) { return s.mon === "agumon" ? { version: 1 } : (s.mon === "elecmon" ? { version: 2 } : null); } } }; function currentDevice() { return ' + JSON.stringify(dev) + '; }');
+  const mk = (st, dev) => fn('backdropVersion', 'var state = ' + JSON.stringify(st) + '; var window = { Engine: { mon: function (s) { return s.mon === "agumon" ? { version: 1 } : (s.mon === "elecmon" ? { version: 2 } : null); } } }; function currentDevice() { return ' + JSON.stringify(dev) + '; } function shownShellVersion() { return 0; }');
   eq(mk(null, null)(), 1, 'no state, no device → Ver.1');
   eq(mk({}, { version: 3 })(), 3, 'save without version → device version');
   eq(mk({ version: 'special' }, null)(), 1, 'non-numeric version → Ver.1');
   eq(mk({ version: 4 }, { version: 1 })(), 4, 'a valid save version wins');
   eq(mk({ mon: 'elecmon' }, null)(), 2, 'falls back to the monster version');
   eq(mk({ version: 9 }, null)(), 1, 'out of range → Ver.1');
+  // v186: on a 1997 brick the device profile (the shell) decides; see v186 test
+  eq(mk({ version: 1, eggKind: 'ver3' }, { family: 'dm1997', version: 3 })(), 3, 'v186: 1997 device version (= shell) wins over a stale save version');
 }
 
 console.log('2) per-frame loop survives a throw');

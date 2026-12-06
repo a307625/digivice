@@ -116,6 +116,8 @@ body {
 }
 /* v185: Eric's full COLOR picture is drawn under the shell (#screen97) over
    the whole screen panel; the glass itself is clear. */
+/* v186: hidden until the saved device's shell and picture have decoded. */
+html.booting #stage { visibility: hidden; }
 .lcd-window.has-fullbg {
   background: transparent;
 }

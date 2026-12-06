@@ -112,6 +112,11 @@
   var connectSel = 0;
   var albumPose = 0;
 
+  /* v186: every image URL carries the build (?v=, set by index.html's boot
+     script) so a page can never mix files of two builds in its memory
+     cache; the service worker serves them from its own version's cache. */
+  var ASSET_V = (typeof window !== 'undefined' && window.__ASSET_V) || '';
+  function assetUrl(p) { return ASSET_V ? p + '?v=' + ASSET_V : p; }
   var SHELL_LAYOUT = {
     lcd: { left: 12.249, top: 39.634, width: 33.4, height: 23.819 },
     buttons: {
@@ -322,7 +327,7 @@
         old.className = 'icon97';
         old.alt = '';
         old.draggable = false;
-        old.src = './icons/shell/dm1997-icons/' + id.toLowerCase() + '.png';
+        old.src = assetUrl('./icons/shell/dm1997-icons/' + id.toLowerCase() + '.png');
         old.style.left = box[0] + '%';
         old.style.top = box[1] + '%';
         old.style.width = box[2] + '%';
@@ -400,8 +405,26 @@
       var starter = partner && (partner.starter || partner.mon);
       if (starter && DV_PARTNER_SHELL[starter]) shellName = DV_PARTNER_SHELL[starter];
     }
-    var src = './icons/shell/' + shellName + '.webp';
+    var src = assetUrl('./icons/shell/' + shellName + '.webp');
+    // v186: before the save is read (bind() lays out first), keep the shell
+    // index.html's boot script already picked from the save, never Ver.1.
+    var bootShell = (typeof window !== 'undefined' && window.__bootShell) || null;
+    if (!state && bootShell && bootShell.src) src = bootShell.src;
     if (img && img.getAttribute('src') !== src) img.setAttribute('src', src);
+    // v186: the picture behind a 1997 screen follows the shell that is
+    // actually painted (data-shown), so shell and picture never disagree.
+    if (img && !img.__shownHook) {
+      img.__shownHook = true;
+      var markShown = function () {
+        var m = /\/shell\/([\w-]+)\.webp/.exec(img.getAttribute('src') || '');
+        img.setAttribute('data-shown', m && img.naturalWidth > 0 ? m[1] : '');
+        lastBleedKey = '';
+        lastScreen97Key = '';
+      };
+      img.addEventListener('load', markShown);
+      img.addEventListener('error', function () { img.setAttribute('data-shown', ''); });
+      if (img.complete && img.naturalWidth > 0) markShown();
+    }
     // v33: the shell box always takes the art's own aspect ratio, so the
     // shell is scaled uniformly (never stretched) even if a profile's
     // aspect constants drift from the WebP; screen/buttons are % of it.
@@ -1008,7 +1031,25 @@
   // v36: the version can be unset (no save yet, egg picker, lobby, an old
   // save without `version`). parseInt gave NaN, NaN passed the old range
   // check, DM1997_BG[NaN] was undefined and `.rows` threw every frame.
+  // v186 (Eric t239u: orange Ver.3 shell with the Ver.1 picture): the scene
+  // version is the version of the 1997 shell on screen (data-shown), else the
+  // device profile's version, which is what picks the shell (eggKind verN
+  // wins over state.version there). The save's own version / the monster's
+  // version are only used when neither is known.
+  function shownShellVersion() {
+    var img = (typeof document !== 'undefined') ? $('shell-art') : null;
+    var m = img && /^dm1997-v([1-5])$/.exec(img.getAttribute('data-shown') || '');
+    return m ? parseInt(m[1], 10) : 0;
+  }
   function backdropVersion() {
+    var sv = shownShellVersion();
+    if (sv) return sv;
+    var bs = (typeof window !== 'undefined' && window.__bootShell) || null;
+    if (!state && bs && bs.ver >= 1 && bs.ver <= 5) return bs.ver;
+    var dv = null;
+    try { dv = currentDevice(); } catch (eD0) { dv = null; }
+    var pv = dv && dv.family === 'dm1997' ? parseInt(dv.version, 10) : NaN;
+    if (pv >= 1 && pv <= 5) return pv;
     var cand = [];
     if (state) {
       cand.push(state.version);
@@ -1050,34 +1091,55 @@
     if (typeof entry === 'string') return { day: entry };
     return (typeof entry === 'object') ? entry : null;
   }
+  // v186: the manifest is read once; a picture is fetched only when its
+  // version is on screen (a Ver.3 save never loads the Ver.1 picture).
+  var BG97_SET = null; // null = manifest not read yet, false = none
+  var BG97_STATE = {}; // 'v:tod' -> 'loading' | 'ok' | 'error'
   function requestBg97() {
     if (bg97Requested || typeof fetch !== 'function' || typeof Image === 'undefined') return;
     bg97Requested = true;
-    fetch('./assets/user-sprites/manifest.json').then(function (r) { return r.ok ? r.json() : null; }).then(function (m) {
-      var set = m && m.backgrounds && m.backgrounds.dm1997;
-      if (!set) return;
-      Object.keys(set).forEach(function (v) {
-        var files = bg97Files(set[v]);
-        if (!files) return;
-        Object.keys(files).forEach(function (tod) {
-          if (!/^(day|dusk|night)$/.test(tod) || typeof files[tod] !== 'string') return;
-          var im = new Image();
-          im.onload = function () {
-            if (!(im.naturalWidth > 0 && im.naturalHeight > 0)) return;
-            BG97_IMG[v + ':' + tod] = { img: im, edge: null };
-            lastBleedKey = '';
-            lastScreen97Key = '';
-            try { if (state && canvas) draw(); } catch (eDraw) {}
-          };
-          im.src = './assets/user-sprites/' + files[tod].replace(/^\.?\//, '');
-        });
-      });
-    }).catch(function () {});
+    fetch(assetUrl('./assets/user-sprites/manifest.json')).then(function (r) { return r.ok ? r.json() : null; }).then(function (m) {
+      BG97_SET = (m && m.backgrounds && m.backgrounds.dm1997) || false;
+      lastBleedKey = '';
+      lastScreen97Key = '';
+    }).catch(function () { BG97_SET = false; });
+  }
+  function bg97File(ver, tod) {
+    var files = BG97_SET && bg97Files(BG97_SET[String(ver)]);
+    var f = files && files[tod];
+    return (typeof f === 'string' && /^(day|dusk|night)$/.test(tod)) ? f : null;
+  }
+  function loadBg97(ver, tod) {
+    var key = ver + ':' + tod, f = bg97File(ver, tod);
+    if (!f || BG97_STATE[key]) return;
+    BG97_STATE[key] = 'loading';
+    var im = new Image();
+    im.onload = function () {
+      if (!(im.naturalWidth > 0 && im.naturalHeight > 0)) { BG97_STATE[key] = 'error'; return; }
+      BG97_IMG[key] = { img: im, edge: null };
+      BG97_STATE[key] = 'ok';
+      lastBleedKey = '';
+      lastScreen97Key = '';
+      try { if (state && canvas) draw(); } catch (eDraw) {}
+    };
+    im.onerror = function () { BG97_STATE[key] = 'error'; };
+    im.src = assetUrl('./assets/user-sprites/' + f.replace(/^\.?\//, ''));
   }
   function bg97Image(ver) {
     requestBg97();
     var tod = bg97TimeOfDay();
+    if (BG97_SET) { loadBg97(ver, tod); if (tod !== 'day') loadBg97(ver, 'day'); }
     return BG97_IMG[ver + ':' + tod] || BG97_IMG[ver + ':day'] || null;
+  }
+  // Boot gate: the current version's picture is decoded, or will never be.
+  function bg97Settled(ver) {
+    if (BG97_SET === null) return false;
+    if (BG97_SET === false) return true;
+    var tod = bg97TimeOfDay();
+    if (BG97_IMG[ver + ':' + tod] || BG97_IMG[ver + ':day']) return true;
+    var a = bg97File(ver, tod) ? BG97_STATE[ver + ':' + tod] : 'error';
+    var b = bg97File(ver, 'day') ? BG97_STATE[ver + ':day'] : 'error';
+    return a === 'error' && b === 'error';
   }
   // Edge colours of an uploaded background, in the DM1997_BG shape the bleed
   // code reads (col 0 / col 31 of each of the 16 rows).
@@ -1127,67 +1189,116 @@
     card97[ver] = c;
     return c;
   }
-  // Snap the backdrop box (CSS % of the shell) to whole device pixels so its
-  // canvas pixels sit on the screen grid like #screen.
+  /* v186 (Eric t239u, rotate glitch): the box used to be snapped once per
+     layout pass into inline px. While iOS rotates, the page re-flows before
+     the relayout runs, so the box (old px) and the dot canvas disagreed and
+     the edge fill stretched the last picture row over the bottom half
+     (vertical stripes). Now the box is recomputed from the live device rect
+     on every update, a stale dot fit is refreshed first, and the edges are
+     filled from the picture itself (no canvas-to-itself copy). */
+  var SCREEN97_BOX = { left: 10.495, top: 26.35, width: 36.882, height: 50.54 }; // % of the shell
+  var screen97Busy = false;
   function placeScreen97() {
-    var box = $('screen97'), dev = $('device');
-    if (!box || !dev) return;
-    box.style.left = ''; box.style.top = ''; box.style.width = ''; box.style.height = '';
-    if (!is1997Brick()) { box.hidden = true; return; }
-    box.hidden = false;
-    var dpr = (typeof window !== 'undefined' && window.devicePixelRatio) || 1;
-    var d = dev.getBoundingClientRect(), b = box.getBoundingClientRect();
-    if (!b.width || !b.height) return;
-    var l = Math.round(b.left * dpr), t = Math.round(b.top * dpr);
-    var r = Math.round(b.right * dpr), btm = Math.round(b.bottom * dpr);
-    box.style.left = (l / dpr - d.left) + 'px';
-    box.style.top = (t / dpr - d.top) + 'px';
-    box.style.width = ((r - l) / dpr) + 'px';
-    box.style.height = ((btm - t) / dpr) + 'px';
+    lastScreen97Key = '';
+    var b = $('screen97');
+    if (b && !is1997Brick()) b.hidden = true;
+  }
+  function lcdFitStale() {
+    var win = $('lcd-window');
+    if (!win || !lcdFit) return false;
+    var r = win.getBoundingClientRect();
+    return Math.abs(r.width - lcdFit.winW) > 0.5 || Math.abs(r.height - lcdFit.winH) > 0.5;
   }
   function updateScreen97() {
     var box = $('screen97');
-    if (!box) return;
+    if (!box || screen97Busy) return;
     if (!is1997Brick() || !lcdFit) { box.hidden = true; lastScreen97Key = ''; return; }
-    var cv = box.querySelector('canvas'), scr = $('screen');
-    if (!cv || !scr) return;
+    if (lcdFitStale()) {
+      screen97Busy = true;
+      try { sizeLcd(); } finally { screen97Busy = false; }
+      if (!lcdFit) { box.hidden = true; return; }
+    }
+    var cv = box.querySelector('canvas'), scr = $('screen'), dev = $('device');
+    if (!cv || !scr || !dev) return;
+    var dpr = (typeof window !== 'undefined' && window.devicePixelRatio) || 1;
+    var d = dev.getBoundingClientRect(), cr = scr.getBoundingClientRect();
+    if (!(d.width > 0 && d.height > 0 && cr.width > 0 && cr.height > 0)) { box.hidden = true; lastScreen97Key = ''; return; }
+    // box from the live shell rect, snapped to whole device pixels
+    var bl = Math.round((d.left + d.width * SCREEN97_BOX.left / 100) * dpr);
+    var bt = Math.round((d.top + d.height * SCREEN97_BOX.top / 100) * dpr);
+    var bw = Math.round(d.width * SCREEN97_BOX.width / 100 * dpr);
+    var bh = Math.round(d.height * SCREEN97_BOX.height / 100 * dpr);
     var ver = backdropVersion();
     var up = bg97Image(ver);
-    var dark = lcdGlassDark();
-    var dpr = (typeof window !== 'undefined' && window.devicePixelRatio) || 1;
-    var br = box.getBoundingClientRect(), cr = scr.getBoundingClientRect();
-    var key = [ver, up ? 'img:' + bg97TimeOfDay() : 'card', dark ? 1 : 0, br.left, br.top, br.width, br.height,
-      cr.left, cr.top, cr.width, cr.height, dpr].join(':');
-    if (key === lastScreen97Key) return;
+    var key = [ver, up ? 'img:' + bg97TimeOfDay() : 'card', bl, bt, bw, bh, cr.left, cr.top, cr.width, cr.height, dpr].join(':');
+    if (key === lastScreen97Key && !box.hidden) return;
     lastScreen97Key = key;
+    box.style.left = (bl / dpr - d.left) + 'px';
+    box.style.top = (bt / dpr - d.top) + 'px';
+    box.style.width = (bw / dpr) + 'px';
+    box.style.height = (bh / dpr) + 'px';
+    box.setAttribute('data-ver', String(ver));
     box.hidden = false;
-    var W = Math.max(1, Math.round(br.width * dpr)), H = Math.max(1, Math.round(br.height * dpr));
+    var W = Math.max(1, bw), H = Math.max(1, bh);
     if (cv.width !== W) cv.width = W;
     if (cv.height !== H) cv.height = H;
     var g = cv.getContext('2d');
+    if (!g) return;
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.imageSmoothingEnabled = false;
     g.clearRect(0, 0, W, H);
-    if (dark) { g.fillStyle = NIGHT; g.fillRect(0, 0, W, H); return; }
     var src, sw, sh, midY, midH;
     if (up) { src = up.img; sw = src.naturalWidth; sh = src.naturalHeight; midY = sh * BG97_CROP.y; midH = sh * BG97_CROP.h; }
     else { src = card97Canvas(ver); sw = 32; sh = 16; midY = 0; midH = 16; }
     // dot area (the canvas) in backdrop pixels
-    var dx = Math.round((cr.left - br.left) * dpr), dy = Math.round((cr.top - br.top) * dpr);
+    var dx = Math.round(cr.left * dpr) - bl, dy = Math.round(cr.top * dpr) - bt;
     var dw = Math.round(cr.width * dpr), dh = Math.round(cr.height * dpr);
     var k = dh / midH;
     var ox = dx, oy = Math.round(dy - midY * k), iw = dw, ih = Math.round(sh * k);
+    var rx = ox + iw, by = oy + ih;
     g.drawImage(src, 0, 0, sw, sh, ox, oy, iw, ih);
+    // edges: continue the picture's outer rows / columns / corner pixels
     if (ox > 0) g.drawImage(src, 0, 0, 1, sh, 0, oy, ox, ih);
-    if (ox + iw < W) g.drawImage(src, sw - 1, 0, 1, sh, ox + iw, oy, W - ox - iw, ih);
-    if (oy > 0) g.drawImage(cv, 0, oy, W, 1, 0, 0, W, oy);
-    if (oy + ih < H) g.drawImage(cv, 0, oy + ih - 1, W, 1, 0, oy + ih, W, H - oy - ih);
+    if (rx < W) g.drawImage(src, sw - 1, 0, 1, sh, rx, oy, W - rx, ih);
+    if (oy > 0) {
+      g.drawImage(src, 0, 0, sw, 1, ox, 0, iw, oy);
+      if (ox > 0) g.drawImage(src, 0, 0, 1, 1, 0, 0, ox, oy);
+      if (rx < W) g.drawImage(src, sw - 1, 0, 1, 1, rx, 0, W - rx, oy);
+    }
+    if (by < H) {
+      g.drawImage(src, 0, sh - 1, sw, 1, ox, by, iw, H - by);
+      if (ox > 0) g.drawImage(src, 0, sh - 1, 1, 1, 0, by, ox, H - by);
+      if (rx < W) g.drawImage(src, sw - 1, sh - 1, 1, 1, rx, by, W - rx, H - by);
+    }
     // canvas scanlines (1 canvas px every 2), phase-locked to the dots
     var q = dh / LCD_H;
-    if (q > 0) {
+    if (q > 0.5) {
       g.fillStyle = 'rgba(20, 30, 20, 0.05)';
       var y0 = dy - Math.ceil(dy / (2 * q)) * 2 * q;
       for (var y = y0; y < H; y += 2 * q) g.fillRect(0, Math.round(y), W, Math.max(1, Math.round(y + q) - Math.round(y)));
+    }
+    // v186 (Eric): lights off darkens only the dot area. The glass
+    // (.lcd-window.is-dark) paints the night there; the icon rows keep the
+    // picture, so nothing dark is painted here.
+  }
+  // v186: html.booting hides the device until the saved device's shell (and,
+  // for a 1997 brick, its picture) has decoded and a frame is drawn, so a
+  // launch never shows the Ver.1 default, a half-built device or the bare
+  // pale LCD paper (#c6cbb8) on the dark desk. 2.5 s cap.
+  var bootAt = Date.now();
+  function bootReady() {
+    var img = $('shell-art');
+    if (!img || !(img.complete && img.naturalWidth > 0) || !img.getAttribute('data-shown')) return false;
+    if (!state) return true;
+    if (!is1997Brick()) return true;
+    return bg97Settled(backdropVersion()) && !!lcdFit;
+  }
+  function checkBoot() {
+    var de = document.documentElement;
+    if (!de.classList.contains('booting')) return;
+    if (bootReady() || Date.now() - bootAt > 2500) {
+      try { if (state && canvas) draw(); } catch (e) {}
+      de.classList.remove('booting');
     }
   }
   function draw1997Backdrop() {
@@ -4658,6 +4769,7 @@
         console.error('[vpet] frame error (logged once):', err);
       }
     }
+    try { checkBoot(); } catch (eB) {}
     try { layoutWatch(); } catch (e) {}
   }
 
@@ -5874,7 +5986,34 @@
       try { window.UserSprites.load(); } catch (e) {}
     }
     if ('serviceWorker' in navigator && !shotMode) {
-      navigator.serviceWorker.register('./sw.js').catch(function () {});
+      // v186 (Eric t239u, mixed old/new images): a new sw.js no longer takes
+      // over a running page. It waits; the page lets it in only while the app
+      // is hidden (or still behind the boot cover) and then reloads, so one
+      // page always runs one build's HTML, JS, shells and pictures.
+      var swPending = null, swReloading = false;
+      var swSwap = function () {
+        if (!swPending || !navigator.serviceWorker.controller) return;
+        if (document.visibilityState === 'hidden' || document.documentElement.classList.contains('booting')) {
+          try { swPending.postMessage({ type: 'SKIP_WAITING' }); } catch (eM) {}
+        }
+      };
+      navigator.serviceWorker.addEventListener('controllerchange', function () {
+        if (swReloading) return;
+        swReloading = true;
+        persist();
+        location.reload();
+      });
+      document.addEventListener('visibilitychange', swSwap);
+      navigator.serviceWorker.register('./sw.js').then(function (reg) {
+        var track = function (w) {
+          if (!w) return;
+          var ready = function () { if (w.state === 'installed') { swPending = w; swSwap(); } };
+          w.addEventListener('statechange', ready);
+          ready();
+        };
+        track(reg.waiting);
+        reg.addEventListener('updatefound', function () { track(reg.installing); });
+      }).catch(function () {});
       try {
         if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(function () {});
       } catch (eP) {}

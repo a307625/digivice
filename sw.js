@@ -9,7 +9,7 @@
  * - Only same-origin, non-redirected, 200 'basic' responses are cached.
  * - Old caches are deleted only after the new one is complete.
  */
-var CACHE = 'digivice-v185'; // v185: Eric's full-screen COLOR backgrounds behind the 1997 icons + LCD; faint / black icons
+var CACHE = 'digivice-v186'; // v186: no flash of Ver.1 at launch, shell/picture/icons from one build and one version, rotate-safe #screen97, lights-off only on the dots
 var APP_SHELL = './index.html';
 var ASSETS = [
   './',
@@ -127,9 +127,23 @@ self.addEventListener('install', function (event) {
           return Promise.resolve(cleanResponse(res)).then(function (clean) { return cache.put(url, clean); });
         });
       })).then(function () { return precacheSpritePack(cache); });
-    }).then(function () { return self.skipWaiting(); })
+    })
+    // v186: no skipWaiting here. Taking over a running page mid-session let
+    // an old page (old JS, old shells in memory) pull new files from the new
+    // cache, and old caches were deleted under it. The page sends
+    // SKIP_WAITING only while it is hidden / still booting, then reloads.
   );
 });
+
+self.addEventListener('message', function (event) {
+  if (event.data && event.data.type === 'SKIP_WAITING') self.skipWaiting();
+});
+
+// v186: answer only from THIS version's cache (the global cache lookup searched every
+// cache, so a file could come from an older build's cache).
+function matchOwn(req) {
+  return caches.open(CACHE).then(function (cache) { return cache.match(req, { ignoreSearch: true }); });
+}
 
 self.addEventListener('activate', function (event) {
   event.waitUntil(
@@ -148,6 +162,13 @@ function cleanResponse(res) {
   return res.blob().then(function (body) {
     return new Response(body, { status: res.status, statusText: res.statusText, headers: res.headers });
   });
+}
+
+// Runtime entries are stored without the query (?v=186, ?source=pwa) so a
+// later lookup with ignoreSearch finds exactly one copy per file.
+function stripV(req) {
+  var u = new URL(req.url);
+  return u.origin + u.pathname;
 }
 
 function cacheable(res) {
@@ -179,8 +200,8 @@ function isUserSprite(url) {
 }
 
 function appShell() {
-  return caches.match(APP_SHELL, { ignoreSearch: true }).then(function (r) {
-    return r || caches.match('./', { ignoreSearch: true });
+  return matchOwn(APP_SHELL).then(function (r) {
+    return r || matchOwn('./');
   });
 }
 
@@ -207,12 +228,12 @@ self.addEventListener('fetch', function (event) {
   if (isUserSprite(url)) {
     // Cache-first: use local pack/revision; bump revision.json + sw cache to ship new art.
     event.respondWith(
-      caches.match(req, { ignoreSearch: true }).then(function (cached) {
+      matchOwn(req).then(function (cached) {
         if (cached) return cached;
         return fetch(req).then(function (res) {
           if (cacheable(res)) {
             var copy = res.clone();
-            caches.open(CACHE).then(function (cache) { cache.put(req, copy); });
+            caches.open(CACHE).then(function (cache) { cache.put(stripV(req), copy); });
           }
           return res;
         });
@@ -223,12 +244,12 @@ self.addEventListener('fetch', function (event) {
     return;
   }
   event.respondWith(
-    caches.match(req, { ignoreSearch: true }).then(function (cached) {
+    matchOwn(req).then(function (cached) {
       if (cached) return cached;
       return fetch(req).then(function (res) {
         if (cacheable(res)) {
           var copy = res.clone();
-          caches.open(CACHE).then(function (cache) { cache.put(req, copy); });
+          caches.open(CACHE).then(function (cache) { cache.put(stripV(req), copy); });
         }
         return res;
       }).catch(function () {

@@ -67,27 +67,18 @@ console.log('2) 1997 shells: whole screen panel open (no printed bands or icons)
 
 console.log('3) #screen97: middle band 1:1 on the canvas, edges continued');
 {
-  ok(typeof fn('updateScreen97', '') === 'function', 'updateScreen97 exists');
+  const H = require('./tools/screen97-harness.js');
   for (const c of [
-    { dpr: 2, box: { left: 42.5, top: 273.5, width: 135.5, height: 128.5 }, can: { left: 54, top: 309.5, width: 112, height: 56 } },
-    { dpr: 2, box: { left: 124.5, top: 100.5, width: 195, height: 185.5 }, can: { left: 142, top: 153, width: 160, height: 80 } },
-    { dpr: 3, box: { left: 10, top: 20, width: 200, height: 190 }, can: { left: 30, top: 70, width: 160, height: 80 } }
+    { dpr: 2, dev: { left: 2, top: 200, width: 371, height: 257.5 }, can: { left: 54, top: 309.5, width: 112, height: 56 } },
+    { dpr: 2, dev: { left: 85, top: 54, width: 533, height: 370 }, can: { left: 142, top: 153, width: 160, height: 80 } },
+    { dpr: 3, dev: { left: 0, top: 0, width: 600, height: 416.5 }, can: { left: 70, top: 160, width: 192, height: 96 } }
   ]) {
-    const m = ui.match(/function updateScreen97\(\) \{[\s\S]*?\n  \}/)[0];
-    const calls = [];
-    const g = { setTransform() {}, clearRect() {}, fillRect(x, y, w, h) { calls.push(['fill', this.fillStyle, x, y, w, h]); }, drawImage() { calls.push(['img'].concat([].slice.call(arguments))); } };
-    const cv = { width: 0, height: 0, getContext: () => g };
-    const B = { hidden: false, querySelector: () => cv, getBoundingClientRect: () => c.box };
-    const S = { getBoundingClientRect: () => c.can };
-    const I = { naturalWidth: 96, naturalHeight: 96 };
-    // eslint-disable-next-line no-new-func
-    const f = new Function('B', 'S', 'I', 'dark', 'var lastScreen97Key = ""; var NIGHT = "#10141c"; var LCD_H = 64; var BG97_CROP = { y: 24 / 96, h: 48 / 96 };' +
-      'var lcdFit = {}; var window = { devicePixelRatio: ' + c.dpr + ' }; function $(id) { return id === "screen97" ? B : S; }' +
-      'function is1997Brick() { return true; } function backdropVersion() { return 1; } function bg97TimeOfDay() { return "day"; }' +
-      'function lcdGlassDark() { return dark; } function bg97Image() { return { img: I }; } function card97Canvas() { return null; }' + m + '; return updateScreen97;')(B, S, I, false);
-    f();
-    const d = c.dpr, dx = Math.round((c.can.left - c.box.left) * d), dy = Math.round((c.can.top - c.box.top) * d), dw = c.can.width * d, dh = c.can.height * d;
-    const main = calls.find((k) => k[0] === 'img' && k[1] === I && k[4] === 96);
+    c.fitWin = { w: 200, h: 100 };
+    const r = H.run(c);
+    const d = c.dpr, B = r.BOX;
+    const bl = Math.round((c.dev.left + c.dev.width * B.left / 100) * d), bt = Math.round((c.dev.top + c.dev.height * B.top / 100) * d);
+    const dx = Math.round(c.can.left * d) - bl, dy = Math.round(c.can.top * d) - bt, dw = c.can.width * d, dh = c.can.height * d;
+    const main = r.calls.find((k) => k[0] === 'img' && k[1] === r.img && k[4] === 96 && k[5] === 96);
     ok(!!main, 'whole picture drawn');
     if (main) {
       const [, , sx, sy, sw, sh, X, Y, Wd, Ht] = main;
@@ -97,20 +88,9 @@ console.log('3) #screen97: middle band 1:1 on the canvas, edges continued');
       ok(Math.abs(Y + 24 * dh / 48 - dy) < 1e-9, 'picture row 24 lands on the canvas top (dot row 0)');
       ok(Math.abs(Ht - 2 * dh) < 1e-9, 'picture height = 2 x canvas height (rows 0-23 and 72-95 behind the icons)');
     }
-    eq(cv.width, Math.round(c.box.width * d), 'backdrop buffer in device px');
-    const side = calls.filter((k) => k[0] === 'img' && k[1] === I && k[4] === 1).length;
-    ok(side >= 1, 'side strips continue the picture edge columns');
-    ok(calls.some((k) => k[0] === 'fill' && /rgba\(20, 30, 20, 0\.05\)/.test(k[1])), 'canvas scanlines continue over the picture');
-    // lights off
-    const calls2 = [];
-    const g2 = { setTransform() {}, clearRect() {}, fillRect(x, y, w, h) { calls2.push([this.fillStyle, w, h]); }, drawImage() { calls2.push(['img']); } };
-    const B2 = { hidden: false, querySelector: () => ({ width: 0, height: 0, getContext: () => g2 }), getBoundingClientRect: () => c.box };
-    // eslint-disable-next-line no-new-func
-    new Function('B', 'S', 'I', 'dark', 'var lastScreen97Key = ""; var NIGHT = "#10141c"; var LCD_H = 64; var BG97_CROP = { y: 24 / 96, h: 48 / 96 };' +
-      'var lcdFit = {}; var window = { devicePixelRatio: ' + c.dpr + ' }; function $(id) { return id === "screen97" ? B : S; }' +
-      'function is1997Brick() { return true; } function backdropVersion() { return 1; } function bg97TimeOfDay() { return "day"; }' +
-      'function lcdGlassDark() { return dark; } function bg97Image() { return { img: I }; } function card97Canvas() { return null; }' + m + '; return updateScreen97;')(B2, S, I, true)();
-    ok(calls2.length === 1 && calls2[0][0] === '#10141c', 'lights off: the whole screen is the night glass');
+    eq(r.cv.width, Math.round(c.dev.width * B.width / 100 * d), 'backdrop buffer in device px');
+    ok(r.calls.some((k) => k[0] === 'img' && k[1] === r.img && k[4] === 1), 'side strips continue the picture edge columns');
+    ok(r.calls.some((k) => k[0] === 'fill' && /rgba\(20, 30, 20, 0\.05\)/.test(k[1])), 'canvas scanlines continue over the picture');
   }
 }
 
@@ -121,7 +101,7 @@ console.log('4) canvas clear over the picture; no separate band / bleed');
   const iFull = css.indexOf('.lcd-window.has-fullbg {'), iBleed = css.indexOf('.lcd-window.has-bleed {'), iDark = css.indexOf('.lcd-window.is-dark {');
   ok(iFull > iBleed && iDark > iFull && /\.lcd-window\.has-fullbg \{\s*background: transparent;/.test(css), 'glass transparent over the picture; lights-off still wins');
   ok(/lastScreen97Key = '';\s*try \{ if \(state && canvas\) draw\(\); \} catch/.test(ui), 'a picture that loads late repaints at once');
-  ok(/placeScreen97\(\);/.test(ui) && /function placeScreen97\(\)/.test(ui), 'backdrop box snapped to device pixels on layout');
+  ok(/placeScreen97\(\);/.test(ui) && /function placeScreen97\(\)/.test(ui), 'layout pass invalidates the backdrop (v186: box recomputed from the live shell rect)');
 }
 
 console.log('5) icons: faint when not selected, black when selected, CALL blinks');

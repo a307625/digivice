@@ -45,15 +45,55 @@
       window.addEventListener('orientationchange', function () { fit(); setTimeout(fit, 300); });
     })();
   </script>
+  <script id="boot-shell">
+    /* v186 (Eric t239u): pick the saved device's shell and COLOR picture
+       BEFORE the first paint, so a Ver.3 save never flashes the Ver.1 shell
+       or picture, and keep the device hidden (html.booting) until the right
+       images have decoded (ui.js removes the class). Mirrors
+       Devices.profileFor for the 1997 / DM20 bricks; other lines are set by
+       ui.js. Image URLs carry the build (?v=) so an update can't mix files. */
+    (function () {
+      var V = window.__ASSET_V = '186';
+      var de = document.documentElement;
+      de.classList.add('booting');
+      var DM20 = { zuba: 'dm20-zuba', meicoo: 'dm20-zuba', corona: 'dm20-omega', luna: 'dm20-alpha', doru: 'dm20-alpha',
+        hack: 'dm20-brown', dra_blue: 'dm20-brown', dra_green: 'dm20-brown', anime_agumon: 'dm20-brown', anime_gabumon: 'dm20-brown' };
+      var s = null, shell = null, ver = 0;
+      try { s = JSON.parse(localStorage.getItem('digivice-save-v1') || 'null'); } catch (e) { s = null; }
+      if (!s || typeof s !== 'object') { shell = 'dm1997-v1'; ver = 1; }
+      else if (s.deviceId && /^dm1997-v[1-5]$/.test(s.deviceId)) { ver = +s.deviceId.charAt(8); shell = s.deviceId; }
+      else if (s.deviceId || (s.family && s.family !== 'dm1997' && s.family !== 'dm20')) { shell = null; }
+      else if (s.eggKind && DM20[s.eggKind]) { shell = DM20[s.eggKind]; }
+      else {
+        ver = /^ver[1-5]$/.test(String(s.eggKind || '')) ? +String(s.eggKind).charAt(3) : parseInt(s.version, 10);
+        if (!(ver >= 1 && ver <= 5)) ver = 1;
+        shell = 'dm1997-v' + ver;
+      }
+      var boot = window.__bootShell = { shell: shell, ver: ver, src: shell ? './icons/shell/' + shell + '.webp?v=' + V : null,
+        bg: ver ? './assets/user-sprites/backgrounds/dm1997_v' + ver + '_day.png?v=' + V : null };
+      function preload(href) {
+        if (!href) return;
+        var l = document.createElement('link');
+        l.rel = 'preload'; l.as = 'image'; l.href = href;
+        document.head.appendChild(l);
+      }
+      preload(boot.src);
+      preload(boot.bg);
+      if (shell) de.setAttribute('data-boot-shell', shell);
+    })();
+  </script>
 </head>
 <body>
   <button type="button" class="extra-btn" id="extra-btn" aria-label="其他功能" title="">·</button>
   <div id="banner" class="banner hidden"></div>
 
   <div id="stage">
-    <div class="device" id="device" data-model="dm1997" data-shell="dm1997-v1" data-orient="landscape">
+    <div class="device" id="device" data-model="" data-shell="" data-orient="landscape">
       <div class="screen97" id="screen97" hidden><canvas></canvas></div>
-      <img class="shell-art" id="shell-art" src="./icons/shell/dm1997-v1.webp" alt="">
+      <img class="shell-art" id="shell-art" alt="">
+      <script id="boot-shell-src">
+        (function () { var b = window.__bootShell, i = document.getElementById('shell-art'); if (b && b.src && i) i.setAttribute('src', b.src); })();
+      </script>
       <div class="face-icon" data-icon="STATUS" id="icon-STATUS"></div>
       <div class="face-icon" data-icon="FEED" id="icon-FEED"></div>
       <div class="face-icon" data-icon="TRAIN" id="icon-TRAIN"></div>
