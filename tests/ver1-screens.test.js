@@ -243,8 +243,8 @@ console.log('10) 1997 battle: banner, four rounds, shot steps, suns / loss marks
   ok(/ms97 >= BATTLE97_MS/.test(ui) && /var ms97 = battle97Clock\(\)/.test(ui), 'battle ends on the real-LCD clock');
   ok(/var outCol = shotDot97\(8 - progress \* 12, 8, -4\);/.test(ui) && /shotAt\(selfAtk, outCol, selfRow0, false\)/.test(ui), 'outgoing attack flies left and stays right-pointing');
   ok(/var inCol = shotDot97\(-4 \+ progress \* 12, -4, 8\);/.test(ui) && /shotAt\(foeAtk, inCol, foeRow0, true\)/.test(ui), 'incoming attack flies right, flipped');
-  ok(/selfAtk === 'shot97Bubble' \? 1 : 0/.test(ui) && /isRound4 && win && !loss/.test(ui) && /shotAt\(selfAtk, outCol, selfRow0 \+ 8, false\)/.test(ui), 'the winner fires a second shot on the fourth exchange');
-  ok(/foeAtk === 'shot97Bubble' \? 1 : 0/.test(ui) && /isRound4 && loss && !win/.test(ui) && /shotAt\(foeAtk, inCol, foeRow0 \+ 8, true\)/.test(ui), 'the loser receives that second shot');
+  ok(/var selfRow0 = 0;/.test(ui) && /isRound4 && win && !loss/.test(ui) && /shotAt\(selfAtk, outCol, selfRow0 \+ 8, false\)/.test(ui), 'the winner fires a second shot on the fourth exchange');
+  ok(/var foeRow0 = 0;/.test(ui) && /isRound4 && loss && !win/.test(ui) && /shotAt\(foeAtk, inCol, foeRow0 \+ 8, true\)/.test(ui), 'the loser receives that second shot');
   const resultBranch = ui.slice(ui.indexOf("if (ph === 'result') {"), ui.indexOf("if (ph === 'hold' && ms >= 23500)"));
   ok(/sun97', corners\[ci\]\[0\], corners\[ci\]\[1\]/.test(resultBranch) && (resultBranch.match(/blitGlyph97\('skull97'/g) || []).length === 4, 'v176: win blinks four suns, loss blinks four corner skulls (skull97)');
   ok(/EMO97_BEATS/.test(resultBranch) && !/drawTrainLoseBeats97/.test(resultBranch), 'v176: result = 8 beats = 4 times; the battle loss no longer draws the training cross');

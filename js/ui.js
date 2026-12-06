@@ -1745,7 +1745,7 @@
      flight time follows the distance at TRAIN_SHOT_SPEED. Change mon /
      target here and the shot start, end and time all follow. */
   var V25_LAYOUT = {
-    2: { mon: 24, target: 0, targetW: 7 },   // v182: the sandbag is 7 wide (cols 0-6)
+    2: { mon: 24, target: 0, targetW: 8 },   // v183: hung v181 bag, right edge col 7 on every row
     3: { mon: 24, target: 0, targetW: 8 },
     4: { mon: 24, target: 0, targetW: 8 },
     5: { mon: 24, target: 0, targetW: 8 }
@@ -2139,6 +2139,42 @@
     }
   }
 
+  // v183 (Eric t235u): the Ver.1 result's left icon is ALWAYS Botamon,
+  // whatever you are raising: the normal Botamon sprite (a user-sprites PNG
+  // wins, as everywhere), idle cell, normal monster scale. Its ink is
+  // centred on the shield's rows 0-7 with its left edge on col `col`, and
+  // clipped to the top half so it can never touch "N VS M" below.
+  var RESULT97_MON = 'botamon';
+  var monInkCache = {};
+  function monInkBox(id, frame) {
+    var c = spriteCanvas(id, frame, MON, false);
+    if (!c || !c.getContext) return null;
+    var hit = monInkCache[id + ':' + frame];
+    if (hit && hit.canvas === c) return hit;
+    var d;
+    try { d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; } catch (err) { return null; }
+    var x0 = c.width, y0 = c.height, x1 = -1, y1 = -1, x, y;
+    for (y = 0; y < c.height; y++) for (x = 0; x < c.width; x++) {
+      if (d[(y * c.width + x) * 4 + 3] > 0) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    }
+    if (x1 < 0) return null;
+    hit = { canvas: c, x0: x0, y0: y0, x1: x1, y1: y1 };
+    monInkCache[id + ':' + frame] = hit;
+    return hit;
+  }
+  function blitResultBotamon97(col) {
+    var b = monInkBox(RESULT97_MON, 'idle0');
+    // Fallback = built-in Botamon ink (cell cols 4-11, rows 10-15): up 9 rows.
+    var left = b ? fx(col) - b.x0 : fx(col - 4);
+    var top = b ? fy(0) + Math.round(((8 * DOT) - (b.y1 - b.y0 + 1)) / (2 * DOT)) * DOT - b.y0 : fy(-9);
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(fx(0), fy(0), 32 * DOT, 8 * DOT);
+    ctx.clip();
+    blitMon(RESULT97_MON, left, top, MON, 'idle0', false);
+    ctx.restore();
+  }
+
   function ver1TrainScene(phase, ms, attack, guard, hit, hits, shotSprite, fallbackShot) {
     var o = [];
     var atkName = shotSprite || fallbackShot || 'shot97Warm';
@@ -2150,10 +2186,10 @@
       var p = ms < V1T.intro0 ? 0 : clamp01((ms - V1T.intro0) / slideTotalMs);
       var offset = p * (8 * V1T.introSteps);
       o.push({ kind: 'mon', who: 'self', x: -8 + offset, frame: 'idle0', flip: false });
-      // The baby bubble is 4 dots tall; the intro pair sits at rows 3-6 and
-      // 9-12 around the horizon, as on the colour device (photo A).
-      var introHi = atkName === 'shot97Bubble' ? 3 : 0;
-      var introLo = atkName === 'shot97Bubble' ? 9 : 8;
+      // v183: the baby bubble is a full 8 x 8 cell again (official 'awa'
+      // size), so the intro pair fills the two halves like every other shot.
+      var introHi = 0;
+      var introLo = 8;
       for (var c = 16; c < 32; c += 8) {
         o.push({ kind: 'shot', item: atkName, col: shotDot97(c + offset, c, c + 24), row: introHi });
         o.push({ kind: 'shot', item: atkName, col: shotDot97(c + offset, c, c + 24), row: introLo });
@@ -2179,10 +2215,9 @@
         var uBlock = clamp01(ms / blockSpanMs);
         shotCol = shotDot97(lerp(V1_SLOT.shotNear, blockStopCol, uBlock), V1_SLOT.shotNear, blockStopCol);
       }
-      // One lane, same as every other species. The 5-dot bubble is nudged +1
-      // so it sits in the middle of the 8-dot half (photo: low bubble in the grass).
-      var bubbleRow = atkName === 'shot97Bubble' ? shotRow + 1 : shotRow;
-      o.push({ kind: 'shot', item: atkName, col: shotCol, row: bubbleRow });
+      // One lane, same as every other species (v183: the 8 x 8 bubble fills
+      // its half, no nudge).
+      o.push({ kind: 'shot', item: atkName, col: shotCol, row: shotRow });
     } else if (phase === 'after') {
       // 與結算／blitSun97 節拍一致：每 500ms 一拍，8 拍（4000ms）= 4 次
       // 贏：第 0、2、4、6 拍 happy + sunBadge，奇數拍 idle0 收起
@@ -2267,8 +2302,7 @@
       else if (e.kind === 'trainLoseBeat') drawTrainLoseBeats97(e.ms, e.beat, true);
       else if (e.kind === 'frustratedBadge') blitFrustrated97(e.ms);
       else if (e.kind === 'resultMon') {
-        if (glyph97('you97')) blitGlyph97('you97', e.col, e.row);
-        else blitItem('pet', fx(e.col), fy(e.row), ITEM);
+        blitResultBotamon97(e.col);
       }
       else if (e.kind === 'icon') blitItem(e.name, fx(e.col), fy(e.row), ITEM);
       else if (e.kind === 'glyph') drawDots(e.g === 'V' ? V1_V : V1_S, e.col, e.row);
@@ -2489,23 +2523,22 @@
     shot97Bubble: {
       w: 8,
       h: 8,
-      // v182 (photo A, Ver.1 intro): a soft round 4 x 4 puff, pale blue rim,
-      // whiter centre, no dark outline; art in cells 0-3 so the intro pair
-      // reads at cols 20-23, rows 3-6 and 9-12.
+      // v183 (Eric t235u): same 8 x 8 size as the official uncoloured 'awa'
+      // circle, COLOR look: pale blue rim, white centre, no dark outline.
       pal: ['#00000000', '#a8d8f4ff', '#d4eefcff', '#ffffffff'],
       frames: {
         idle0: [
-          '01200000',
-          '13320000',
-          '23310000',
-          '02100000',
-          '00000000',
-          '00000000',
-          '00000000',
-          '00000000'
+          '00111100',
+          '01222210',
+          '12333321',
+          '12333221',
+          '12332221',
+          '12322221',
+          '01222210',
+          '00111100'
         ]
       },
-      src: 'v182-shot-bubble'
+      src: 'v183-shot-bubble'
     },
     shot97Warm: {
       w: 8,
@@ -2575,13 +2608,6 @@
     // (frame A / B at 2 Hz). The pile itself does not mirror.
     // v181 (Eric t230u): the v179 base was left-right reversed; both frames
     // are now mirrored (tip right of centre, long slope to the left).
-    // v181 (Eric t232u) / v182 (photo D): Ver.1 training result, the fixed "you" mark left
-    // of "N VS M": black blob with two ear points, yellow eyes, red mouth.
-you97: { w: 10, h: 8, pal: ['#00000000', '#141414ff', '#f8d838ff', '#f04820ff', '#9aa0a8ff'],
-      // v182 (Eric t234u, photo D): 10 x 6 blob (rows 2-7), wider than tall,
-      // facing left: grey-edged ear points on top, one yellow eye on the
-      // left, orange-red mouth lower left. Drawn at col 1 -> cols 1-10.
-      frames: { idle0: ['0000000000', '0000000000', '0414041400', '0111111110', '1111111111', '1211111111', '1111111111', '0331111110'] }, src: 'v182-you-mark' },
     poop97: { w: 8, h: 8, pal: ['#00000000', '#6e4a34ff', '#4e3222ff', '#f6efeaff', '#bfa078ff'],
       frames: { idle0: ['04000004', '40000040', '04002004', '00012000', '00131100', '01111100', '11111310', '11111110'] }, src: 'v181-poop-color-a' },
     poop97b: { w: 8, h: 8, pal: ['#00000000', '#6e4a34ff', '#4e3222ff', '#f6efeaff', '#bfa078ff'],
@@ -2592,24 +2618,24 @@ you97: { w: 10, h: 8, pal: ['#00000000', '#141414ff', '#f8d838ff', '#f04820ff', 
     // mortar, 5 courses), Ver.4 yellow / olive rock (flat left, rounded top
     // right), Ver.5 tree (green crown, olive trunk on a wider foot).
     // A user PNG assets/user-sprites/dm1997/train_v<N>_<frame>.png still wins.
-train_v2: { w: 8, h: 16, pal: ['#00000000', '#5a1420ff', '#d8283aff', '#f88ca0ff', '#a8182aff', '#7a1424ff', '#e0c890ff', '#fcd4e6ff'],
-      // v182 (photo E + v179 COLOR photo, sampled): cols 0-6, knob on top,
-      // pink highlight on the RIGHT (cols 4-5) running up into the top row.
+    train_v2: { w: 8, h: 16, pal: ['#00000000', '#5a1420ff', '#d8283aff', '#f88ca0ff', '#a8182aff', '#7a1424ff', '#e0c890ff'],
+      // v183 (Eric t235u): the v181 bag (same height and width) hung one row
+      // higher so the knob touches row 0; its highlight mirrored left-right
+      // so it reads as a "7" (stroke along the top, then down the right).
       frames: { idle0: [
-        '00000000', '00010000', '04223300', '42223340',
-        '42237740', '42237340', '42223340', '42223740',
-        '42223340', '42222340', '42222240', '42222240',
-        '42222240', '42222240', '42222440', '04444400'
-      ] }, src: 'v182-v2-sandbag-color' },
-train_v2_broken: { w: 8, h: 16, pal: ['#00000000', '#5a1420ff', '#d8283aff', '#f88ca0ff', '#a8182aff', '#7a1424ff', '#e0c890ff', '#fcd4e6ff'],
-      // v182 (photo H + v180 photo, sampled): only the top piece hangs on,
-      // highlight on the right, torn fringe; nothing below.
+        '00001000', '00222240', '02233324', '02222324',
+        '02222324', '02222324', '02222324', '02222224',
+        '02222224', '02222224', '02222224', '02222224',
+        '02222244', '02222444', '00444450', '00000000'
+      ] }, src: 'v183-v2-sandbag-hung' },
+    // v183: the top piece of the hung bag, same "7" highlight, torn fringe.
+    train_v2_broken: { w: 8, h: 16, pal: ['#00000000', '#5a1420ff', '#d8283aff', '#f88ca0ff', '#a8182aff', '#7a1424ff', '#e0c890ff'],
       frames: { idle0: [
-        '00000000', '00010000', '04223300', '42223340',
-        '42237740', '42237340', '42223340', '42223740',
-        '04020340', '00000000', '00000000', '00000000',
+        '00001000', '00222240', '02233324', '02222324',
+        '02222324', '02222324', '02222324', '02222224',
+        '02030204', '00000000', '00000000', '00000000',
         '00000000', '00000000', '00000000', '00000000'
-      ] }, src: 'v182-v2-sandbag-broken' },
+      ] }, src: 'v183-v2-sandbag-broken-hung' },
     train_v3: { w: 8, h: 16, pal: ['#00000000', '#4a3a12ff', '#bba65aff', '#d6c681ff'],
       frames: { idle0: [
         '11111111', '13333131', '12222121', '11111111',
@@ -2624,7 +2650,7 @@ train_v2_broken: { w: 8, h: 16, pal: ['#00000000', '#5a1420ff', '#d8283aff', '#f
         '00000000', '01100000', '13110110', '12121131',
         '11111111', '13333131', '12222121', '11111111'
       ] }, src: 'v179-v3-brick-wall-broken' },
-train_v4: { w: 8, h: 16, pal: ['#00000000', '#b4b07aff', '#d2ce94ff', '#e8e4a2ff', '#f6f4daff'],
+    train_v4: { w: 8, h: 16, pal: ['#00000000', '#b4b07aff', '#d2ce94ff', '#e8e4a2ff', '#f6f4daff'],
       // v182 (photo B + v179 COLOR photo, sampled dot by dot): pale butter
       // yellow, cream highlight, soft khaki shading; flat left side, rounded
       // top-right shoulder, ragged outline, right edge on col 7.
@@ -2634,7 +2660,7 @@ train_v4: { w: 8, h: 16, pal: ['#00000000', '#b4b07aff', '#d2ce94ff', '#e8e4a2ff
         '43321141', '33312131', '33134431', '32134331',
         '22223321', '22212211', '21123331', '11111111'
       ] }, src: 'v182-v4-rock-color' },
-train_v4_broken: { w: 8, h: 16, pal: ['#00000000', '#b4b07aff', '#d2ce94ff', '#e8e4a2ff', '#f6f4daff'],
+    train_v4_broken: { w: 8, h: 16, pal: ['#00000000', '#b4b07aff', '#d2ce94ff', '#e8e4a2ff', '#f6f4daff'],
       // v182 (photo F + v180 photo): a low flat slab, 3 rows, lighter top edge.
       frames: { idle0: [
         '00000000', '00000000', '00000000', '00000000',
@@ -2642,24 +2668,21 @@ train_v4_broken: { w: 8, h: 16, pal: ['#00000000', '#b4b07aff', '#d2ce94ff', '#e
         '00000000', '00000000', '00000000', '00000000',
         '00000000', '34433431', '22332221', '11211111'
       ] }, src: 'v182-v4-rock-broken' },
-train_v5: { w: 8, h: 16, pal: ['#00000000', '#2a6e26ff', '#46a036ff', '#8ee050ff', '#c0a850ff', '#5e4c20ff', '#e6d690ff'],
-      // v182 (photo C + v179 COLOR photo, sampled): cypress crown with a
-      // pointed top, cols 1-7, light-green speckles, short trunk on a wider foot.
+    train_v5: { w: 8, h: 16, pal: ['#00000000', '#1c6a1eff', '#3ea834ff', '#8ee050ff', '#b49c46ff', '#6a5622ff', '#dcc878ff'],
       frames: { idle0: [
-        '00001100', '00013210', '00122321', '00123221',
-        '01222321', '01222231', '01222221', '01222221',
-        '01222221', '01222221', '01222221', '00122210',
-        '00546500', '00546500', '05444450', '00555500'
-      ] }, src: 'v182-v5-tree-color' },
-train_v5_broken: { w: 8, h: 16, pal: ['#00000000', '#1e160cff', '#3a2c18ff', '#5e4c2cff'],
-      // v182 (photo G + v180 photo, sampled): jagged near-black stump, cols 1-6,
-      // splintered top (left side higher), wider foot. 5 rows on the ground.
+        '00122100', '01223310', '12223321', '12222331',
+        '12222321', '12222231', '12222221', '12222221',
+        '12222221', '12222221', '01222210', '00111100',
+        '00564500', '00564500', '05444450', '00555500'
+      ] }, src: 'v179-v5-tree-color' },
+    // v180 (COLOR photo, green shell): a near-black brown stump, rows 11-15, stepped top.
+    train_v5_broken: { w: 8, h: 16, pal: ['#00000000', '#1e160cff', '#3a2c18ff', '#5e4c2cff'],
       frames: { idle0: [
         '00000000', '00000000', '00000000', '00000000',
         '00000000', '00000000', '00000000', '00000000',
-        '00000000', '00000000', '00000000', '00110000',
-        '00123100', '01233100', '01233210', '00111100'
-      ] }, src: 'v182-v5-tree-broken' }
+        '00000000', '00000000', '00000000', '01210000',
+        '01233100', '01232100', '12222210', '01111100'
+      ] }, src: 'v180-v5-tree-broken-photo' }
   };
   function registerGlyphs97() {
     var I = items();
@@ -2953,7 +2976,7 @@ train_v5_broken: { w: 8, h: 16, pal: ['#00000000', '#1e160cff', '#3a2c18ff', '#5
 
     if (ph === 'shot') {
       var selfAtk = attackItem(self);
-      var selfRow0 = selfAtk === 'shot97Bubble' ? 1 : 0;
+      var selfRow0 = 0; // v183: 8 x 8 bubble, no nudge
       shotAt(selfAtk, outCol, selfRow0, false);
       if (isRound4 && win && !loss) {
         shotAt(selfAtk, outCol, selfRow0 + 8, false);
@@ -2961,7 +2984,7 @@ train_v5_broken: { w: 8, h: 16, pal: ['#00000000', '#1e160cff', '#3a2c18ff', '#5
     }
     if (ph === 'incoming') {
       var foeAtk = attackItem(foe);
-      var foeRow0 = foeAtk === 'shot97Bubble' ? 1 : 0;
+      var foeRow0 = 0;
       shotAt(foeAtk, inCol, foeRow0, true);
       if (isRound4 && loss && !win) {
         shotAt(foeAtk, inCol, foeRow0 + 8, true);

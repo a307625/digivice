@@ -68,45 +68,14 @@ console.log('3) every 1997 Baby I / II fires the bubble (stage data)');
   ok(/if \(isBabyBubble97\(monId\)\)/.test(ai) && !/isKoromon97/.test(ui), 'attackItem uses the stage check; isKoromon97 is gone');
 }
 
-console.log('4) bubble art: soft pale-blue puff, intro pair rows 3-6 / 9-12');
+console.log('4) redraws still in place (bubble, sandbag, tree, result mark: see v183 test)');
 {
-  const b = G.shot97Bubble;
-  eq(ink(b), { rows: [0, 1, 2, 3], cols: [0, 1, 2, 3] }, '4 x 4 puff in cells 0-3');
-  const lum = (h) => { const n = parseInt(h.slice(1, 7), 16); return ((n >> 16) + ((n >> 8) & 255) + (n & 255)) / 3; };
-  ok(b.pal.slice(1).every((c) => lum(c) > 190), 'no dark outline (every colour pale)');
-  eq(b.frames.idle0[1].slice(1, 3) + b.frames.idle0[2].slice(1, 3), '3333', 'white centre');
-  ok(/var introHi = atkName === 'shot97Bubble' \? 3 : 0;/.test(ui) && /var introLo = atkName === 'shot97Bubble' \? 9 : 8;/.test(ui), 'intro bubbles at rows 3 and 9 (art rows 3-6, 9-12)');
-}
-
-console.log('5) redraws');
-{
-  const y = G.you97, yi = ink(y);
-  ok(yi.cols.length === 10 && yi.rows.length === 6 && yi.cols.length > yi.rows.length, 'you97: 10 wide x 6 high, wider than tall');
-  eq(yi.rows, [2, 3, 4, 5, 6, 7], 'you97: rows 2-7');
-  const eye = y.frames.idle0.findIndex((r) => r.indexOf('2') >= 0);
-  ok(y.frames.idle0.join('').split('2').length === 2 && y.frames.idle0[eye].indexOf('2') < 3, 'you97: one yellow eye on the left');
-  ok(y.frames.idle0[7].indexOf('3') >= 0 && y.frames.idle0[7].indexOf('3') < 3, 'you97: orange-red mouth lower left');
-  ok(/kind: 'resultMon', col: 1, row: 0/.test(ui), 'you97 at col 1 -> cols 1-10');
-
-  const v2 = G.train_v2.frames.idle0;
-  eq(ink(G.train_v2).cols, [0, 1, 2, 3, 4, 5, 6], 'sandbag cols 0-6');
-  ok(/[37]/.test(v2[2].slice(4, 6)), 'sandbag highlight reaches the top row');
-  ok(v2.slice(2, 10).every((r) => !/[37]/.test(r.slice(0, 3)) && /[37]/.test(r.slice(4, 6))), 'sandbag highlight on the RIGHT (cols 4-5)');
-  ok(/2: \{ mon: 24, target: 0, targetW: 7 \}/.test(ui), 'Ver.2 shot stops on col 7, the sandbag right edge');
-  eq(ink(G.train_v2_broken).rows, [1, 2, 3, 4, 5, 6, 7, 8], 'broken sandbag: top piece only');
-
   const v4 = G.train_v4;
   eq(ink(v4), { rows: [...Array(16).keys()], cols: [0, 1, 2, 3, 4, 5, 6, 7] }, 'rock: full height, cols 0-7');
   ok(v4.frames.idle0.every((r) => r[0] !== '0'), 'rock: flat left side');
   ok(v4.frames.idle0[0].replace(/0+$/, '').length < v4.frames.idle0[8].replace(/0+$/, '').length, 'rock: rounded top-right shoulder');
   ok(v4.pal.includes('#e8e4a2ff') && v4.pal.includes('#f6f4daff') && v4.pal.includes('#b4b07aff'), 'rock: butter yellow, cream highlight, khaki shade');
   eq(ink(G.train_v4_broken).rows, [13, 14, 15], 'broken rock: 3-row slab');
-
-  const v5 = G.train_v5.frames.idle0;
-  ok((v5[0].match(/[^0]/g) || []).length === 2, 'tree: pointed top');
-  ok(v5.slice(0, 12).some((r) => r.indexOf('3') >= 0), 'tree: light-green speckles');
-  ok(v5[12].indexOf('5') >= 0 && v5[14].indexOf('4') >= 0, 'tree: trunk on a wider foot');
-  eq(ink(G.train_v5_broken), { rows: [11, 12, 13, 14, 15], cols: [1, 2, 3, 4, 5, 6] }, 'broken tree: jagged stump cols 1-6');
 }
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);

@@ -109,10 +109,12 @@ console.log('3) Koromon bubbles use ui.js presentation, not a rewrite of attack-
 {
   ok(/koromon:\s*\{\s*brick:\s*'awa'\s*\}/.test(attackDots), "attack-dots.js still lists koromon as official 'awa'");
   ok(/shot97Bubble: \{/.test(ui), 'shot97Bubble glyph lives in ui.js GLYPHS97');
-  const bub = ui.match(/shot97Bubble: \{[\s\S]*?src: 'v182-shot-bubble'/)[0];
-  ok(/#a8d8f4ff/.test(bub) && /#d4eefcff/.test(bub) && /#ffffffff/.test(bub), 'v182: bubble palette is pale blue / white, no dark outline');
-  const rows = bub.match(/idle0: \[([\s\S]*?)\]/)[0];
-  ok((rows.match(/'00000000'/g) || []).length === 4, 'v182: bubble art is 4 dots tall (last 4 rows empty)');
+  const bub = ui.match(/shot97Bubble: \{[\s\S]*?src: 'v183-shot-bubble'/)[0];
+  ok(/#a8d8f4ff/.test(bub) && /#d4eefcff/.test(bub) && /#ffffffff/.test(bub), 'bubble palette is pale blue / white, no dark outline');
+  const rows = bub.match(/idle0: \[([\s\S]*?)\]/)[1].match(/'[0-3]+'/g).map((x) => x.slice(1, -1));
+  const awa = attackDots.match(/'awa': \[([^\]]*)\]/)[1].match(/'[01]+'/g).map((x) => x.slice(1, -1));
+  eq(rows.map((r) => r.replace(/[1-3]/g, '#').replace(/0/g, '.')).join('|').length, awa.length * 9 - 1, 'v183: bubble is 8 x 8 like the official awa cell');
+  ok(rows[0] === '00111100' && rows[7] === '00111100', 'v183: same round outline extent as awa (rows 0 and 7 four wide)');
   ok(/function isBabyBubble97\(monId\)/.test(ui) && /m\.stage !== 'baby1' && m\.stage !== 'baby2'/.test(ui), 'v182: every 1997 Baby I / II (stage data), not a koromon-only check');
   ok(/if \(isBabyBubble97\(monId\)\) \{[\s\S]{0,80}return 'shot97Bubble';/.test(ui), 'attackItem returns shot97Bubble for 1997 babies');
   ok(!/botamon|koromon|punimon|tsunomon|poyomon|tokomon|yuramon|tanemon|zurumon|pagumon/.test(ui.match(/function isBabyBubble97[\s\S]*?\n  \}/)[0]), 'no hard-coded species list');
@@ -128,14 +130,14 @@ console.log('4) ver1TrainScene: one bubble in the aimed lane, a stacked pair onl
   eq(shots('attack', 0, 0, 0, false, 'shot97Warm')[0].row, 8, 'low default shot stays at row 8');
   const hi = shots('attack', 0, 1, 0, true, 'shot97Bubble');
   eq(hi.length, 1, 'Koromon attack is still one lane (high/low training), not both');
-  eq(hi[0].row, 1, 'high bubble is nudged +1 into the upper half');
+  eq(hi[0].row, 0, 'v183: 8 x 8 high bubble fills the upper half (row 0)');
   const lo = shots('attack', 0, 0, 1, true, 'shot97Bubble');
   eq(lo.length, 1, 'Koromon low attack is one bubble');
-  eq(lo[0].row, 9, 'low bubble is nudged +1 into the grass');
+  eq(lo[0].row, 8, 'v183: 8 x 8 low bubble fills the lower half (row 8)');
   const intro = shots('intro', 0, 1, 1, false, 'shot97Bubble');
   eq(intro.length, 4, 'intro still has four shots (two columns × two rows)');
   const introRows = Array.from(new Set(intro.map((e) => e.row))).sort((a, b) => a - b);
-  eq(introRows.join(','), '3,9', 'intro bubbles sit around the horizon (rows 3 and 9), as on the colour device');
+  eq(introRows.join(','), '0,8', 'v183: intro pair fills the two halves (rows 0-7 and 8-15)');
   const introDefault = Array.from(new Set(shots('intro', 0, 1, 1, false, 'shot97Warm').map((e) => e.row))).sort((a, b) => a - b);
   eq(introDefault.join(','), '0,8', 'other species keep intro shots at rows 0 and 8');
 }
@@ -161,11 +163,11 @@ console.log('6) Ver.1 result left: v181 fixed you97 mark (was the monster at sca
   const o = scene('result', 0, 1, 1, false, 3);
   const mon = o.filter((e) => e.kind === 'resultMon');
   eq(mon.length, 1, 'result has one resultMon');
-  eq(mon[0].col + ',' + mon[0].row, '1,0', 'v182: the 10-wide you mark is top-left at col 1 (cols 1-10, above the digits)');
+  eq(mon[0].col + ',' + mon[0].row, '1,0', 'v183: Botamon ink starts at col 1, top half');
   eq(o.filter((e) => e.kind === 'icon' && e.name === 'pet').length, 0, 'pet icon is gone');
   eq(o.filter((e) => e.kind === 'shield')[0].col, 22, 'shield stays top-right at col 22');
   const draw = ui.match(/function drawVer1Train\(\) \{[\s\S]*?\n  \}/)[0];
-  ok(/e\.kind === 'resultMon'/.test(draw) && /blitGlyph97\('you97', e\.col, e\.row\)/.test(draw) && !/blitMon\(state\.mon, fx\(e\.col\), fy\(e\.row\)/.test(draw), 'v181: drawVer1Train draws the fixed you97 mark, never your own Digimon');
+  ok(/e\.kind === 'resultMon'/.test(draw) && /blitResultBotamon97\(e\.col\)/.test(draw) && !/state\.mon/.test(draw.slice(draw.indexOf("'resultMon'"), draw.indexOf("'resultMon'") + 120)), 'v183: drawVer1Train always draws Botamon, never your own Digimon');
   const v25 = ui.match(/function drawVer25Train\(\) \{[\s\S]*?\n  \}/)[0];
   ok(!/resultMon/.test(v25), 'Ver.2–5 training is not given a resultMon branch (Gemini put it in the wrong drawer)');
 }

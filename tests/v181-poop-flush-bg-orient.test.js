@@ -47,13 +47,10 @@ console.log('4) no orientation lock');
 }
 console.log('5) Ver.1 result mark and shield');
 {
-  const y = G.you97;
-  // v182 (photo D): 10 x 6 blob, wider than tall, facing left.
-  ok(y && y.w === 10 && y.h === 8 && y.frames.idle0.length === 8 && y.frames.idle0.every((r) => r.length === 10), 'you97 is 10 wide, 8 high (art rows 2-7)');
-  ok(y.pal.includes('#141414ff') && y.pal.includes('#f8d838ff') && y.pal.includes('#f04820ff'), 'black body, yellow eye, orange-red mouth');
-  ok((y.frames.idle0[2].match(/1/g) || []).length === 2 && /4/.test(y.frames.idle0[2]), 'two grey-edged ear points');
+  // v183 (Eric t235u): the result icon is always the Botamon sprite; no glyph.
+  ok(!G.you97 && !/you97/.test(ui), 'v182 you97 glyph removed');
   const draw = ui.match(/function drawVer1Train\(\) \{[\s\S]*?\n  \}/)[0];
-  ok(/blitGlyph97\('you97', e\.col, e\.row\)/.test(draw), 'result draws you97, not state.mon');
+  ok(/blitResultBotamon97\(e\.col\)/.test(draw), 'result draws Botamon, not state.mon');
   const sh = ui.match(/var SHIELD97 = \{[\s\S]*?src: 'v1-shield-color'/)[0];
   const rows = sh.match(/idle0: \[([\s\S]*?)\]/)[1].match(/'[0-5]+'/g).map((x) => x.slice(1, -1));
   eq(rows, ['00111100', '01333310', '13344331', '13444431', '13344331', '01355310', '00133100', '00011000'], 'shield: only row 0 changed');
