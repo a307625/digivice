@@ -37,7 +37,8 @@ console.log('3) backgrounds: version mapping, upload hook, Ver.4 tint');
   ok(/m\.backgrounds && m\.backgrounds\.dm1997/.test(ui) && /BG97_CROP = \{ y: 24 \/ 96, h: 48 \/ 96 \}/.test(ui), 'uploaded 96x96 cards read from manifest.backgrounds.dm1997, middle 96x48 band');
   ok(/if \(h >= 6 && h < 16\) return 'day';/.test(ui) && /if \(h >= 16 && h < 19\) return 'dusk';/.test(ui), 'day / dusk / night switch at 6:00, 16:00, 19:00');
   ok(/4: \{ pal: \['#8ec8ea', '#f7fbff', '#8aa0b4', '#9a9cc4', '#c6cad8', '#dfe2ea'\]/.test(ui), 'Ver.4 placeholder: pale ground, violet foothills (no green)');
-  ok(!fs.existsSync(path.join(__dirname, '../assets/user-sprites/backgrounds')), 'no background art shipped by the app');
+  // v185 (Eric t238u): Eric provided the five COLOR backgrounds himself; they ship as his art.
+  ok(fs.existsSync(path.join(__dirname, '../assets/user-sprites/backgrounds/dm1997_v1_day.png')), 'Eric-provided backgrounds ship under assets/user-sprites/backgrounds (v185)');
 }
 console.log('4) no orientation lock');
 {

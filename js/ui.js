@@ -164,6 +164,7 @@
     }
     var win = $('lcd-window');
     if (win) win.classList.toggle('is-dark', lcdGlassDark());
+    if (lcdFit) updateScreen97();
   }
 
   function currentDevice() {
@@ -297,7 +298,43 @@
   // v35: shells whose printed icon panel is masked (layout.iconArt) get the
   // icons drawn by the app: v34's own icon art over a panel-coloured mask.
   // Idle = faint, selected (.on) = full ink, CALL blinks at 2 Hz.
+  // v185: the printed 1997 icons, lifted off the Ver.1 shell art
+  // (icons/shell/dm1997-icons/<id>.png). Box = ink position inside the slot,
+  // % of the slot box, so they sit exactly where the shell printed them.
+  var GLYPH97 = {
+    STATUS: [8.9, 10.97, 81.97, 77.08], FEED: [8.82, 12.11, 82.58, 76.09],
+    TRAIN: [12.23, 11.36, 77.09, 77.42], BATTLE: [11.91, 9.86, 76.55, 79.21],
+    FLUSH: [11.4, 10.42, 78.25, 78.81], LIGHT: [-5.89, 10.03, 115.73, 79.6],
+    MEDIC: [11.82, 11.09, 76.43, 77.33], CALL: [7.2, 13.3, 83.09, 71.87]
+  };
+  function renderGlyph97(on) {
+    document.querySelectorAll('.face-icon').forEach(function (el) {
+      var id = el.getAttribute('data-icon');
+      var old = el.querySelector('.icon97');
+      var box = on && GLYPH97[id];
+      if (!box) {
+        if (old) old.parentNode.removeChild(old);
+        el.classList.remove('glyph97');
+        return;
+      }
+      if (!old) {
+        old = document.createElement('img');
+        old.className = 'icon97';
+        old.alt = '';
+        old.draggable = false;
+        old.src = './icons/shell/dm1997-icons/' + id.toLowerCase() + '.png';
+        old.style.left = box[0] + '%';
+        old.style.top = box[1] + '%';
+        old.style.width = box[2] + '%';
+        old.style.height = box[3] + '%';
+        el.appendChild(old);
+      }
+      el.classList.add('glyph97');
+    });
+  }
   function renderIconArt(L) {
+    var dev = currentDevice();
+    renderGlyph97(!!(dev && dev.family === 'dm1997'));
     var art = L && L.iconArt;
     var top = {};
     (L && L.names_top || []).forEach(function (n) { top[n] = true; });
@@ -766,8 +803,10 @@
     c.style.left = '';
     c.style.top = '';
     lcdFit = null;
-    if (win) { win.style.removeProperty('--lcd-bleed'); win.classList.remove('has-bleed'); }
+    if (win) { win.style.removeProperty('--lcd-bleed'); win.classList.remove('has-bleed'); win.classList.remove('has-fullbg'); }
     lastBleedKey = '';
+    lastScreen97Key = '';
+    placeScreen97();
     if (!is1997Brick()) return;
     if (!win || !win.clientWidth || !win.clientHeight) return;
     var dotsW = FW, dotsH = FH;
@@ -808,9 +847,15 @@
     var ver = backdropVersion();
     var up = bg97Image(ver);
     var key = ver + ':' + (up ? 'img:' + bg97TimeOfDay() : 'card') + ':' + lcdFit.top + ':' + lcdFit.dot + ':' + lcdFit.winH;
-    if (key === lastBleedKey) return;
+    if (key === lastBleedKey) { updateScreen97(); return; }
     lastBleedKey = key;
-    var bg = (up && bg97Edge(up)) || DM1997_BG[ver] || DM1997_BG[1];
+    // v185: with Eric's full 96x96 COLOR picture the canvas stays clear and
+    // the picture under the shell (#screen97) shows through the whole window:
+    // icon rows, LCD and margins are one image, so nothing is painted here.
+    win.classList.toggle('has-fullbg', !!up);
+    updateScreen97();
+    if (up) return;
+    var bg = DM1997_BG[ver] || DM1997_BG[1];
     var q = lcdFit.dot / DOT; // one canvas px in CSS px
     var phase = ((lcdFit.top % (2 * q)) + 2 * q) % (2 * q);
     var lines = 'repeating-linear-gradient(to bottom, rgba(20,30,20,0.05) 0px, rgba(20,30,20,0.05) ' + q.toFixed(3) +
@@ -1021,6 +1066,8 @@
             if (!(im.naturalWidth > 0 && im.naturalHeight > 0)) return;
             BG97_IMG[v + ':' + tod] = { img: im, edge: null };
             lastBleedKey = '';
+            lastScreen97Key = '';
+            try { if (state && canvas) draw(); } catch (eDraw) {}
           };
           im.src = './assets/user-sprites/' + files[tod].replace(/^\.?\//, '');
         });
@@ -1056,14 +1103,108 @@
     } catch (err) { e.edge = null; }
     return e.edge;
   }
+  /* v185 (Eric t238u): the COLOR device shows ONE picture over the whole
+     square screen: top icon row, 32x16 dots, bottom icon row. #screen97 sits
+     under the shell (whose screen panel is open) and draws the 96x96 picture
+     so that its middle 96x48 band (BG97_CROP) lands exactly on the canvas
+     rect: 3 picture px per dot, crisp, no separate stretch. Whatever the
+     square leaves of the panel continues the picture's edge pixels, and the
+     canvas scanlines carry on over it. Lights off paints the night glass.
+     Without a picture the placeholder card is used the same way (its top and
+     bottom rows run up and down behind the icons). */
+  var lastScreen97Key = '';
+  var card97 = {};
+  function card97Canvas(ver) {
+    if (card97[ver]) return card97[ver];
+    var c = document.createElement('canvas');
+    c.width = 32; c.height = 16;
+    var x = c.getContext('2d');
+    var bg = DM1997_BG[ver] || DM1997_BG[1];
+    for (var y = 0; y < 16; y++) for (var i = 0; i < 32; i++) {
+      x.fillStyle = bg.pal[bg.rows[y].charCodeAt(i) - 48];
+      x.fillRect(i, y, 1, 1);
+    }
+    card97[ver] = c;
+    return c;
+  }
+  // Snap the backdrop box (CSS % of the shell) to whole device pixels so its
+  // canvas pixels sit on the screen grid like #screen.
+  function placeScreen97() {
+    var box = $('screen97'), dev = $('device');
+    if (!box || !dev) return;
+    box.style.left = ''; box.style.top = ''; box.style.width = ''; box.style.height = '';
+    if (!is1997Brick()) { box.hidden = true; return; }
+    box.hidden = false;
+    var dpr = (typeof window !== 'undefined' && window.devicePixelRatio) || 1;
+    var d = dev.getBoundingClientRect(), b = box.getBoundingClientRect();
+    if (!b.width || !b.height) return;
+    var l = Math.round(b.left * dpr), t = Math.round(b.top * dpr);
+    var r = Math.round(b.right * dpr), btm = Math.round(b.bottom * dpr);
+    box.style.left = (l / dpr - d.left) + 'px';
+    box.style.top = (t / dpr - d.top) + 'px';
+    box.style.width = ((r - l) / dpr) + 'px';
+    box.style.height = ((btm - t) / dpr) + 'px';
+  }
+  function updateScreen97() {
+    var box = $('screen97');
+    if (!box) return;
+    if (!is1997Brick() || !lcdFit) { box.hidden = true; lastScreen97Key = ''; return; }
+    var cv = box.querySelector('canvas'), scr = $('screen');
+    if (!cv || !scr) return;
+    var ver = backdropVersion();
+    var up = bg97Image(ver);
+    var dark = lcdGlassDark();
+    var dpr = (typeof window !== 'undefined' && window.devicePixelRatio) || 1;
+    var br = box.getBoundingClientRect(), cr = scr.getBoundingClientRect();
+    var key = [ver, up ? 'img:' + bg97TimeOfDay() : 'card', dark ? 1 : 0, br.left, br.top, br.width, br.height,
+      cr.left, cr.top, cr.width, cr.height, dpr].join(':');
+    if (key === lastScreen97Key) return;
+    lastScreen97Key = key;
+    box.hidden = false;
+    var W = Math.max(1, Math.round(br.width * dpr)), H = Math.max(1, Math.round(br.height * dpr));
+    if (cv.width !== W) cv.width = W;
+    if (cv.height !== H) cv.height = H;
+    var g = cv.getContext('2d');
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.imageSmoothingEnabled = false;
+    g.clearRect(0, 0, W, H);
+    if (dark) { g.fillStyle = NIGHT; g.fillRect(0, 0, W, H); return; }
+    var src, sw, sh, midY, midH;
+    if (up) { src = up.img; sw = src.naturalWidth; sh = src.naturalHeight; midY = sh * BG97_CROP.y; midH = sh * BG97_CROP.h; }
+    else { src = card97Canvas(ver); sw = 32; sh = 16; midY = 0; midH = 16; }
+    // dot area (the canvas) in backdrop pixels
+    var dx = Math.round((cr.left - br.left) * dpr), dy = Math.round((cr.top - br.top) * dpr);
+    var dw = Math.round(cr.width * dpr), dh = Math.round(cr.height * dpr);
+    var k = dh / midH;
+    var ox = dx, oy = Math.round(dy - midY * k), iw = dw, ih = Math.round(sh * k);
+    g.drawImage(src, 0, 0, sw, sh, ox, oy, iw, ih);
+    if (ox > 0) g.drawImage(src, 0, 0, 1, sh, 0, oy, ox, ih);
+    if (ox + iw < W) g.drawImage(src, sw - 1, 0, 1, sh, ox + iw, oy, W - ox - iw, ih);
+    if (oy > 0) g.drawImage(cv, 0, oy, W, 1, 0, 0, W, oy);
+    if (oy + ih < H) g.drawImage(cv, 0, oy + ih - 1, W, 1, 0, oy + ih, W, H - oy - ih);
+    // canvas scanlines (1 canvas px every 2), phase-locked to the dots
+    var q = dh / LCD_H;
+    if (q > 0) {
+      g.fillStyle = 'rgba(20, 30, 20, 0.05)';
+      var y0 = dy - Math.ceil(dy / (2 * q)) * 2 * q;
+      for (var y = y0; y < H; y += 2 * q) g.fillRect(0, Math.round(y), W, Math.max(1, Math.round(y + q) - Math.round(y)));
+    }
+  }
   function draw1997Backdrop() {
     var ver = backdropVersion();
     if (lcdFit) updateLcdBleed();
     var up = bg97Image(ver);
+    if (up && lcdFit) {
+      // v185: the picture is drawn once under the shell (#screen97) and the
+      // dots sit on it, so the glass stays clear here (a clip, e.g. the flush
+      // sweep, clears only its strip).
+      ctx.clearRect(0, 0, LCD_W, LCD_H);
+      return;
+    }
     if (up) {
       var im = up.img;
       ctx.save();
-      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingEnabled = false;
       ctx.drawImage(im, 0, im.naturalHeight * BG97_CROP.y, im.naturalWidth, im.naturalHeight * BG97_CROP.h, 0, 0, 32 * DOT, 16 * DOT);
       ctx.restore();
       ctx.fillStyle = 'rgba(20, 30, 20, 0.05)';
@@ -3406,6 +3547,7 @@
       var id = el.getAttribute('data-icon');
       var lit = (id === current && id !== 'CALL');
       el.classList.toggle('on', lit);
+      el.setAttribute('data-selected', lit ? '1' : '0');
       if (id === 'CALL') el.classList.toggle('call-blink', isCalling() && !battleHoldAlerts());
       else el.classList.remove('call-blink');
     });

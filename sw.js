@@ -9,7 +9,7 @@
  * - Only same-origin, non-redirected, 200 'basic' responses are cached.
  * - Old caches are deleted only after the new one is complete.
  */
-var CACHE = 'digivice-v184'; // v184: Ver.3 / Ver.4 shell icon bands rebuilt the Ver.1 way (transparent hole, soft sky / field)
+var CACHE = 'digivice-v185'; // v185: Eric's full-screen COLOR backgrounds behind the 1997 icons + LCD; faint / black icons
 var APP_SHELL = './index.html';
 var ASSETS = [
   './',
@@ -37,6 +37,14 @@ var ASSETS = [
   './icons/bezel/light.png',
   './icons/bezel/medic.png',
   './icons/bezel/call.png',
+  './icons/shell/dm1997-icons/status.png',
+  './icons/shell/dm1997-icons/feed.png',
+  './icons/shell/dm1997-icons/train.png',
+  './icons/shell/dm1997-icons/battle.png',
+  './icons/shell/dm1997-icons/flush.png',
+  './icons/shell/dm1997-icons/light.png',
+  './icons/shell/dm1997-icons/medic.png',
+  './icons/shell/dm1997-icons/call.png',
   './js/battle.js',
   './js/link-config.js',
   './js/link-stats.js',
@@ -153,6 +161,8 @@ function precacheSpritePack(cache) {
     USER_SPRITES_DIR + 'revision.json',
     USER_SPRITES_DIR + 'manifest.json'
   ];
+  // v185: Eric's COLOR backgrounds (manifest "backgrounds"), day only for now.
+  for (var v = 1; v <= 5; v++) urls.push(USER_SPRITES_DIR + 'backgrounds/dm1997_v' + v + '_day.png');
   return fetch(new Request(USER_SPRITES_DIR + 'revision.json', { cache: 'reload' })).then(function (res) {
     return res.ok ? res.json() : {};
   }).then(function (rev) {

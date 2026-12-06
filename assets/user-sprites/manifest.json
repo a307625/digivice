@@ -1180,5 +1180,24 @@
     "dm1997/zurumon_sleep1.png",
     "dm1997/zurumon_train0.png",
     "dm1997/zurumon_train1.png"
-  ]
+  ],
+  "backgrounds": {
+    "dm1997": {
+      "1": {
+        "day": "backgrounds/dm1997_v1_day.png"
+      },
+      "2": {
+        "day": "backgrounds/dm1997_v2_day.png"
+      },
+      "3": {
+        "day": "backgrounds/dm1997_v3_day.png"
+      },
+      "4": {
+        "day": "backgrounds/dm1997_v4_day.png"
+      },
+      "5": {
+        "day": "backgrounds/dm1997_v5_day.png"
+      }
+    }
+  }
 }

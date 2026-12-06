@@ -114,6 +114,11 @@ body {
 .lcd-window.has-bleed {
   background: var(--lcd-bleed, var(--lcd-paper));
 }
+/* v185: Eric's full COLOR picture is drawn under the shell (#screen97) over
+   the whole screen panel; the glass itself is clear. */
+.lcd-window.has-fullbg {
+  background: transparent;
+}
 .lcd-window.is-dark {
   background: var(--lcd-night);
 }
@@ -128,6 +133,25 @@ body {
   background: transparent;
 }
 
+/* v185: one picture behind the whole 1997 screen panel (icon rows + LCD).
+   Box = the shell's open panel (shell px 140-632 x 244-712 of 1334x926);
+   JS snaps it to device pixels and draws the picture 1:1 with the dots. */
+.screen97 {
+  position: absolute;
+  left: 10.495%;
+  top: 26.35%;
+  width: 36.882%;
+  height: 50.54%;
+  z-index: 0;
+  pointer-events: none;
+}
+.screen97[hidden] { display: none; }
+.screen97 canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+}
 .face-icon {
   position: absolute;
   z-index: 3;
@@ -185,6 +209,32 @@ body {
 }
 .face-icon.has-art.on .icon-art img { opacity: 0.92; }
 .face-icon.has-art.call-blink .icon-art img { animation: iconartblink 1s steps(1) infinite; }
+/* v185 (Eric t238u, COLOR photo): 1997 icons are the LCD's own marks over
+   the picture. Not selected = faint pale ghost; selected = solid black.
+   CALL blinks black / faint at 2 Hz. No yellow glow. */
+.face-icon.glyph97,
+.face-icon.glyph97.on,
+.face-icon.glyph97.call-blink {
+  background: transparent;
+  box-shadow: none;
+  animation: none;
+  border-radius: 0;
+}
+.face-icon .icon97 {
+  position: absolute;
+  display: block;
+  user-select: none;
+  -webkit-user-drag: none;
+  pointer-events: none;
+  opacity: 0.32;
+  filter: invert(1);
+}
+.face-icon.glyph97.on .icon97 { opacity: 1; filter: none; }
+.face-icon.glyph97.call-blink .icon97 { animation: glyph97blink 1s steps(1) infinite; }
+@keyframes glyph97blink {
+  0%, 49% { opacity: 1; filter: none; }
+  50%, 100% { opacity: 0.32; filter: invert(1); }
+}
 @keyframes iconartblink {
   0%, 49% { opacity: 0.92; }
   50%, 100% { opacity: 0.22; }
