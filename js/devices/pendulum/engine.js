@@ -703,7 +703,7 @@
     return null;
   }
 
-  function tickHungerPoop(state, dt) {
+  function tickHungerPoop(state, dt, opts) {
     var m = mon(state);
     if (!m || m.stage === 'egg' || state.dead) return;
     var R = rules();
@@ -719,7 +719,10 @@
       if ((state.hunger || 0) > 0) state.hunger -= 1;
     }
     // Poop every 3 h, −1 g, 8 → sick (NHOKO).
+    // v200 (Eric t276u): lastPoopAt still accumulates during a live deferral
+    // so the interval is not dropped; piles are only created once idle.
     state.lastPoopAt = (state.lastPoopAt || 0) + dt;
+    if (opts && opts.deferPoop) return;
     while (state.lastPoopAt >= R.poopHours * 3600) {
       state.lastPoopAt -= R.poopHours * 3600;
       if ((state.poop || 0) < R.poopCap) {
@@ -815,13 +818,13 @@
   /* One 60 s grid step of PenOG/ZERO care (v32). Same order as v31's tick
      body: age at 00:00, hunger/poop, sleep, calls, dying window, death,
      evolution. */
-  function simStep(state, dt) {
+  function simStep(state, dt, opts) {
     var r = { evolved: false, died: false };
     var nextClock = runningClockSeconds(state);
     var prevClock = (((nextClock - dt) % 86400) + 86400) % 86400;
     tickAge(state, prevClock, nextClock, dt);
     maybeSetWrFlag(state);
-    tickHungerPoop(state, dt);
+    tickHungerPoop(state, dt, opts);
     tickSleep(state, dt);
     tickCalls(state);
     if (state.dying && state.dyingStartedAt != null &&
@@ -838,7 +841,7 @@
     return r;
   }
 
-  function tick(state, realNow) {
+  function tick(state, realNow, opts) {
     state = migrateState(state);
     var result = { ok: true, evolved: false, died: false, paused: false };
     if (!state || state.dead) return result;
@@ -869,7 +872,7 @@
       if (nb > target) break;
       var stepLen = nb - t;
       state.gameTime = nb;
-      var r = simStep(state, stepLen);
+      var r = simStep(state, stepLen, opts);
       t = nb;
       if (r.evolved) { result.evolved = true; result.from = r.from; result.to = r.to; }
       if (r.died) { result.died = true; break; }

@@ -291,7 +291,7 @@
     state.clockSyncOffset = state.clockOffset;
   }
 
-  function tick(state, realNow) {
+  function tick(state, realNow, opts) {
     var eng = engineFor(state);
     if (!eng || typeof eng.tick !== 'function') return { ok: false };
     if (realNow == null) realNow = Date.now();
@@ -301,7 +301,7 @@
       offset: state.clockOffset || 0,
       syncOffset: state.clockSyncOffset
     } : null;
-    var r = eng.tick(state, realNow);
+    var r = eng.tick(state, realNow, opts);
     syncClock(state, before, realNow);
     return r;
   }

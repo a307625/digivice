@@ -9,7 +9,7 @@
  * - Only same-origin, non-redirected, 200 'basic' responses are cached.
  * - Old caches are deleted only after the new one is complete.
  */
-var CACHE = 'digivice-v199'; // v199: 1997 COLOR icon rows nudged toward band centre; picture edges cover the integer-fit glass-frame gap
+var CACHE = 'digivice-v200'; // v200: live poop only while idle (eating / poses / menus defer the pile; catch-up still credits)
 var APP_SHELL = './index.html';
 var ASSETS = [
   './',

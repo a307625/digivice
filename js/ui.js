@@ -4855,11 +4855,31 @@
     try { layoutWatch(); } catch (e) {}
   }
 
+  // v200 (Eric t276u): a live poop may only appear while the pet is idle on
+  // the home screen. Eating, a flush, a reaction pose (happy / angry / refuse
+  // / sick heal), training, battle, or any menu / other screen defers it.
+  // Sleep already pauses the engine interval; an injured pet still walking
+  // on the home screen is idle. A fresh load lands on play with no animation,
+  // so offline catch-up still credits piles as before.
+  function isPoopIdle() {
+    if (!state || state.dead) return false;
+    if (view !== 'play') return false;
+    if (eatAnim.on || flushAnim.on || feedReturnPending) return false;
+    if (poseFx.name && performance.now() < poseFx.until) return false;
+    return true;
+  }
+
+  function simTickNow() {
+    var opts = { deferPoop: !isPoopIdle() };
+    if (window.Devices && window.Devices.tick) return window.Devices.tick(state, Date.now(), opts);
+    return window.Engine.tick(state, Date.now(), opts);
+  }
+
   // Catch up simulation + clock right now (resume, pageshow, watchdog).
   function catchUpNow() {
     if (!state || shotMode) return;
     try {
-      var r = (window.Devices && window.Devices.tick) ? window.Devices.tick(state, Date.now()) : window.Engine.tick(state, Date.now());
+      var r = simTickNow();
       if (state && state.injured && state.sleeping) {
         state.sleeping = false;
       }
@@ -4966,7 +4986,7 @@
     }
     if (state && (view === 'play' || view === 'train' || view === 'charge' || view === 'clock' || view === 'status' || view === 'food' || view === 'battleMenu' || view === 'linkWait' || view === 'lightMenu' || view === 'album' || view === 'albumView' || view === 'albumRecord' || view === 'connect' || view === 'healMenu' || view === 'soundMenu')) {
       var prevMon = state.mon;
-      var r = (window.Devices && window.Devices.tick) ? window.Devices.tick(state, Date.now()) : window.Engine.tick(state, Date.now());
+      var r = simTickNow();
       if (state && state.injured && state.sleeping) {
         state.sleeping = false;
       }

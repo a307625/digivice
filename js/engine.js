@@ -863,17 +863,17 @@
     }
   }
 
-  function tick(state, realNow) {
+  function tick(state, realNow, opts) {
     // Pendulum (and later lines) have their own engine. Never run 1997
     // care / evo / battle formulas against those saves.
     if (state && state.family === 'digivice' && root.DigiviceEngine) {
-      return root.DigiviceEngine.tick(state, realNow);
+      return root.DigiviceEngine.tick(state, realNow, opts);
     }
     if (state && state.family === 'pen20' && root.Pen20Engine) {
-      return root.Pen20Engine.tick(state, realNow);
+      return root.Pen20Engine.tick(state, realNow, opts);
     }
     if (state && state.family === 'pendulum' && root.PendulumEngine) {
-      return root.PendulumEngine.tick(state, realNow);
+      return root.PendulumEngine.tick(state, realNow, opts);
     }
     if (state.dead) return { died: false, evolved: false };
     migrateState(state);
@@ -881,7 +881,7 @@
     state.lastReal = realNow;
     var dt = dtReal * (state.speed || 1);
     if (!(dt > 0)) return { died: false, evolved: false };
-    return advanceGrid(state, dt, simStep);
+    return advanceGrid(state, dt, function (s, step) { return simStep(s, step, opts); });
   }
 
   /**
@@ -914,7 +914,7 @@
     return res;
   }
 
-  function simStep(state, step) {
+  function simStep(state, step, opts) {
     var r = { evolved: false, died: false };
     var m = mon(state);
     if (!m) return r;
@@ -949,13 +949,20 @@
         }
         var poopInt = poopIntervalSec(state);
         var poopCap = poopCapOf(state);
-        if (state.gameTime - (state.lastPoopAt || 0) >= poopInt) {
-          state.lastPoopAt = state.gameTime;
-          // DM20 at 4 piles: will not poop (or injure) again (Humulos / community).
-          // 1997: stack to 8, 8th pile injures (firmware, measured).
-          if ((state.poop || 0) < poopCap) {
-            state.poop = (state.poop || 0) + 1;
-            if (state.poop >= poopCap) injure(state, 'poop');
+        // v200 (Eric t276u): a live tick may pass { deferPoop: true } while the
+        // pet is not idle (eating, a reaction pose, a menu, …). lastPoopAt is
+        // left alone so the due pile is not dropped; once idle, every elapsed
+        // interval is applied so the count and the 3 h grid stay faithful.
+        // Catch-up and tests omit the flag and behave as before.
+        if (!(opts && opts.deferPoop) && poopInt > 0) {
+          while (state.gameTime - (state.lastPoopAt || 0) >= poopInt) {
+            state.lastPoopAt = (state.lastPoopAt || 0) + poopInt;
+            // DM20 at 4 piles: will not poop (or injure) again (Humulos / community).
+            // 1997: stack to 8, 8th pile injures (firmware, measured).
+            if ((state.poop || 0) < poopCap) {
+              state.poop = (state.poop || 0) + 1;
+              if (state.poop >= poopCap) injure(state, 'poop');
+            }
           }
         }
       }
