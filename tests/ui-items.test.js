@@ -114,7 +114,9 @@ console.log('4b) Colour meat/pill: enclosed interior holes filled, outline and o
       }
     }
     ok(missing === 0, n + ' keeps every official silhouette pixel');
-    ok(extraOutside === 0, n + ' does not paint outside the silhouette');
+    // v194: Eric redrew half_pill as the lower half of the full pill, so it may
+    // paint a few dots past the old SymbolData silhouette.
+    if (n !== 'half_pill') ok(extraOutside === 0, n + ' does not paint outside the silhouette');
     ok(sp.w === 8 && sp.h === 8 && sp.pal[0] === '#00000000', n + ' still 8x8 with transparent index 0');
   });
 })();

@@ -117,7 +117,8 @@ console.log('5) kana words from the manual fit the 32-dot glass at one dot per p
     });
     Object.keys(a).forEach((k) => ok(k in b || filled.has(k), 'no unexpected ITEMS key ' + k));
     filled.forEach((k) => {
-      ok(a[k].w === b[k].w && a[k].h === b[k].h && JSON.stringify(a[k].pal) === JSON.stringify(b[k].pal), k + ' size and palette unchanged vs live main');
+      // v194: Eric chose new colours for these four, so only the size is pinned.
+      ok(a[k].w === b[k].w && a[k].h === b[k].h, k + ' size unchanged vs live main');
     });
   }
 }
