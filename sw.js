@@ -9,7 +9,7 @@
  * - Only same-origin, non-redirected, 200 'basic' responses are cached.
  * - Old caches are deleted only after the new one is complete.
  */
-var CACHE = 'digivice-v197'; // v197: 1997 CALL icon redrawn from the official COLOR art (dino head with eye, sharp beak/horn, repo bolts re-angled)
+var CACHE = 'digivice-v198'; // v198: 1997 CALL icon horn lengthened to match the official art
 var APP_SHELL = './index.html';
 var ASSETS = [
   './',
