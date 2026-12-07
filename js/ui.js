@@ -2862,9 +2862,27 @@
     // v181 (Eric t230u): the v179 base was left-right reversed; both frames
     // are now mirrored (tip right of centre, long slope to the left).
     poop97: { w: 8, h: 8, pal: ['#00000000', '#6e4a34ff', '#4e3222ff', '#f6efeaff', '#bfa078ff'],
-      frames: { idle0: ['04000004', '40000040', '04002004', '00012000', '00131100', '01111100', '11111310', '11111110'] }, src: 'v181-poop-color-a' },
+      frames: { idle0: [
+        '40000000', 
+        '04000040', 
+        '40000004', 
+        '00010040', 
+        '00011000', 
+        '00113100', 
+        '01311110', 
+        '01111110'
+      ] }, src: 'v181-poop-color-a' },
     poop97b: { w: 8, h: 8, pal: ['#00000000', '#6e4a34ff', '#4e3222ff', '#f6efeaff', '#bfa078ff'],
-      frames: { idle0: ['40000040', '04000004', '40002040', '00012000', '00131100', '01311100', '11111110', '11111110'] }, src: 'v181-poop-color-b' },
+      frames: { idle0: [
+        '00000004', 
+        '04000040', 
+        '40000004', 
+        '04010000', 
+        '00011000', 
+        '00113100', 
+        '01111310', 
+        '01111110'
+      ] }, src: 'v181-poop-color-b' },
     // Ver.2-5 1997 training targets (8x16, left slot cols 0-7), v179 redrawn
     // from the Digital Monster COLOR photos: Ver.2 red sandbag (knob on top,
     // pink highlight, dark-red right side), Ver.3 khaki brick wall (dark

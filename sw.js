@@ -9,7 +9,7 @@
  * - Only same-origin, non-redirected, 200 'basic' responses are cached.
  * - Old caches are deleted only after the new one is complete.
  */
-var CACHE = 'digivice-v186'; // v186: no flash of Ver.1 at launch, shell/picture/icons from one build and one version, rotate-safe #screen97, lights-off only on the dots
+var CACHE = 'digivice-v187'; // v187: add new poop sprites
 var APP_SHELL = './index.html';
 var ASSETS = [
   './',
