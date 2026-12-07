@@ -89,7 +89,9 @@ console.log('3) #screen97: middle band 1:1 on the canvas, edges continued');
       ok(Math.abs(Ht - 2 * dh) < 1e-9, 'picture height = 2 x canvas height (rows 0-23 and 72-95 behind the icons)');
     }
     eq(r.cv.width, Math.round(c.dev.width * B.width / 100 * d), 'backdrop buffer in device px');
-    ok(r.calls.some((k) => k[0] === 'img' && k[1] === r.img && k[4] === 1), 'side strips continue the picture edge columns');
+    // v187 (Eric t242): no stretched edge pixels any more; the shell's panel colour fills around the square glass
+    ok(!r.calls.some((k) => k[0] === 'img' && k[1] === r.img && (k[4] === 1 || k[5] === 1)), 'v187: no edge-pixel strips (the glass is the picture only)');
+    ok(r.calls.some((k) => k[0] === 'fill' && k[2] === 0 && k[3] === 0 && k[4] === r.cv.width && k[5] === r.cv.height), 'v187: panel colour under the whole box');
     ok(r.calls.some((k) => k[0] === 'fill' && /rgba\(20, 30, 20, 0\.05\)/.test(k[1])), 'canvas scanlines continue over the picture');
   }
 }
@@ -106,11 +108,12 @@ console.log('4) canvas clear over the picture; no separate band / bleed');
 
 console.log('5) icons: faint when not selected, black when selected, CALL blinks');
 {
-  ok(/\.face-icon \.icon97 \{[\s\S]*?opacity: 0\.32;\s*filter: invert\(1\);/.test(css), 'unselected: faint pale ghost (photo)');
-  ok(/\.face-icon\.glyph97\.on \.icon97 \{ opacity: 1; filter: none; \}/.test(css), 'selected: solid black');
+  // v187 (Eric t242): unselected = the same dark glyph, translucent (was a pale inverted ghost)
+  ok(/\.face-icon \.icon97 \{[\s\S]*?opacity: var\(--icon97-off\);\s*filter: none;/.test(css), 'unselected: dark glyph, translucent (v187)');
+  ok(/\.face-icon\.glyph97\.on \.icon97 \{ opacity: 1; \}/.test(css), 'selected: solid black');
   ok(/\.face-icon\.glyph97\.call-blink \.icon97 \{ animation: glyph97blink 1s steps\(1\) infinite; \}/.test(css), 'CALL blinks at 2 Hz');
   ok(/\.face-icon\.glyph97\.on,\s*\.face-icon\.glyph97\.call-blink \{\s*background: transparent;\s*box-shadow: none;/.test(css), 'no yellow glow on 1997');
-  ok(/renderGlyph97\(!!\(dev && dev\.family === 'dm1997'\)\);/.test(ui), 'glyphs only on the 1997 shells (DM20 keeps its printed icons + glow)');
+  ok(/renderGlyph97\(!!\(dev && dev\.family === 'dm1997'\), !!\(L && L\.glyphFull\)\);/.test(ui), 'glyphs only on the 1997 shells (DM20 keeps its printed icons + glow)');
   ok(/el\.setAttribute\('data-selected', lit \? '1' : '0'\);/.test(ui), 'data-selected mirrors .on');
   for (const n of ['status', 'feed', 'train', 'battle', 'flush', 'light', 'medic', 'call']) {
     ok(fs.existsSync(path.join(root, 'icons/shell/dm1997-icons', n + '.png')), n + ' glyph exists');

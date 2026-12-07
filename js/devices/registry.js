@@ -45,6 +45,40 @@
     chamber: null
   };
 
+  /* v187 (Eric t242): the Digital Monster COLOR screen. Measured on Eric's
+     two photos (purple Ver.3, white Ver.2) against the inner frame, which
+     has the same proportions as our shell's (photo 1.341 / 1.31, ours
+     1.345): the glass is square, shows exactly the 96x96 picture (32x32
+     dots) and sits at shell px 154-578 x 264-688 of 1334x926 (424 px; 63%
+     of the frame's inner width, 85% of its height, vertically centred).
+     The dot area is picture rows 24-71, so the LCD window is the middle
+     half of the glass (less the 5 px rim). Icons sit on the 24 px grid of
+     the picture (centres x 12/36/60/84, y 10.5 and 85.5) at 1.1x the
+     printed ink. DM20 keeps LAYOUT_1997. */
+  var LAYOUT_1997C = {
+    aspectW: LAYOUT_1997.aspectW,
+    aspectH: LAYOUT_1997.aspectH,
+    lcd: { left: 11.919, top: 40.227, width: 31.034, height: 22.354 },
+    glass: { left: 11.544, top: 28.510, width: 31.784, height: 45.788 },
+    glyphFull: true,
+    buttons: LAYOUT_1997.buttons,
+    icons_top: [
+      { left: 12.590, top: 30.370, width: 5.855, height: 6.296 },
+      { left: 20.454, top: 30.370, width: 6.019, height: 6.296 },
+      { left: 29.224, top: 30.192, width: 4.370, height: 6.652 },
+      { left: 37.129, top: 30.073, width: 4.453, height: 6.890 }
+    ],
+    icons_bot: [
+      { left: 13.126, top: 65.904, width: 4.783, height: 6.771 },
+      { left: 20.907, top: 65.786, width: 5.112, height: 7.009 },
+      { left: 29.018, top: 65.845, width: 4.783, height: 6.890 },
+      { left: 36.510, top: 66.736, width: 5.690, height: 5.108 }
+    ],
+    names_top: LAYOUT_1997.names_top,
+    names_bot: LAYOUT_1997.names_bot,
+    chamber: null
+  };
+
   var DM20_EGGS = {
     zuba: 'dm20-zuba', meicoo: 'dm20-zuba',
     corona: 'dm20-omega',
@@ -89,9 +123,9 @@
       shell: 'dm1997-v' + ver,
       orient: 'landscape',
       version: ver,
-      layout: LAYOUT_1997,
-      iconsTop: LAYOUT_1997.names_top,
-      iconsBot: LAYOUT_1997.names_bot,
+      layout: LAYOUT_1997C,
+      iconsTop: LAYOUT_1997C.names_top,
+      iconsBot: LAYOUT_1997C.names_bot,
       selectable: ['STATUS', 'FEED', 'TRAIN', 'BATTLE', 'FLUSH', 'LIGHT', 'MEDIC'],
       statusPages: ['age', 'hunger', 'strength', 'dp', 'win'],
       buttonStyle: 'brick-1997',

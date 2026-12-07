@@ -50,10 +50,11 @@ for (let v = 1; v <= 5; v++) {
   eq(p.version, v, 'v' + v + ' version');
   eqArr(p.selectable, Devices.SELECTABLE_1997, 'v' + v + ' selectable');
   eqArr(p.statusPages, Devices.STATUS_1997, 'v' + v + ' status');
-  eq(p.layout.lcd.left, 12.249, 'v' + v + ' lcd.left');
-  eq(p.layout.lcd.top, 39.634, 'v' + v + ' lcd.top');
-  eq(p.layout.lcd.width, 33.4, 'v' + v + ' lcd.w');
-  eq(p.layout.lcd.height, 23.819, 'v' + v + ' lcd.h');
+  // v187 (Eric t242): the COLOR glass layout (square glass, dots = its middle half)
+  eq(p.layout.lcd.left, 11.919, 'v' + v + ' lcd.left');
+  eq(p.layout.lcd.top, 40.227, 'v' + v + ' lcd.top');
+  eq(p.layout.lcd.width, 31.034, 'v' + v + ' lcd.w');
+  eq(p.layout.lcd.height, 22.354, 'v' + v + ' lcd.h');
   eq(p.engine, 'Engine', 'v' + v + ' uses existing Engine');
   ok(p.steps === true, 'v' + v + ' steps ungated');
   ok(!Devices.isPendulum(s), 'v' + v + ' is not pendulum');

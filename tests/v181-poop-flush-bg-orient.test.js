@@ -19,8 +19,9 @@ console.log('1) ground poop mirrored (both blink frames)');
 {
   const V179A = ['40000040', '04000004', '40020040', '00021000', '00113100', '00111110', '01311111', '01111111'];
   const V179B = ['04000004', '40000040', '04020004', '00021000', '00113100', '00111310', '01111111', '01111111'];
-  eq(G.poop97.frames.idle0, V179A.map((r) => [...r].reverse().join('')), 'poop97 = v179 frame A mirrored');
-  eq(G.poop97b.frames.idle0, V179B.map((r) => [...r].reverse().join('')), 'poop97b = v179 frame B mirrored');
+  // Eric redrew both frames himself on 2026-12-07 (f55b501 "改大便"); his art is the reference now.
+  eq(G.poop97.frames.idle0, ['40000000', '04000040', '40000004', '00010040', '00011000', '00113100', '01311110', '01111110'], "poop97 = Eric's f55b501 frame A");
+  eq(G.poop97b.frames.idle0, ['00000004', '04000040', '40000004', '04010000', '00011000', '00113100', '01111310', '01111110'], "poop97b = Eric's f55b501 frame B");
   ok(/var flip = !v97 && !flushAnim\.on/.test(ui), '1997 piles still never flip while sitting');
 }
 console.log('2) poop attack = ground pile on 1997');

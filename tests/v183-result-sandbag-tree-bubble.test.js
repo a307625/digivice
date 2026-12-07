@@ -69,7 +69,7 @@ if (G181) {
   for (const n of ['train_v5', 'train_v5_broken']) eq(G[n], G181[n], n + ' identical to v181 (40fb839)');
 }
 ok(G.train_v4.src === 'v182-v4-rock-color' && G.train_v4_broken.src === 'v182-v4-rock-broken', 'rock kept (v182)');
-eq(G.poop97.frames.idle0[6], '11111310', 'poop stays tip-right (v181)');
+eq(G.poop97.frames.idle0[6], '01311110', "poop = Eric's own f55b501 redraw (2026-12-07)");
 
 console.log('4) baby bubble: 8 x 8 like the official awa, COLOR look');
 {

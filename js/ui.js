@@ -312,11 +312,13 @@
     FLUSH: [11.4, 10.42, 78.25, 78.81], LIGHT: [-5.89, 10.03, 115.73, 79.6],
     MEDIC: [11.82, 11.09, 76.43, 77.33], CALL: [7.2, 13.3, 83.09, 71.87]
   };
-  function renderGlyph97(on) {
+  function renderGlyph97(on, full) {
     document.querySelectorAll('.face-icon').forEach(function (el) {
       var id = el.getAttribute('data-icon');
       var old = el.querySelector('.icon97');
       var box = on && GLYPH97[id];
+      // v187: the COLOR layout's slots are the ink boxes themselves.
+      if (box && full) box = [0, 0, 100, 100];
       if (!box) {
         if (old) old.parentNode.removeChild(old);
         el.classList.remove('glyph97');
@@ -328,18 +330,18 @@
         old.alt = '';
         old.draggable = false;
         old.src = assetUrl('./icons/shell/dm1997-icons/' + id.toLowerCase() + '.png');
-        old.style.left = box[0] + '%';
-        old.style.top = box[1] + '%';
-        old.style.width = box[2] + '%';
-        old.style.height = box[3] + '%';
         el.appendChild(old);
       }
+      old.style.left = box[0] + '%';
+      old.style.top = box[1] + '%';
+      old.style.width = box[2] + '%';
+      old.style.height = box[3] + '%';
       el.classList.add('glyph97');
     });
   }
   function renderIconArt(L) {
     var dev = currentDevice();
-    renderGlyph97(!!(dev && dev.family === 'dm1997'));
+    renderGlyph97(!!(dev && dev.family === 'dm1997'), !!(L && L.glyphFull));
     var art = L && L.iconArt;
     var top = {};
     (L && L.names_top || []).forEach(function (n) { top[n] = true; });
@@ -826,7 +828,7 @@
     c.style.left = '';
     c.style.top = '';
     lcdFit = null;
-    if (win) { win.style.removeProperty('--lcd-bleed'); win.classList.remove('has-bleed'); win.classList.remove('has-fullbg'); }
+    if (win) { win.style.removeProperty('--lcd-bleed'); win.classList.remove('has-bleed'); win.classList.remove('has-fullbg'); win.classList.remove('fit97'); }
     lastBleedKey = '';
     lastScreen97Key = '';
     placeScreen97();
@@ -845,6 +847,9 @@
     c.style.width = fit.w + 'px';
     c.style.height = fit.h + 'px';
     lcdFit = { left: pos.left, top: pos.top, w: fit.w, h: fit.h, dot: fit.h / dotsH, winW: ww, winH: wh };
+    // v187: the glass is drawn by #screen97 around the dots; the window
+    // itself paints nothing (lights off darkens only the canvas).
+    win.classList.add('fit97');
     updateLcdBleed();
   }
 
@@ -1198,6 +1203,11 @@
      on every update, a stale dot fit is refreshed first, and the edges are
      filled from the picture itself (no canvas-to-itself copy). */
   var SCREEN97_BOX = { left: 10.495, top: 26.35, width: 36.882, height: 50.54 }; // % of the shell
+  // v187: the flat panel colour inside each 1997 shell's frame (sampled from
+  // icons/shell/dm1997-vN.webp, std 0), the glass rim and its corner radius
+  // (Eric's photos: ~1.2% dark rim, ~3.5% rounded corners of the glass width).
+  var CASE97 = { 1: '#b2494a', 2: '#6a656b', 3: '#b96232', 4: '#b44344', 5: '#494644' };
+  var GLASS97_RIM = 0.012, GLASS97_RADIUS = 0.035, GLASS97_RIM_COLOUR = '#1b1e27';
   var screen97Busy = false;
   function placeScreen97() {
     lastScreen97Key = '';
@@ -1254,33 +1264,56 @@
     // dot area (the canvas) in backdrop pixels
     var dx = Math.round(cr.left * dpr) - bl, dy = Math.round(cr.top * dpr) - bt;
     var dw = Math.round(cr.width * dpr), dh = Math.round(cr.height * dpr);
-    var k = dh / midH;
-    var ox = dx, oy = Math.round(dy - midY * k), iw = dw, ih = Math.round(sh * k);
-    var rx = ox + iw, by = oy + ih;
-    g.drawImage(src, 0, 0, sw, sh, ox, oy, iw, ih);
-    // edges: continue the picture's outer rows / columns / corner pixels
-    if (ox > 0) g.drawImage(src, 0, 0, 1, sh, 0, oy, ox, ih);
-    if (rx < W) g.drawImage(src, sw - 1, 0, 1, sh, rx, oy, W - rx, ih);
-    if (oy > 0) {
-      g.drawImage(src, 0, 0, sw, 1, ox, 0, iw, oy);
-      if (ox > 0) g.drawImage(src, 0, 0, 1, 1, 0, 0, ox, oy);
-      if (rx < W) g.drawImage(src, sw - 1, 0, 1, 1, rx, 0, W - rx, oy);
-    }
-    if (by < H) {
-      g.drawImage(src, 0, sh - 1, sw, 1, ox, by, iw, H - by);
-      if (ox > 0) g.drawImage(src, 0, sh - 1, 1, 1, 0, by, ox, H - by);
-      if (rx < W) g.drawImage(src, sw - 1, sh - 1, 1, 1, rx, by, W - rx, H - by);
+    /* v187 (Eric t242): the glass is the square 96x96 picture and nothing
+       else, like the COLOR: picture rows 24-71 on the dots (3 px per dot),
+       rows 0-23 / 72-95 above and below, the same width as the dots. Around
+       it a thin dark rim, then the shell's own panel colour fills what the
+       old wider panel opening leaves (no stretched edge pixels). */
+    var pw = dw, ph = 2 * dh, px = dx, py = dy - Math.round(dh / 2);
+    g.fillStyle = CASE97[ver] || CASE97[1];
+    g.fillRect(0, 0, W, H);
+    var rim = Math.max(1, Math.round(pw * GLASS97_RIM));
+    var rad = Math.max(1, Math.round(pw * GLASS97_RADIUS));
+    g.fillStyle = GLASS97_RIM_COLOUR;
+    roundRectPath(g, px - rim, py - rim, pw + 2 * rim, ph + 2 * rim, rad + rim);
+    g.fill();
+    g.save();
+    roundRectPath(g, px, py, pw, ph, rad);
+    g.clip();
+    if (up) {
+      g.drawImage(src, 0, 0, sw, sh, px, py, pw, ph);
+    } else {
+      // no picture file: the card on the dots, its top / bottom rows behind the icons
+      g.drawImage(src, 0, 0, sw, sh, dx, dy, dw, dh);
+      g.drawImage(src, 0, 0, sw, 1, px, py, pw, dy - py);
+      g.drawImage(src, 0, sh - 1, sw, 1, px, dy + dh, pw, py + ph - dy - dh);
     }
     // canvas scanlines (1 canvas px every 2), phase-locked to the dots
     var q = dh / LCD_H;
     if (q > 0.5) {
       g.fillStyle = 'rgba(20, 30, 20, 0.05)';
-      var y0 = dy - Math.ceil(dy / (2 * q)) * 2 * q;
-      for (var y = y0; y < H; y += 2 * q) g.fillRect(0, Math.round(y), W, Math.max(1, Math.round(y + q) - Math.round(y)));
+      var y0 = dy - Math.ceil((dy - py) / (2 * q)) * 2 * q;
+      for (var y = y0; y < py + ph; y += 2 * q) g.fillRect(px, Math.round(y), pw, Math.max(1, Math.round(y + q) - Math.round(y)));
     }
-    // v186 (Eric): lights off darkens only the dot area. The glass
-    // (.lcd-window.is-dark) paints the night there; the icon rows keep the
-    // picture, so nothing dark is painted here.
+    g.restore();
+    box.setAttribute('data-glass', [px, py, pw, ph].join(','));
+    // v186 (Eric): lights off darkens only the dot area (the canvas paints
+    // the night itself, see lcdBg / .lcd-window.fit97.is-dark #screen); the
+    // icon rows keep the picture, so nothing dark is painted here.
+  }
+  function roundRectPath(g, x, y, w, h, r) {
+    r = Math.max(0, Math.min(r, w / 2, h / 2));
+    g.beginPath();
+    g.moveTo(x + r, y);
+    g.lineTo(x + w - r, y);
+    g.arcTo(x + w, y, x + w, y + r, r);
+    g.lineTo(x + w, y + h - r);
+    g.arcTo(x + w, y + h, x + w - r, y + h, r);
+    g.lineTo(x + r, y + h);
+    g.arcTo(x, y + h, x, y + h - r, r);
+    g.lineTo(x, y + r);
+    g.arcTo(x, y, x + r, y, r);
+    g.closePath();
   }
   // v186: html.booting hides the device until the saved device's shell (and,
   // for a 1997 brick, its picture) has decoded and a frame is drawn, so a
@@ -3384,7 +3417,11 @@
     }
     linkWaitMsg = 'WAIT...';
     view = 'play';
-    sel = -1;
+    // v187 (Eric t242): the fight's end used to clear the icon here. On the
+    // 1997 brick the cursor IS the mode (ROM: BATTLE = mode 5, the fight is
+    // its sub-step), so BATTLE stays lit and the 60 s idle count starts now.
+    if (is1997Brick()) battleOverToPlay();
+    else sel = -1;
     toast(res ? 'VICTORY!' : 'DEFEAT...', 1800);
   }
 
@@ -4354,6 +4391,21 @@
     return !!(poseFx.name && poseFx.extra === 'battle' && performance.now() < poseFx.until);
   }
 
+  /* v187 (Eric t242): back on the main screen after a fight. The 60 s idle
+     count (ROM 0x0866, M(2D) cleared by every key) restarts from the end of
+     the fight, not from the key that started it: a link wait plus a 27.5 s
+     fight used to be over 60 s, so the frame right after the result cleared
+     the icon at once. The 1997 cursor stays on BATTLE (the mode is the
+     cursor; nothing in the ROM leaves mode 5 when a fight ends). C on the
+     result is still a cancel and goes home with no icon (ROM: C = home). */
+  function battleOverToPlay() {
+    lastKeyAt = Date.now();
+    if (is1997Brick()) {
+      var bi = selectable().indexOf('BATTLE');
+      if (bi >= 0) sel = bi;
+    }
+  }
+
   function finishBattleFx() {
     if (is1997Brick() && battleFx.active && !battleFx.recorded) {
       var r = normalizeBattleResult(battleFx.result);
@@ -4365,6 +4417,7 @@
     }
     view = 'play';
     battleFx.active = false;
+    battleOverToPlay();
     if (!is1997Brick()) {
       playPose(battleFx.result === 'win' ? 'happy' : 'angry', 2000, 'battle');
     }
