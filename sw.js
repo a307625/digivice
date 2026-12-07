@@ -9,7 +9,7 @@
  * - Only same-origin, non-redirected, 200 'basic' responses are cached.
  * - Old caches are deleted only after the new one is complete.
  */
-var CACHE = 'digivice-v192'; // v192: official COLOR DMC sprites for KingEtemon (大王悟空獸) and Titamon (泰坦獸); fill enclosed interiors of colour meat/pill icons; 1997 sick refuse is centred
+var CACHE = 'digivice-v193'; // v193
 var APP_SHELL = './index.html';
 var ASSETS = [
   './',
