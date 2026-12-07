@@ -1074,7 +1074,8 @@
      playfield is its middle band (y 24-71, 96x48 = 32x16 dots at 3 px), drawn
      over the whole 32x16 glass. Without a file the drawn placeholder card
      (DM1997_BG) stays. Day 6:00-15:59, dusk 16:00-18:59, night 19:00-5:59 on
-     the device clock (nhoko dc-op / humulos manual). */
+     the device clock (nhoko dc-op / humulos manual).
+     source: https://humulos.com/digimon/dmc/manual/ */
   var BG97_CROP = { y: 24 / 96, h: 48 / 96 };
   var BG97_IMG = {};
   var bg97Requested = false;
