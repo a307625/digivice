@@ -62,17 +62,21 @@
     glass: { left: 11.544, top: 28.510, width: 31.784, height: 45.788 },
     glyphFull: true,
     buttons: LAYOUT_1997.buttons,
+    /* v199 (Eric t275u): sit slightly toward each band's centre (y 11.2 /
+       84.8 of the 96 px picture, was 10.5 / 85.5) so the rows are no longer
+       hugging the outer edges, but still a little high on top and a little
+       low on the bottom — not fully centred. */
     icons_top: [
-      { left: 12.590, top: 30.370, width: 5.855, height: 6.296 },
-      { left: 20.454, top: 30.370, width: 6.019, height: 6.296 },
-      { left: 29.224, top: 30.192, width: 4.370, height: 6.652 },
-      { left: 37.129, top: 30.073, width: 4.453, height: 6.890 }
+      { left: 12.590, top: 30.704, width: 5.855, height: 6.296 },
+      { left: 20.454, top: 30.704, width: 6.019, height: 6.296 },
+      { left: 29.224, top: 30.526, width: 4.370, height: 6.652 },
+      { left: 37.129, top: 30.407, width: 4.453, height: 6.890 }
     ],
     icons_bot: [
-      { left: 13.126, top: 65.904, width: 4.783, height: 6.771 },
-      { left: 20.907, top: 65.786, width: 5.112, height: 7.009 },
-      { left: 29.018, top: 65.845, width: 4.783, height: 6.890 },
-      { left: 36.510, top: 66.736, width: 5.690, height: 5.108 }
+      { left: 13.126, top: 65.570, width: 4.783, height: 6.771 },
+      { left: 20.907, top: 65.452, width: 5.112, height: 7.009 },
+      { left: 29.018, top: 65.511, width: 4.783, height: 6.890 },
+      { left: 36.510, top: 66.402, width: 5.690, height: 5.108 }
     ],
     names_top: LAYOUT_1997.names_top,
     names_bot: LAYOUT_1997.names_bot,

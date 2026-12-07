@@ -89,8 +89,10 @@ console.log('3) #screen97: middle band 1:1 on the canvas, edges continued');
       ok(Math.abs(Ht - 2 * dh) < 1e-9, 'picture height = 2 x canvas height (rows 0-23 and 72-95 behind the icons)');
     }
     eq(r.cv.width, Math.round(c.dev.width * B.width / 100 * d), 'backdrop buffer in device px');
-    // v187 (Eric t242): no stretched edge pixels any more; the shell's panel colour fills around the square glass
-    ok(!r.calls.some((k) => k[0] === 'img' && k[1] === r.img && (k[4] === 1 || k[5] === 1)), 'v187: no edge-pixel strips (the glass is the picture only)');
+    // v199 (Eric t275u): the 1:1 square is still the glass; edge pixels then
+    // cover the integer-fit gap out to the backdrop box.
+    const edges = r.calls.filter((k) => k[0] === 'img' && k[1] === r.img && (k[4] === 1 || k[5] === 1));
+    ok(edges.length >= 4, 'v199: picture edges cover the integer-fit gap');
     ok(r.calls.some((k) => k[0] === 'fill' && k[2] === 0 && k[3] === 0 && k[4] === r.cv.width && k[5] === r.cv.height), 'v187: panel colour under the whole box');
     ok(r.calls.some((k) => k[0] === 'fill' && /rgba\(20, 30, 20, 0\.05\)/.test(k[1])), 'canvas scanlines continue over the picture');
   }

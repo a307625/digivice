@@ -6,7 +6,7 @@
  *  2. the 1997 cursor stays on BATTLE after a fight and the 60 s idle count
  *     starts when the fight ends (it used to be cleared at once).
  *  3. the glass is the COLOR's: a square that shows exactly the 96x96
- *     picture (dots = rows 24-71), no stretched edge fill.
+ *     picture (dots = rows 24-71), integer-fit margins covered by the picture's edge pixels (t275).
  */
 'use strict';
 const fs = require('fs');
@@ -105,10 +105,10 @@ console.log('3) the COLOR glass: square, exactly the 96x96 picture');
   boxes.forEach((b, i) => {
     const cx = ((b[0] + b[2] / 2) * 13.34 - G.l) / G.w * 96, cy = ((b[1] + b[3] / 2) * 9.26 - G.t) / G.h * 96;
     near(cx, 12 + 24 * (i % 4), 0.2, 'icon ' + i + ' centre x on the 24 px grid');
-    near(cy, i < 4 ? 10.5 : 85.5, 0.2, 'icon ' + i + ' centre y in its band (photos)');
+    near(cy, i < 4 ? 11.2 : 84.8, 0.2, 'icon ' + i + ' centre y slightly toward band centre (t275)');
   });
   ok(/layout: LAYOUT_1997C,/.test(reg) && /function dm20Profile[\s\S]*?layout: LAYOUT_1997,/.test(reg), 'Ver.1-5 use the COLOR glass; DM20 keeps its layout');
-  // drawing: square picture on the dots, rim, panel colour, no edge fill
+  // drawing: square picture on the dots; edge pixels cover the integer-fit gap
   const H = require('./tools/screen97-harness.js');
   for (const c of [
     { dpr: 2, dev: { left: 4, top: 206, width: 367, height: 254.8 }, can: { left: 48.5, top: 308.88, width: 112, height: 56 } },
@@ -126,7 +126,8 @@ console.log('3) the COLOR glass: square, exactly the 96x96 picture');
       eq([pic[6], pic[7], pic[8], pic[9]].join(), [dx, dy - dh / 2, dw, 2 * dh].join(), 'dpr ' + d + ': picture = square over the dots, row 24 on dot row 0');
       eq(pic[8], pic[9], 'dpr ' + d + ': square');
     }
-    ok(!r.calls.some((k) => k[0] === 'img' && (k[4] === 1 || k[5] === 1)), 'dpr ' + d + ': no stretched edge pixels');
+    const edges = r.calls.filter((k) => k[0] === 'img' && (k[4] === 1 || k[5] === 1));
+    ok(edges.length >= 4, 'dpr ' + d + ': picture edges cover the integer-fit gap');
     const first = r.calls.find((k) => k[0] === 'fill');
     eq(first && first[1], '#0b0b18', 'dpr ' + d + ': flat bezel navy under the picture (v189; was the panel colour)');
     // v189: sharp corners, no rim stroke (superseded v187's rounded rim)
@@ -159,7 +160,7 @@ console.log('4) build: one number everywhere');
 {
   const cache = (sw.match(/var CACHE = '([^']+)'/) || [])[1];
   const v = (html.match(/window\.__ASSET_V = '(\d+)'/) || [])[1];
-  eq(cache, 'digivice-v198', 'cache bumped to digivice-v198');
+  eq(cache, 'digivice-v199', 'cache bumped to digivice-v199');
   eq('digivice-v' + v, cache, 'image ?v= build == cache');
 }
 console.log('\n' + passed + ' passed, ' + failed + ' failed');

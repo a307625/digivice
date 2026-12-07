@@ -1266,11 +1266,15 @@
     // dot area (the canvas) in backdrop pixels
     var dx = Math.round(cr.left * dpr) - bl, dy = Math.round(cr.top * dpr) - bt;
     var dw = Math.round(cr.width * dpr), dh = Math.round(cr.height * dpr);
-    /* v187 (Eric t242): the glass is the square 96x96 picture and nothing
-       else, like the COLOR: picture rows 24-71 on the dots (3 px per dot),
-       rows 0-23 / 72-95 above and below, the same width as the dots. v189:
-       sharp corners, no drawn rim; the flat bezel navy fills what the shell
-       hole shows around the picture (no stretched edge pixels). */
+    /* v187 (Eric t242): the glass is the square 96x96 picture, like the
+       COLOR: picture rows 24-71 on the dots (3 px per dot), rows 0-23 /
+       72-95 above and below. v189: sharp corners, no drawn rim. v199
+       (Eric t275u): the integer-dot fit leaves a ~1 CSS px (2 device px
+       at iPhone 7 @2x) gap between that square and the shell's inner
+       frame; the navy bezel fill showed as a hairline down the right
+       edge. After the 1:1 square is drawn, continue the picture's edge
+       pixels out to the backdrop box (which already sits under the
+       opaque frame) so percent rounding cannot leave a gap. */
     var pw = dw, ph = 2 * dh, px = dx, py = dy - Math.round(dh / 2);
     g.fillStyle = BEZEL97;
     g.fillRect(0, 0, W, H);
@@ -1295,6 +1299,23 @@
       for (var y = y0; y < py + ph; y += 2 * q) g.fillRect(px, Math.round(y), pw, Math.max(1, Math.round(y + q) - Math.round(y)));
     }
     g.restore();
+    // v199: cover the integer-fit / rounding margins with the picture's
+    // own edge pixels (not a canvas-to-itself copy).
+    var leftW = px, rightX = px + pw, rightW = W - rightX, topH = py, botY = py + ph, botH = H - botY;
+    if (src && sw && sh) {
+      if (leftW > 0) g.drawImage(src, 0, 0, 1, sh, 0, py, leftW, ph);
+      if (rightW > 0) g.drawImage(src, sw - 1, 0, 1, sh, rightX, py, rightW, ph);
+      if (topH > 0) {
+        if (leftW > 0) g.drawImage(src, 0, 0, 1, 1, 0, 0, leftW, topH);
+        g.drawImage(src, 0, 0, sw, 1, px, 0, pw, topH);
+        if (rightW > 0) g.drawImage(src, sw - 1, 0, 1, 1, rightX, 0, rightW, topH);
+      }
+      if (botH > 0) {
+        if (leftW > 0) g.drawImage(src, 0, sh - 1, 1, 1, 0, botY, leftW, botH);
+        g.drawImage(src, 0, sh - 1, sw, 1, px, botY, pw, botH);
+        if (rightW > 0) g.drawImage(src, sw - 1, sh - 1, 1, 1, rightX, botY, rightW, botH);
+      }
+    }
     box.setAttribute('data-glass', [px, py, pw, ph].join(','));
     // v186 (Eric): lights off darkens only the dot area (the canvas paints
     // the night itself, see lcdBg / .lcd-window.fit97.is-dark #screen); the
