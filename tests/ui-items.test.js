@@ -60,6 +60,66 @@ console.log('4) Colorized sprites exist and keep official size');
 ok(items.ITEMS.skull && items.ITEMS.skull.src === 'reconstructed', 'skull marked reconstructed');
 ok(items.ITEMS.grave && items.ITEMS.grave.w === 16 && items.ITEMS.grave.src === 'reconstructed', 'grave 16x16 reconstructed');
 
+console.log('4b) Colour meat/pill: enclosed interior holes filled, outline and outside unchanged');
+(function () {
+  function enclosedZeros(rows) {
+    const h = rows.length, w = rows[0].length;
+    const outside = Array.from({ length: h }, () => Array(w).fill(false));
+    const q = [];
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        if ((x === 0 || y === 0 || x === w - 1 || y === h - 1) && rows[y][x] === '0') {
+          outside[y][x] = true;
+          q.push([x, y]);
+        }
+      }
+    }
+    while (q.length) {
+      const [x, y] = q.pop();
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const nx = x + dx, ny = y + dy;
+        if (nx >= 0 && ny >= 0 && nx < w && ny < h && !outside[ny][nx] && rows[ny][nx] === '0') {
+          outside[ny][nx] = true;
+          q.push([nx, ny]);
+        }
+      }
+    }
+    const holes = [];
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        if (rows[y][x] === '0' && !outside[y][x]) holes.push(x + ',' + y);
+      }
+    }
+    return holes;
+  }
+  const emptyMeat = ['00000011', '00000101', '00001010', '00010100', '00101000', '01010000', '10100000', '11000000'];
+  eqArr(items.ITEMS.empty_meat.frames.idle0, emptyMeat, 'empty_meat colour rows unchanged (bone only)');
+  ['meat', 'half_meat', 'pill', 'half_pill'].forEach((n) => {
+    const sp = items.ITEMS[n];
+    const rows = sp.frames.idle0;
+    ok(enclosedZeros(rows).length === 0, n + ' has no enclosed transparent holes');
+    const rawRows = items.RAW_SYMBOLS[n].map((v) => {
+      let s = '';
+      for (let x = 0; x < 8; x++) s += (v & (0x80 >> x)) ? '1' : '0';
+      return s;
+    });
+    const rawHoles = new Set(enclosedZeros(rawRows));
+    let missing = 0, extraOutside = 0;
+    for (let y = 0; y < 8; y++) {
+      for (let x = 0; x < 8; x++) {
+        const rawInk = rawRows[y][x] !== '0';
+        const colorInk = rows[y][x] !== '0';
+        if (rawInk && !colorInk) missing++;
+        if (!rawInk && colorInk && !rawHoles.has(x + ',' + y)) extraOutside++;
+      }
+    }
+    ok(missing === 0, n + ' keeps every official silhouette pixel');
+    ok(extraOutside === 0, n + ' does not paint outside the silhouette');
+    ok(sp.w === 8 && sp.h === 8 && sp.pal[0] === '#00000000', n + ' still 8x8 with transparent index 0');
+  });
+})();
+
+
 console.log('5) Egg picker: one flat list, names only, no targets, no random');
 ok(items.EGG_PICKER.length === 30, '30 eggs (15 prior + 11 Pendulum OG + 2 Ver.20th + 2 神聖計畫)');
 ok(items.EGG_PICKER.every((e) => e.label && e.id && e.dataEgg && e.label.indexOf('→') < 0), 'labels have no arrows');

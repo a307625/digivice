@@ -100,7 +100,26 @@ console.log('5) kana words from the manual fit the 32-dot glass at one dot per p
     ok(g.rows.every((r) => r.length === g.w && /^[01]+$/.test(r)), ch + ' rows are uniform bit rows');
   }
   ok(!/kana_|RAW_KANA/.test(items), 'items.js (HUD art) is untouched by the kana');
-  if (fs.existsSync(mainItems)) ok(fs.readFileSync(mainItems, 'utf8') === items, 'items.js is byte-identical to live main');
+  if (fs.existsSync(mainItems)) {
+    const main = fs.readFileSync(mainItems, 'utf8');
+    // v192 fills enclosed interiors of the colour meat/pill icons. RAW_SYMBOLS,
+    // empty_meat, and every other ITEMS entry stay as on live main.
+    const grab = (src, re) => { const m = src.match(re); return m ? m[1] : ''; };
+    const rawRe = /var RAW_SYMBOLS = (\{.*?\});/;
+    ok(grab(items, rawRe) === grab(main, rawRe), 'RAW_SYMBOLS unchanged vs live main');
+    const parseItems = (src) => JSON.parse(grab(src, /var ITEMS = (\{.*?\});\n/));
+    const a = parseItems(items), b = parseItems(main);
+    const filled = new Set(['meat', 'half_meat', 'pill', 'half_pill']);
+    ok(JSON.stringify(a.empty_meat) === JSON.stringify(b.empty_meat), 'empty_meat unchanged vs live main');
+    Object.keys(b).forEach((k) => {
+      if (filled.has(k)) return;
+      ok(JSON.stringify(a[k]) === JSON.stringify(b[k]), k + ' unchanged vs live main');
+    });
+    Object.keys(a).forEach((k) => ok(k in b || filled.has(k), 'no unexpected ITEMS key ' + k));
+    filled.forEach((k) => {
+      ok(a[k].w === b[k].w && a[k].h === b[k].h && JSON.stringify(a[k].pal) === JSON.stringify(b[k].pal), k + ' size and palette unchanged vs live main');
+    });
+  }
 }
 
 console.log('6) status pages: labels, units, no leading zeros, A pages');

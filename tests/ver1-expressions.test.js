@@ -277,6 +277,40 @@ console.log('8) Refuse: head-shake where it stands');
   eq(d.mon(d.draw()).c, 8, 'DM20 unchanged (centre)');
 }
 
+console.log('8b) v192: a sick 1997 refuse re-centres; walk.x is stale from before the injury');
+{
+  const w = world();
+  w.sb.state.injured = true;
+  w.sb.walk = { x: 2, dir: -1 };
+  w.sb.poseFx = { name: 'refuse', until: 1e12, extra: null, started: 0 };
+  w.tick = 0; const a = w.mon(w.draw());
+  w.tick = 1; const b = w.mon(w.draw());
+  eq([a.c, b.c], [8, 8], 'injured refuse is centred at x 8, not at stale walk.x 2');
+  ok(a.flip !== b.flip, 'injured refuse still shakes left / right at 2 Hz');
+  w.sb.state.poop = 3;
+  eq(w.mon(w.draw()).c, 0, 'injured refuse never stands over the piles');
+  w.sb.poseFx = { name: null, until: 0, extra: null };
+  eq(w.mon(w.draw()).c, 0, 'that x is the same clamp as standing injured');
+  const h = world();
+  h.sb.state.injured = false;
+  h.sb.walk = { x: 2, dir: -1 };
+  h.sb.poseFx = { name: 'refuse', until: 1e12, extra: null };
+  eq(h.mon(h.draw()).c, 2, 'healthy refuse still shakes where it stands');
+  // Same 1997 brick path for every version and for both user-sprite and
+  // built-in species (is1997Brick is family === dm1997, Ver.1–5).
+  ['agumon', 'kingetemon', 'titamon', 'botamon', 'numemon'].forEach((mon) => {
+    [1, 2, 3, 4, 5].forEach((ver) => {
+      const w2 = world();
+      w2.sb.state.injured = true;
+      w2.sb.state.mon = mon;
+      w2.sb.state.version = ver;
+      w2.sb.walk = { x: 0, dir: 1 };
+      w2.sb.poseFx = { name: 'refuse', until: 1e12, extra: null };
+      eq(w2.mon(w2.draw()).c, 8, mon + ' Ver.' + ver + ' sick refuse is centred');
+    });
+  });
+}
+
 console.log('10) Evolution: no cream wash, old / new alternate, then new');
 {
   ok(/if \(is1997Brick\(\)\) \{\s*var pk = evo97Pick\(t\);[\s\S]{0,120}return;\s*\}\s*if \(t % 2 === 0\)/.test(src), '1997 path returns before the wash (DM20 keeps it)');

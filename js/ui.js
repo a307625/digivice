@@ -1525,6 +1525,10 @@
       // v96: 1997 head-shake happens where the Digimon stands (left of any
       // piles), as in the real-device video; others keep the centre.
       mx = v1 ? fx(Math.min(walk.x, walkMaxX())) : fx(Math.floor((FW - monW) / 2));
+      // v192: an injured 1997 pet is drawn centred, but walk.x is left at the
+      // last walk spot. A sick refuse must use that same centred x (still
+      // never over the piles), not jump back and shake where it used to walk.
+      if (v1 && state.injured) mx = fx(Math.min(Math.floor((FW - monW) / 2), walkMaxX()));
     } else if (flushAnim.on && v1) {
       // v96: the Digimon stays where it was until the wave sweeps it away.
       mx = fx(Math.min(walk.x, walkMaxX()));
