@@ -9,7 +9,7 @@
  * - Only same-origin, non-redirected, 200 'basic' responses are cached.
  * - Old caches are deleted only after the new one is complete.
  */
-var CACHE = 'digivice-v190'; // v190: add new train & rock sprites
+var CACHE = 'digivice-v191'; // v191 (task v189): COLOR glass = sharp-cornered LCD, thin bezel, recessed well + top contact shadow baked into the 1997 shells, no rounded rim; Eric's v190 train/rock sprites kept
 var APP_SHELL = './index.html';
 var ASSETS = [
   './',

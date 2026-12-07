@@ -128,9 +128,11 @@ console.log('3) the COLOR glass: square, exactly the 96x96 picture');
     }
     ok(!r.calls.some((k) => k[0] === 'img' && (k[4] === 1 || k[5] === 1)), 'dpr ' + d + ': no stretched edge pixels');
     const first = r.calls.find((k) => k[0] === 'fill');
-    eq(first && first[1], '#b96232', 'dpr ' + d + ': Ver.3 panel colour under everything');
-    const rr = r.calls.filter((k) => k[0] === 'rr');
-    ok(rr.length === 2 && rr[1][1] === dx && rr[1][3] === dw && rr[0][1] < dx, 'dpr ' + d + ': rim around the picture, picture clipped to the rounded glass');
+    eq(first && first[1], '#0b0b18', 'dpr ' + d + ': flat bezel navy under the picture (v189; was the panel colour)');
+    // v189: sharp corners, no rim stroke (superseded v187's rounded rim)
+    ok(!r.calls.some((k) => k[0] === 'rr' || k[0] === 'pathfill'), 'dpr ' + d + ': no rounded rim, no rounded clip');
+    const rc = r.calls.find((k) => k[0] === 'rect');
+    ok(rc && rc[1] === dx && rc[3] === dw && rc[4] === 2 * dh, 'dpr ' + d + ': picture clipped to a sharp square');
     eq(r.attrs['data-glass'], [dx, dy - dh / 2, dw, 2 * dh].join(','), 'dpr ' + d + ': data-glass reports the glass');
     const scan = r.calls.filter((k) => k[0] === 'fill' && /rgba\(20, 30, 20/.test(k[1]));
     ok(scan.length > 0 && scan.every((k) => k[2] === dx && k[4] === dw && k[3] >= dy - dh / 2 - 1 && k[3] < dy + 1.5 * dh), 'dpr ' + d + ': scanlines only on the glass');
@@ -157,7 +159,7 @@ console.log('4) build: one number everywhere');
 {
   const cache = (sw.match(/var CACHE = '([^']+)'/) || [])[1];
   const v = (html.match(/window\.__ASSET_V = '(\d+)'/) || [])[1];
-  eq(cache, 'digivice-v188', 'cache bumped past Eric\'s live digivice-v187');
+  eq(cache, 'digivice-v191', 'cache bumped past Eric\'s live digivice-v190');
   eq('digivice-v' + v, cache, 'image ?v= build == cache');
 }
 console.log('\n' + passed + ' passed, ' + failed + ' failed');

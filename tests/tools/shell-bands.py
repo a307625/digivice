@@ -1,6 +1,8 @@
 # v184 test helper: LCD-hole transparency and icon-band smoothness of a brick shell.
 # v185: also reports how much of each band is still opaque (the panel is open now).
-# v187: the opening is the COLOR glass, a square at shell px 154-578 x 264-688
+# v189: "opaque" = alpha > 24 (the hole carries a faint sheen and a top contact shadow); the
+# glass is sharp-cornered with a bezel + recessed well around it (recess.py).
+# v187: the opening is the COLOR glass, a square at shell px 159-573 x 264-688
 # (1334x926, r 15): dot area = its middle half, icon bands = top / bottom
 # quarter. ringOpaque = how much of the rest of the old v185 opening
 # (148-622 x 252-701) is closed again (1 = all).
@@ -16,12 +18,12 @@ for f in sys.argv[2:]:
     g = gy1 - gy0
     y0, y1 = gy0 + g // 4, gy0 + 3 * g // 4
     holeA = a[y0 + 6:y1 - 6, gx0 + 6:gx1 - 6, 3]
-    res = {'holeOpaque': float((holeA > 0).mean())}
+    res = {'holeOpaque': float((holeA > 24).mean())}
     lum = a[:, :, 0] * .299 + a[:, :, 1] * .587 + a[:, :, 2] * .114
     for name, ys in (('top', (gy0 + 18, y0 - 4)), ('bot', (y1 + 4, gy1 - 18))):
         reg = a[ys[0]:ys[1], gx0 + 18:gx1 - 18]; l = lum[ys[0]:ys[1], gx0 + 18:gx1 - 18]
-        res[name + 'Opaque'] = float((reg[:, :, 3] > 0).mean())
-        bg = (l > 90) & (reg[:, :, 3] > 0)
+        res[name + 'Opaque'] = float((reg[:, :, 3] > 24).mean())
+        bg = (l > 90) & (reg[:, :, 3] > 24)
         cols = reg[:, :, :3][bg]
         if len(cols) == 0:
             res[name + 'P95'] = 0.0

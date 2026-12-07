@@ -124,9 +124,11 @@ html.booting #stage { visibility: hidden; }
 .lcd-window.is-dark {
   background: var(--lcd-night);
 }
-/* v187: 1997 COLOR glass. #screen97 draws the square picture, its rim and
-   the panel around it; the window is clear and lights off darkens exactly
-   the 32x16 dot canvas, never the margin the whole-pixel fit leaves. */
+/* v187/v189: 1997 COLOR glass. #screen97 draws the square, sharp-cornered
+   picture (the bezel, the recessed well, the top contact shadow and the
+   sheen are part of the shell art); the window is clear and lights off
+   darkens exactly the 32x16 dot canvas, never the margin the whole-pixel
+   fit leaves. */
 .lcd-window.fit97,
 .lcd-window.fit97.has-bleed,
 .lcd-window.fit97.is-dark {

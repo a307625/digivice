@@ -1203,11 +1203,13 @@
      on every update, a stale dot fit is refreshed first, and the edges are
      filled from the picture itself (no canvas-to-itself copy). */
   var SCREEN97_BOX = { left: 10.495, top: 26.35, width: 36.882, height: 50.54 }; // % of the shell
-  // v187: the flat panel colour inside each 1997 shell's frame (sampled from
-  // icons/shell/dm1997-vN.webp, std 0), the glass rim and its corner radius
-  // (Eric's photos: ~1.2% dark rim, ~3.5% rounded corners of the glass width).
-  var CASE97 = { 1: '#b2494a', 2: '#6a656b', 3: '#b96232', 4: '#b44344', 5: '#494644' };
-  var GLASS97_RIM = 0.012, GLASS97_RADIUS = 0.035, GLASS97_RIM_COLOUR = '#1b1e27';
+  // v189 (Eric t243u, close-up photo): the LCD is a SHARP-cornered square, no
+  // rounded rim. What the 1997 shell's hole shows around the picture (the
+  // integer dot fit leaves ~1-2% each side) is the module's dark bezel, a flat
+  // navy; the thin bezel line, the recessed well, the top contact shadow and
+  // the faint sheen are part of the shell art (icons/shell/dm1997-vN.webp,
+  // rebuilt by recess.py). There is no rim stroke and no corner radius.
+  var BEZEL97 = '#0b0b18';
   var screen97Busy = false;
   function placeScreen97() {
     lastScreen97Key = '';
@@ -1266,19 +1268,16 @@
     var dw = Math.round(cr.width * dpr), dh = Math.round(cr.height * dpr);
     /* v187 (Eric t242): the glass is the square 96x96 picture and nothing
        else, like the COLOR: picture rows 24-71 on the dots (3 px per dot),
-       rows 0-23 / 72-95 above and below, the same width as the dots. Around
-       it a thin dark rim, then the shell's own panel colour fills what the
-       old wider panel opening leaves (no stretched edge pixels). */
+       rows 0-23 / 72-95 above and below, the same width as the dots. v189:
+       sharp corners, no drawn rim; the flat bezel navy fills what the shell
+       hole shows around the picture (no stretched edge pixels). */
     var pw = dw, ph = 2 * dh, px = dx, py = dy - Math.round(dh / 2);
-    g.fillStyle = CASE97[ver] || CASE97[1];
+    g.fillStyle = BEZEL97;
     g.fillRect(0, 0, W, H);
-    var rim = Math.max(1, Math.round(pw * GLASS97_RIM));
-    var rad = Math.max(1, Math.round(pw * GLASS97_RADIUS));
-    g.fillStyle = GLASS97_RIM_COLOUR;
-    roundRectPath(g, px - rim, py - rim, pw + 2 * rim, ph + 2 * rim, rad + rim);
-    g.fill();
     g.save();
-    roundRectPath(g, px, py, pw, ph, rad);
+    // sharp square clip (rad 0): the picture's four corners are right angles
+    g.beginPath();
+    g.rect(px, py, pw, ph);
     g.clip();
     if (up) {
       g.drawImage(src, 0, 0, sw, sh, px, py, pw, ph);
@@ -1300,20 +1299,6 @@
     // v186 (Eric): lights off darkens only the dot area (the canvas paints
     // the night itself, see lcdBg / .lcd-window.fit97.is-dark #screen); the
     // icon rows keep the picture, so nothing dark is painted here.
-  }
-  function roundRectPath(g, x, y, w, h, r) {
-    r = Math.max(0, Math.min(r, w / 2, h / 2));
-    g.beginPath();
-    g.moveTo(x + r, y);
-    g.lineTo(x + w - r, y);
-    g.arcTo(x + w, y, x + w, y + r, r);
-    g.lineTo(x + w, y + h - r);
-    g.arcTo(x + w, y + h, x + w - r, y + h, r);
-    g.lineTo(x + r, y + h);
-    g.arcTo(x, y + h, x, y + h - r, r);
-    g.lineTo(x, y + r);
-    g.arcTo(x, y, x + r, y, r);
-    g.closePath();
   }
   // v186: html.booting hides the device until the saved device's shell (and,
   // for a 1997 brick, its picture) has decoded and a frame is drawn, so a

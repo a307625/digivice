@@ -5,13 +5,13 @@ const path = require('path');
 const ui = fs.readFileSync(path.join(__dirname, '../../js/ui.js'), 'utf8');
 const SRC = ui.match(/function updateScreen97\(\) \{[\s\S]*?\n  \}/)[0];
 const BOXM = ui.match(/var SCREEN97_BOX = (\{[^}]*\});/)[1];
-// v187: the glass constants (panel colours, rim, radius)
-const GLASSM = ui.match(/var CASE97 = \{[^}]*\};\n  var GLASS97_RIM = [^\n]*/)[0];
+// v189: the glass constant (the flat bezel colour; no rim, no radius any more)
+const GLASSM = ui.match(/var BEZEL97 = [^\n]*/)[0];
 // opt: { dpr, dev: rect, can: rect, win: rect, fitWin: {w,h}, onSizeLcd(env), ver }
 function run(opt) {
   const calls = [];
   const g = { setTransform() {}, clearRect() {}, fillRect(x, y, w, h) { calls.push(['fill', this.fillStyle, x, y, w, h]); }, drawImage() { calls.push(['img'].concat([].slice.call(arguments))); },
-    fill() { calls.push(['pathfill', this.fillStyle]); }, clip() { calls.push(['clip']); }, save() { calls.push(['save']); }, restore() { calls.push(['restore']); } };
+    fill() { calls.push(['pathfill', this.fillStyle]); }, clip() { calls.push(['clip']); }, beginPath() { calls.push(['begin']); }, rect(x, y, w, h) { calls.push(['rect', x, y, w, h]); }, save() { calls.push(['save']); }, restore() { calls.push(['restore']); } };
   const cv = { width: 0, height: 0, getContext: () => g };
   const attrs = {};
   const box = { hidden: true, style: {}, querySelector: () => cv, setAttribute: (k, v) => { attrs[k] = v; } };
