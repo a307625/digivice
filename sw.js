@@ -9,7 +9,7 @@
  * - Only same-origin, non-redirected, 200 'basic' responses are cached.
  * - Old caches are deleted only after the new one is complete.
  */
-var CACHE = 'digivice-v196'; // v194: restore full ITEMS table (v193 commit truncated it); keep Eric's new meat/half_meat/pill/half_pill colours (palette typos fixed); bubble sprite from v193
+var CACHE = 'digivice-v197'; // v197: 1997 CALL icon redrawn from the official COLOR art (dino head with eye, sharp beak/horn, repo bolts re-angled)
 var APP_SHELL = './index.html';
 var ASSETS = [
   './',
