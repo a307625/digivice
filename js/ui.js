@@ -302,7 +302,7 @@
 
   // v35: shells whose printed icon panel is masked (layout.iconArt) get the
   // icons drawn by the app: v34's own icon art over a panel-coloured mask.
-  // Idle = faint, selected (.on) = full ink, CALL blinks at 2 Hz.
+  // Idle = faint, selected (.on) = full ink, CALL stays full ink while a call is active (v202).
   // v185: the printed 1997 icons, lifted off the Ver.1 shell art
   // (icons/shell/dm1997-icons/<id>.png). Box = ink position inside the slot,
   // % of the slot box, so they sit exactly where the shell printed them.

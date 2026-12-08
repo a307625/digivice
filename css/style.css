@@ -179,12 +179,13 @@ html.booting #stage { visibility: hidden; }
   background: rgba(255, 230, 110, 0.22);
   box-shadow: 0 0 10px 3px rgba(255, 220, 80, 0.7);
 }
+/* v202 (Eric t278u): an active call lights CALL steadily, the same as .on.
+   It does not blink. The class name stays call-blink so the JS condition
+   (isCalling && !battleHoldAlerts) is unchanged. */
 .face-icon.call-blink {
-  animation: callblink 1s steps(1) infinite; /* 0.5 s on / 0.5 s off, official 2 Hz */
-}
-@keyframes callblink {
-  0%, 49% { background: rgba(255, 230, 110, 0.35); box-shadow: 0 0 10px 3px rgba(255, 220, 80, 0.85); }
-  50%, 100% { background: transparent; box-shadow: none; }
+  background: rgba(255, 230, 110, 0.22);
+  box-shadow: 0 0 10px 3px rgba(255, 220, 80, 0.7);
+  animation: none;
 }
 
 /* v35: app-drawn icons over the shell's printed icon panel (layout.iconArt). */
@@ -224,11 +225,11 @@ html.booting #stage { visibility: hidden; }
   -webkit-user-drag: none;
 }
 .face-icon.has-art.on .icon-art img { opacity: 0.92; }
-.face-icon.has-art.call-blink .icon-art img { animation: iconartblink 1s steps(1) infinite; }
+.face-icon.has-art.call-blink .icon-art img { opacity: 0.92; animation: none; }
 /* v187 (Eric t242, two COLOR photos): an unselected 1997 icon is the same
    dark mark as the selected one, drawn semi-transparent, so the picture
    shows through it (pale over the bright sky, darker over darker ground).
-   Selected = solid black. CALL blinks solid / translucent at 2 Hz. No
+   Selected = solid black. CALL stays solid while a call is active (v202). No
    yellow glow. (v185 used a fixed pale inverted ghost.) Opacity 0.32: on
    the photos an unselected icon has 0.19 (purple, bottom row) / 0.42 (white,
    bottom row) of the selected icon's contrast, 0.07-0.10 on the glary top
@@ -253,15 +254,7 @@ html.booting #stage { visibility: hidden; }
   filter: none;
 }
 .face-icon.glyph97.on .icon97 { opacity: 1; }
-.face-icon.glyph97.call-blink .icon97 { animation: glyph97blink 1s steps(1) infinite; }
-@keyframes glyph97blink {
-  0%, 49% { opacity: 1; }
-  50%, 100% { opacity: 0.32; }
-}
-@keyframes iconartblink {
-  0%, 49% { opacity: 0.92; }
-  50%, 100% { opacity: 0.22; }
-}
+.face-icon.glyph97.call-blink .icon97 { opacity: 1; animation: none; }
 
 .pad {
   position: absolute;

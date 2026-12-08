@@ -9,7 +9,7 @@
  * - Only same-origin, non-redirected, 200 'basic' responses are cached.
  * - Old caches are deleted only after the new one is complete.
  */
-var CACHE = 'digivice-v201'; // v201: poop timer pauses while asleep (shift lastPoopAt); waking no longer dumps the night's intervals
+var CACHE = 'digivice-v202'; // v202: CALL icon stays steadily lit while a call is active (no 2 Hz blink)
 var APP_SHELL = './index.html';
 var ASSETS = [
   './',

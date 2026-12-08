@@ -51,20 +51,20 @@ console.log('1) launch: the saved device, never the Ver.1 default');
   ok(html.indexOf('<script id="boot-shell">') < html.indexOf('</head>') && html.indexOf('<script id="boot-shell">') > html.indexOf('css/style.css'), 'boot script runs in <head>, before the body paints');
   const v3 = { mon: 'egg_v3', version: 3, eggKind: 'ver3' };
   let r = boot(v3);
-  eq(r.img.src, './icons/shell/dm1997-v3.webp?v=201', 'Ver.3 save: shell src');
-  ok(r.links.length === 2 && r.links.every((h) => /dm1997-v3\.webp\?v=201|dm1997_v3_day\.png\?v=201/.test(h)), 'Ver.3 save: preloads only the Ver.3 shell + picture');
+  eq(r.img.src, './icons/shell/dm1997-v3.webp?v=202', 'Ver.3 save: shell src');
+  ok(r.links.length === 2 && r.links.every((h) => /dm1997-v3\.webp\?v=202|dm1997_v3_day\.png\?v=202/.test(h)), 'Ver.3 save: preloads only the Ver.3 shell + picture');
   ok(![r.img.src].concat(r.links).some((u) => /dm1997-v1|_v1_/.test(u)), 'Ver.3 save: no Ver.1 asset requested');
   ok(r.cls.has('booting'), 'device hidden while booting');
-  eq(boot({ mon: 'egg_v1', version: 1, eggKind: 'ver3' }).img.src, './icons/shell/dm1997-v3.webp?v=201', 'eggKind ver3 wins over a stale save version (same rule as Devices.profileFor)');
-  eq(boot({ deviceId: 'dm1997-v4', version: 1 }).img.src, './icons/shell/dm1997-v4.webp?v=201', 'deviceId dm1997-v4 -> Ver.4');
-  eq(boot({ version: 5 }).img.src, './icons/shell/dm1997-v5.webp?v=201', 'version 5 only -> Ver.5');
+  eq(boot({ mon: 'egg_v1', version: 1, eggKind: 'ver3' }).img.src, './icons/shell/dm1997-v3.webp?v=202', 'eggKind ver3 wins over a stale save version (same rule as Devices.profileFor)');
+  eq(boot({ deviceId: 'dm1997-v4', version: 1 }).img.src, './icons/shell/dm1997-v4.webp?v=202', 'deviceId dm1997-v4 -> Ver.4');
+  eq(boot({ version: 5 }).img.src, './icons/shell/dm1997-v5.webp?v=202', 'version 5 only -> Ver.5');
   r = boot({ eggKind: 'zuba', version: 'special' });
-  eq(r.img.src, './icons/shell/dm20-zuba.webp?v=201', 'DM20 Zuba egg -> its shell');
+  eq(r.img.src, './icons/shell/dm20-zuba.webp?v=202', 'DM20 Zuba egg -> its shell');
   eq(r.links.length, 1, 'DM20: no 1997 picture preloaded');
   r = boot({ family: 'pendulum', deviceId: 'pen-1-0' });
   eq(r.img.src, null, 'other lines: ui.js sets the shell (no wrong guess)');
-  eq(boot(undefined).img.src, './icons/shell/dm1997-v1.webp?v=201', 'no save -> Ver.1 (what the picker starts with)');
-  eq(boot('garbage').img.src, './icons/shell/dm1997-v1.webp?v=201', 'unreadable save -> Ver.1, no throw');
+  eq(boot(undefined).img.src, './icons/shell/dm1997-v1.webp?v=202', 'no save -> Ver.1 (what the picker starts with)');
+  eq(boot('garbage').img.src, './icons/shell/dm1997-v1.webp?v=202', 'unreadable save -> Ver.1, no throw');
   ok(/html\.booting #stage \{ visibility: hidden; \}/.test(css), 'CSS hides the device while booting (no bare pale LCD paper on the desk)');
   ok(/if \(!state && bootShell && bootShell\.src\) src = bootShell\.src;/.test(ui), 'applyShell() before the save is read keeps the boot shell (bind() used to set Ver.1 first)');
   ok(/try \{ checkBoot\(\); \} catch \(eB\) \{\}/.test(ui) && /Date\.now\(\) - bootAt > 2500/.test(ui), 'boot cover lifted from the frame loop, 2.5 s cap');
@@ -90,9 +90,9 @@ console.log('2) one version: picture follows the shell');
   const made = [];
   // eslint-disable-next-line no-new-func
   new Function('made', 'var BG97_SET = {}; for (var v = 1; v <= 5; v++) BG97_SET[v] = { day: "backgrounds/dm1997_v" + v + "_day.png" };' +
-    'var BG97_STATE = {}, BG97_IMG = {}; function requestBg97() {} function bg97TimeOfDay() { return "night"; } function assetUrl(p) { return p + "?v=201"; }' +
+    'var BG97_STATE = {}, BG97_IMG = {}; function requestBg97() {} function bg97TimeOfDay() { return "night"; } function assetUrl(p) { return p + "?v=202"; }' +
     'function Image() { var self = this; made.push(self); }' + lazy + '; bg97Image(3); bg97Image(3);')(made);
-  eq(made.map((m) => m.src).join(), './assets/user-sprites/backgrounds/dm1997_v3_day.png?v=201', 'a Ver.3 screen loads only the Ver.3 picture, once (night falls back to day)');
+  eq(made.map((m) => m.src).join(), './assets/user-sprites/backgrounds/dm1997_v3_day.png?v=202', 'a Ver.3 screen loads only the Ver.3 picture, once (night falls back to day)');
 }
 
 console.log('3) one build: versioned URLs, own cache, no mid-session takeover');
@@ -137,7 +137,7 @@ console.log('5) lights off: only the dot area');
   ok(!/NIGHT|lcdGlassDark/.test(H.SRC), '#screen97 never paints the night (icon rows keep the picture)');
   const iFull = css.indexOf('.lcd-window.has-fullbg {'), iDark = css.indexOf('.lcd-window.is-dark {');
   ok(iDark > iFull, 'the glass over the dots still turns night when the light is off');
-  ok(/if \(id === 'CALL'\) el\.classList\.toggle\('call-blink', isCalling\(\) && !battleHoldAlerts\(\)\);/.test(ui), 'CALL blink unchanged in the dark (original behaviour)');
+  ok(/if \(id === 'CALL'\) el\.classList\.toggle\('call-blink', isCalling\(\) && !battleHoldAlerts\(\)\);/.test(ui), 'CALL lit condition unchanged (isCalling && !battleHoldAlerts); steady, not blinking (v202)');
   ok(!/\.is-dark[^{]*\.face-icon|sleep-dim/.test(css + ui), 'icons are not dimmed by lights-off');
 }
 console.log('\n' + passed + ' passed, ' + failed + ' failed');

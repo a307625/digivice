@@ -29,7 +29,8 @@ console.log('1) icons: dark and translucent when not selected');
   ok(/\.face-icon \.icon97 \{[\s\S]*?opacity: var\(--icon97-off\);\s*filter: none;/.test(css), 'unselected = the same dark glyph (no invert), translucent');
   ok(!/\.icon97[^}]*invert/.test(css), 'no inverted pale ghost left');
   ok(/\.face-icon\.glyph97\.on \.icon97 \{ opacity: 1; \}/.test(css), 'selected = solid');
-  ok(/@keyframes glyph97blink \{\s*0%, 49% \{ opacity: 1; \}\s*50%, 100% \{ opacity: 0\.32; \}/.test(css) && off === 0.32, 'CALL blinks solid / translucent (same 0.32)');
+  ok(/\.face-icon\.glyph97\.call-blink \.icon97 \{ opacity: 1; animation: none; \}/.test(css), 'CALL steady full ink while a call is active (v202)');
+  ok(!/@keyframes glyph97blink/.test(css), 'CALL no longer blinks');
   ok(/\.face-icon \.icon-art img \{[\s\S]*?opacity: 0\.22;\s*filter: grayscale\(1\);/.test(css) && /\.face-icon\.has-art\.on \.icon-art img \{ opacity: 0\.92; \}/.test(css), 'DM20 / other icon art untouched');
   ok(/renderGlyph97\(!!\(dev && dev\.family === 'dm1997'\), !!\(L && L\.glyphFull\)\);/.test(ui), 'glyphs only on the 1997 shells');
   // renderGlyph97 re-applies the box every call (device switch / relayout)
@@ -160,7 +161,7 @@ console.log('4) build: one number everywhere');
 {
   const cache = (sw.match(/var CACHE = '([^']+)'/) || [])[1];
   const v = (html.match(/window\.__ASSET_V = '(\d+)'/) || [])[1];
-  eq(cache, 'digivice-v201', 'cache bumped to digivice-v201');
+  eq(cache, 'digivice-v202', 'cache bumped to digivice-v202');
   eq('digivice-v' + v, cache, 'image ?v= build == cache');
 }
 console.log('\n' + passed + ' passed, ' + failed + ' failed');

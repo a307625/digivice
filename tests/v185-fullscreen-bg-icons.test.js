@@ -108,12 +108,13 @@ console.log('4) canvas clear over the picture; no separate band / bleed');
   ok(/placeScreen97\(\);/.test(ui) && /function placeScreen97\(\)/.test(ui), 'layout pass invalidates the backdrop (v186: box recomputed from the live shell rect)');
 }
 
-console.log('5) icons: faint when not selected, black when selected, CALL blinks');
+console.log('5) icons: faint when not selected, black when selected, CALL steady while calling');
 {
   // v187 (Eric t242): unselected = the same dark glyph, translucent (was a pale inverted ghost)
   ok(/\.face-icon \.icon97 \{[\s\S]*?opacity: var\(--icon97-off\);\s*filter: none;/.test(css), 'unselected: dark glyph, translucent (v187)');
   ok(/\.face-icon\.glyph97\.on \.icon97 \{ opacity: 1; \}/.test(css), 'selected: solid black');
-  ok(/\.face-icon\.glyph97\.call-blink \.icon97 \{ animation: glyph97blink 1s steps\(1\) infinite; \}/.test(css), 'CALL blinks at 2 Hz');
+  ok(/\.face-icon\.glyph97\.call-blink \.icon97 \{ opacity: 1; animation: none; \}/.test(css), 'CALL steady full ink while a call is active (v202)');
+  ok(!/glyph97blink|iconartblink|callblink/.test(css), 'no CALL blink keyframes');
   ok(/\.face-icon\.glyph97\.on,\s*\.face-icon\.glyph97\.call-blink \{\s*background: transparent;\s*box-shadow: none;/.test(css), 'no yellow glow on 1997');
   ok(/renderGlyph97\(!!\(dev && dev\.family === 'dm1997'\), !!\(L && L\.glyphFull\)\);/.test(ui), 'glyphs only on the 1997 shells (DM20 keeps its printed icons + glow)');
   ok(/el\.setAttribute\('data-selected', lit \? '1' : '0'\);/.test(ui), 'data-selected mirrors .on');
