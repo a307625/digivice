@@ -2253,6 +2253,30 @@
     return false;
   }
   
+  // v204 (Eric): consecutive healing. On the play screen with the MEDIC
+  // cursor selected, B while a heal reaction is still playing clears that
+  // pose and runs the next doHeal() in the same press. A heal reaction is
+  // heal_more (extra 'heal') or a happy / angry pose whose extra is 'heal'
+  // (doHeal tags both heal_more and the healed happy with 'heal'). Train,
+  // flush and battle happy / angry, refuse, poop, eat and sleep keep their
+  // current B behaviour.
+  function isHealReactionPose() {
+    if (view !== 'play' || !poseFx || !poseFx.name) return false;
+    if (performance.now() >= poseFx.until) return false;
+    if (poseFx.extra !== 'heal') return false;
+    return poseFx.name === 'heal_more' || poseFx.name === 'happy' || poseFx.name === 'angry';
+  }
+
+  function consecutiveHealByB() {
+    if (!isHealReactionPose()) return false;
+    if (sel < 0 || selectable()[sel] !== 'MEDIC') return false;
+    poseFx.name = null;
+    poseFx.until = 0;
+    poseFx.extra = null;
+    doHeal();
+    return true;
+  }
+
   function skipReactionMood() {
     if (!isReactionMoodActive()) return false;
     if (view === 'train' && train && train.mode === 'highlow' && !train.done && train.phase === 'after') {
@@ -4687,6 +4711,9 @@
     if (!anyOverlay() && view === 'link') { if (window.LinkRoom) window.LinkRoom.press('B'); return; }
     if (!anyOverlay() && view === 'linkWait') return;
     if (anyOverlay()) return;
+    // v204: before the happy / angry skip and the 1997 busy lock, so B on
+    // MEDIC chains straight into the next heal (one heal per press).
+    if (consecutiveHealByB()) return;
     if (skipReactionMood()) return;
     if (maybeNewEggCombo()) return;
     if (skipEatAnim97(true)) return;
