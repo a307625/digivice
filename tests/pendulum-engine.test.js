@@ -242,7 +242,8 @@ console.log('7) Food, poop, 99 g, DP, protein');
   eq(s.weight, 99, 'hits 99 g');
   ok(s.sick, '99 g → sick');
 
-  const p = form('tentomon', { poop: 0, weight: 20, lastPoopAt: 0, gameTime: 0 });
+  // v201: poop pauses while asleep. Start at 10:00 so this 3 h span is daytime.
+  const p = form('tentomon', { poop: 0, weight: 20, lastPoopAt: 0, gameTime: 0, clockOffset: 10 * 3600 });
   p.lastReal = Date.now() - 3 * 3600 * 1000;
   Eng.tick(p, Date.now());
   eq(p.poop, 1, 'poop after 3 hours');

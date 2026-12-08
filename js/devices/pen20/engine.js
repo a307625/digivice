@@ -359,9 +359,12 @@
     }
 
     // Poop — PLACEHOLDER interval, official 4 piles → sick
+    // v201: pause the poop accumulator while this pet is asleep.
     var pc = (Da.POOP_CYCLE_MIN.min || 180) * 60;
-    pet._pAcc = (pet._pAcc || 0) + dt;
-    while (pet._pAcc >= pc) {
+    if (!pet.sleeping) {
+      pet._pAcc = (pet._pAcc || 0) + dt;
+    }
+    while (!pet.sleeping && pet._pAcc >= pc) {
       pet._pAcc -= pc;
       if (pet.level !== 'egg' && pet.level !== 'I') {
         state.trash = (state.trash || 0) + 1;

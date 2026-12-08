@@ -926,6 +926,15 @@
         // with this step so a long night does not empty a heart on waking.
         state.lastHungerTick = (state.lastHungerTick || 0) + step;
         state.lastStrTick = (state.lastStrTick || 0) + step;
+        // v201: the poop timer pauses while asleep too. The poop check lives
+        // in the awake branch, so no pile is added here, but without this
+        // shift gameTime - lastPoopAt keeps growing all night. The v200
+        // while-loop then dumped every elapsed 3 h interval on the first
+        // awake step after waking (pre-v200 `if` added at most one).
+        // Shifting lastPoopAt by the slept step keeps the awake progress,
+        // so waking does not dump piles that "accrued" during sleep.
+        // No reset-on-wake and no random jitter.
+        state.lastPoopAt = (state.lastPoopAt || 0) + step;
       } else {
         state.awakeInStage = (state.awakeInStage || 0) + step;
         // Hunger and strength share this species cycle at every stage.

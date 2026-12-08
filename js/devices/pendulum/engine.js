@@ -719,10 +719,14 @@
       if ((state.hunger || 0) > 0) state.hunger -= 1;
     }
     // Poop every 3 h, −1 g, 8 → sick (NHOKO).
-    // v200 (Eric t276u): lastPoopAt still accumulates during a live deferral
-    // so the interval is not dropped; piles are only created once idle.
-    state.lastPoopAt = (state.lastPoopAt || 0) + dt;
-    if (opts && opts.deferPoop) return;
+    // v201: pause the poop accumulator while asleep, same rule as 1997.
+    // v200 (Eric t276u): while awake, lastPoopAt still accumulates during a
+    // live deferral so the interval is not dropped; piles are only created
+    // once idle.
+    if (!state.sleeping) {
+      state.lastPoopAt = (state.lastPoopAt || 0) + dt;
+    }
+    if (state.sleeping || (opts && opts.deferPoop)) return;
     while (state.lastPoopAt >= R.poopHours * 3600) {
       state.lastPoopAt -= R.poopHours * 3600;
       if ((state.poop || 0) < R.poopCap) {
