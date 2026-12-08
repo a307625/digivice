@@ -2253,13 +2253,14 @@
     return false;
   }
   
-  // v204 (Eric): consecutive healing. On the play screen with the MEDIC
-  // cursor selected, B while a heal reaction is still playing clears that
-  // pose and runs the next doHeal() in the same press. A heal reaction is
-  // heal_more (extra 'heal') or a happy / angry pose whose extra is 'heal'
-  // (doHeal tags both heal_more and the healed happy with 'heal'). Train,
-  // flush and battle happy / angry, refuse, poop, eat and sleep keep their
-  // current B behaviour.
+  // v206 (Eric t284u): while a heal reaction plays (heal_more, or
+  // the healed happy; doHeal tags both with extra 'heal'), the first B only
+  // ends that reaction animation and does nothing else. The next B then
+  // heals through the normal path (confirmSel -> doHeal, cursor still on
+  // MEDIC). One press never both skips and heals. No cursor requirement,
+  // the same as the existing happy / angry skip (skipReactionMood), which
+  // already skips a heal happy. The 1997 busy lock swallowed B during
+  // heal_more, so this runs before it.
   function isHealReactionPose() {
     if (view !== 'play' || !poseFx || !poseFx.name) return false;
     if (performance.now() >= poseFx.until) return false;
@@ -2267,13 +2268,11 @@
     return poseFx.name === 'heal_more' || poseFx.name === 'happy' || poseFx.name === 'angry';
   }
 
-  function consecutiveHealByB() {
+  function skipHealReactionByB() {
     if (!isHealReactionPose()) return false;
-    if (sel < 0 || selectable()[sel] !== 'MEDIC') return false;
     poseFx.name = null;
     poseFx.until = 0;
     poseFx.extra = null;
-    doHeal();
     return true;
   }
 
@@ -4710,9 +4709,8 @@
     if (!anyOverlay() && view === 'link') { if (window.LinkRoom) window.LinkRoom.press('B'); return; }
     if (!anyOverlay() && view === 'linkWait') return;
     if (anyOverlay()) return;
-    // v204: before the happy / angry skip and the 1997 busy lock, so B on
-    // MEDIC chains straight into the next heal (one heal per press).
-    if (consecutiveHealByB()) return;
+    // Eric t284u: B during a heal reaction only ends the animation (no heal).
+    if (skipHealReactionByB()) return;
     if (skipReactionMood()) return;
     if (maybeNewEggCombo()) return;
     if (skipEatAnim97(true)) return;

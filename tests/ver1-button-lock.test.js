@@ -48,7 +48,7 @@ console.log('================================================================\n'
 
 const NAMES = ['goHome', 'isMenuView', 'cycleSel', 'confirmSel', 'pressA', 'pressB', 'pressC',
   'v1ActionBusy', 'v1EggLocked', 'v1IdleHome', 'maybeNewEggCombo', 'playPose', 'notePoop',
-  'skipReactionMood', 'isReactionMoodActive', 'isHealReactionPose', 'consecutiveHealByB', 'decideVer1Train', 'setVer1Phase',
+  'skipReactionMood', 'isReactionMoodActive', 'isHealReactionPose', 'skipHealReactionByB', 'decideVer1Train', 'setVer1Phase',
   'goMain97', 'skipEatAnim97', 'skipLinkResult97', 'endEmotionByC97', 'normalizeBattleResult', 'battle97Phase', 'battle97Clock'];
 const code = block('feedReturnPending') + block('poopSeen') + NAMES.map(fn).join('\n') + `
   this.api = { pressA: pressA, pressB: pressB, pressC: pressC,
