@@ -1420,12 +1420,18 @@
     return Math.ceil(poopCount() / 2);
   }
 
+  function isRefusingFood() {
+    return !!(poseFx && poseFx.name === 'refuse' && performance.now() < poseFx.until);
+  }
+
   /* Ver.1–5 share this system graphic (not a per-version minigame).
      Piles: lower row y=8, upper row y=0, columns from the right.
      Flush: piles slide down, and a column of waves scrolls in front
      of them, 1 dot / 50 ms, until they leave the 16-dot glass. */
   function drawPoop() {
     if (!state && !flushAnim.on) return;
+    // 進食中或拒食搖頭時，地上大便不顯示；進食結束（eatAnim.on 轉為 false）後會重新顯示
+    if (!flushAnim.on && ((eatAnim.on && !eatAnim.refused) || isRefusingFood())) return;
     var n = poopCount();
     if (n <= 0) return;
     var v97 = is1997Brick();
