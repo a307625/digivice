@@ -826,10 +826,11 @@
         state.gameTime - state.callLightsAt < lightsCallTimeout(state)) {
       return true;
     }
-    // Poop and an untreated injury light the same call icon. They are not
-    // the 20-minute empty-heart mistake; flush and medicine clear them.
-    if ((state.poop || 0) > 0) return true;
-    if (state.injured) return true;
+    // v203 (Eric approved, follow the manual): only the real calls light CALL —
+    // hunger empty, strength empty, and the lights-left-on call at bedtime.
+    // Poop and an untreated injury do not light CALL and do not trigger the
+    // call beep (callSoundStep keys off this), and they are not care mistakes.
+    // The pile and the injury skull are drawn on the LCD regardless.
     return false;
   }
 

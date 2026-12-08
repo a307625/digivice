@@ -104,21 +104,22 @@ console.log('1) Calls: 20 min, one CM per empty period, hunger+strength is one c
 
 {
   const s = form('agumon', { hunger: 4, strength: 4, poop: 1, clockOffset: 10 * 3600 });
-  ok(Engine.isCallLit(s), 'poop lights the call icon');
+  // v203: poop / injury no longer light CALL (only hunger, strength, lights calls).
+  ok(!Engine.isCallLit(s), 'v203: poop does not light the call icon');
   advance(s, 21 * 60);
   eq(s.calls, 0, 'a poop call is not the 20 min empty-heart mistake');
-  ok(Engine.isCallLit(s), 'the icon stays on until the poop is flushed');
+  ok(!Engine.isCallLit(s) && s.poop > 0, 'v203: icon stays off while the pile is there');
   Engine.flush(s);
-  ok(!Engine.isCallLit(s), 'flush turns the poop call off');
+  ok(!Engine.isCallLit(s) && s.poop === 0, 'flush clears the pile; icon still off');
 }
 {
   const s = form('agumon', { hunger: 4, strength: 4, injured: true, clockOffset: 10 * 3600 });
-  ok(Engine.isCallLit(s), 'an injury lights the call icon');
+  ok(s.injured && !Engine.isCallLit(s), 'v203: an injury does not light the call icon');
   Engine.heal(s);
-  ok(s.injured && Engine.isCallLit(s), 'Agumon still needs a second dose');
+  ok(s.injured && !Engine.isCallLit(s), 'Agumon still needs a second dose; icon still off');
   Engine.heal(s);
   ok(!s.injured, 'second dose clears the injury');
-  ok(!Engine.isCallLit(s), 'a healed injury turns the call off');
+  ok(!Engine.isCallLit(s), 'healed: icon still off');
 }
 
 console.log('2) 12 h starve from the call (hunger or strength), 13 h catch-up can fire it');

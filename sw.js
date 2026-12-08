@@ -9,7 +9,7 @@
  * - Only same-origin, non-redirected, 200 'basic' responses are cached.
  * - Old caches are deleted only after the new one is complete.
  */
-var CACHE = 'digivice-v202'; // v202: CALL icon stays steadily lit while a call is active (no 2 Hz blink)
+var CACHE = 'digivice-v203'; // v203: poop and injury no longer light CALL or trigger the call beep (only hunger, strength, bedtime lights calls)
 var APP_SHELL = './index.html';
 var ASSETS = [
   './',
