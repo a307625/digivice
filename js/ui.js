@@ -3456,7 +3456,6 @@
     // its sub-step), so BATTLE stays lit and the 60 s idle count starts now.
     if (is1997Brick()) battleOverToPlay();
     else sel = -1;
-    toast(res ? 'VICTORY!' : 'DEFEAT...', 1800);
   }
 
   function endLinkFight(won) {
