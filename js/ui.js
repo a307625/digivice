@@ -3482,6 +3482,28 @@
       finishLinkToPlay(linkResultWon);
     }, remainMs);
   }
+
+  function drawDm20LinkBattle() {
+    if (linkBattleDone) return;
+    if (window.LinkRoom && typeof window.LinkRoom.animTick === 'function') {
+      window.LinkRoom.animTick();
+    }
+    var v = (window.LinkRoom && window.LinkRoom.view) ? window.LinkRoom.view() : null;
+    if (!v) {
+      if (linkEnded) { finishLinkToPlay(!!linkResultWon); return; }
+      lcdBg();
+      var I = items();
+      if (I && I.drawText) I.drawText(ctx, 'BATTLE', fx(2), fy(5), ITEM);
+      return;
+    }
+    if (v.outcomeReady && v.done && !linkEnded) endLinkFight(!!v.won);
+    if (v.outcomeReady && v.phase === 'end') linkEndPose = v.won ? 'win' : 'lose';
+  
+    renderDm20LinkFrame(v);
+    if (v.outcomeReady && v.done && (v.ms || 0) >= 23500) {
+      finishLinkToPlay(!!v.won);
+    }
+  }
   
   function drawLinkBattle() {
     if (linkBattleDone) return;
@@ -3698,7 +3720,15 @@
     if (!ctx) return;
     syncLcdBox();
     ctx.imageSmoothingEnabled = false;
-    if (view === 'link') { drawLinkBattle(); updateIcons(); return; }
+    if (view === 'link') {
+      if (is1997Brick()) {
+        drawLinkBattle();
+      } else if(!is1997Brick()) {
+        drawDm20LinkBattle();
+      }
+      updateIcons();
+      return;
+    }
     if (view === 'linkWait') { drawLinkWait(); updateIcons(); return; }
     if (isDigivice() && window.Dv1999UI) {
       window.Dv1999UI.draw(penHost());
@@ -5075,7 +5105,6 @@
       train.t = (train.t || 0) + 1;
       var mode = train.mode || 'meter';
       var nowTr = Date.now();
-      var dt = Math.min(50, nowTr - (train.lastMs || nowTr));
       if (mode === 'highlow') ver1TrainTick(nowTr);
       if (V25_MODES[mode]) {
         ver25TrainTick(nowTr);
@@ -5355,16 +5384,19 @@
   function linkCard() {
     var m = mon() || {};
     var stats = window.LinkStats && window.LinkStats.current(state && state.mon, state);
+    var is20 = currentDevice() && currentDevice().family === 'dm20';
+    var fallbackHp = is20 ? ((state && state.dpMax) || 10) : 1;
+    var fallbackAtk = is20 ? Math.max(1, (state && state.strength) || 1) : 1;
     return {
       mon: (state && state.mon) || '',
       name: m.nameZh || m.nameEn || (state && state.mon) || '',
-      hp: stats ? stats.hp : 1,
-      atk: stats ? stats.atk : 1,
-      ev: stats ? stats.ev : 0,
-      attr: stats ? stats.attr : '',
-      stage: stats ? stats.stage : (m.stage || ''),
-      train: (state && state.stageTrainOk) || 0,
-      wins: (state && state.stageWins) || 0
+      hp: stats && stats.hp ? stats.hp : fallbackHp,
+      atk: stats && stats.atk ? stats.atk : fallbackAtk,
+      ev: stats && typeof stats.ev === 'number' ? stats.ev : 0,
+      attr: (stats && stats.attr) || m.attr || 'Va',
+      stage: (stats && stats.stage) || m.stage || '',
+      train: (state && state.stageTrainOk) || (state && state.train) || 0,
+      wins: (state && state.stageWins) || (state && state.wins) || 0
     };
   }
   function beginLinkFight(v) {
@@ -5613,8 +5645,8 @@
       view = 'status'; statusPage = 2;
     } else if (name === 'status-effort') {
       view = 'status';
-      var ep = statusPages().indexOf('effort');
-      statusPage = ep >= 0 ? ep : 3;
+      var ef = statusPages().indexOf('effort');
+      statusPage = ef >= 0 ? ef : 3;
     } else if (name === 'status-dp') {
       view = 'status';
       var dp = statusPages().indexOf('dp');
