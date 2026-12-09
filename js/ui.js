@@ -3142,6 +3142,24 @@
     '###..#.###...####...####..###.##',
     '##......#.....##.....##....#...#'
   ];
+  var BATTLE_BANNER_DM20 = [
+    '..####..#####.###.#####.####.##.',
+    '...##....###...#...###...##..#..',
+    '..........#.........#....#......',
+    '................................',
+    '..###...##..###.###..#....####..',
+    '..####.####.###.###..#....####..',
+    '..#..#.#..#..#...#...#....#.....',
+    '..####.#..#..#...#...#....###...',
+    '..####.####..#...#...#....###...',
+    '..#..#.#..#..#...#...#....#.....',
+    '..####.#..#..#...#...####.####..',
+    '..###..#..#..#...#...####.####..',
+    '................................',
+    '....#......#......#.............',
+    '...##.#...###....###....##...#..',
+    '..######.#####..#####..####.###.'
+  ];
   function drawBattle1997(fxOverride) {
     var fxData = fxOverride || battleFx;
     var self = state && state.mon;
@@ -3483,6 +3501,128 @@
     }, remainMs);
   }
 
+  // 20週年連線對戰底部 10 格血條（對照實機影片：col 1..30, row 12..15，每大格寬 3 格）
+  function drawDm20LinkHpBar(prevSegs, postSegs, holdMs) {
+    var totalSegs = 10;
+    var segW = 3;
+    var startCol = 1; // 1 + 10*3 = 31，左右各留 1 格邊距
+    // 扣血閃爍兩下：holdMs (0~1000ms) 每 250ms 一拍 -> 0:亮, 1:暗, 2:亮, 3:暗
+    var blinkOn = false;
+    if (holdMs >= 0 && holdMs < 1000 && prevSegs > postSegs) {
+      var beat = Math.floor(holdMs / 250);
+      blinkOn = (beat === 0 || beat === 2);
+    }
+    var activeSegs = blinkOn ? prevSegs : postSegs;
+
+    ctx.fillStyle = INK;
+    for (var i = 0; i < totalSegs; i++) {
+      var c0 = startCol + i * segW;
+      var filled = i < activeSegs;
+      if (filled) {
+        // 實心血格（上排滿格 + 下排左右兩點形成實機底部的虛線刻度感）
+        ctx.fillRect(fx(c0), fy(12), segW * DOT, 3 * DOT);
+        ctx.fillRect(fx(c0), fy(15), DOT, DOT);
+        ctx.fillRect(fx(c0 + 2), fy(15), DOT, DOT);
+      } else {
+        // 空血格外框（僅頂線與底部兩角點，對照截圖左側空血格樣式）
+        ctx.fillRect(fx(c0), fy(12), segW * DOT, DOT);
+        ctx.fillRect(fx(c0), fy(15), DOT, DOT);
+        ctx.fillRect(fx(c0 + 2), fy(15), DOT, DOT);
+      }
+    }
+  }
+
+  function renderDm20LinkFrame(v) {
+    var self = state && state.mon;
+    var foe = v.oppSpecies || (battleFx && battleFx.foe) || 'gabumon';
+    var ms = v.ms || 0;
+    var effectiveWon = linkEnded ? !!linkResultWon : !!v.won;
+    var hasDecidedResult = !!(v.outcomeReady || linkEnded || v.done);
+    var win = hasDecidedResult && effectiveWon;
+    var loss = hasDecidedResult && !effectiveWon;
+    var ph = battle97Phase(ms, win, loss);
+
+    var syncHits = Array.isArray(v.hits) ? v.hits.slice(0, 4) : [false, false, false, false];
+    if (loss) syncHits[3] = true;
+
+    lcdBg();
+
+    // 開場 BANNER / INTRO / VS / READY 與結算 RESULT 沿用演出結構（20週年用 BATTLE_BANNER_DM20）
+    if (ph === 'banner') {
+      drawDots(BATTLE_BANNER_DM20, 0, 0);
+      return;
+    }
+    if (ph === 'vs' || ph === 'intro' || ph === 'ready' || ph === 'result') {
+      drawBattle1997({
+        t: Math.floor(ms / 500),
+        ms: ms,
+        foe: foe,
+        result: hasDecidedResult ? (effectiveWon ? 'win' : 'loss') : '',
+        hits: syncHits,
+        dodged: syncHits.map(function (h, idx) { return (idx === 3 && loss) ? false : (h === false); }),
+        active: true
+      });
+      return;
+    }
+
+    var rel = Math.max(0, ms - 7500);
+    var round = Math.min(3, Math.floor(rel / 4000));
+    var u = rel - round * 4000;
+    var isRound4 = (round === 3);
+
+    // 1. 我方攻擊回合（u < 1000）：畫面上不顯示血條
+    if (ph === 'shot') {
+      var pOut = Math.max(0, Math.min(1, u / 1000));
+      var outCol = shotDot97(8 - pOut * 12, 8, -4);
+      var selfAtk = attackItem(self);
+      blitMon(self, fx(16), fy(0), MON, 'attack', false);
+      blitItem(selfAtk, fx(outCol), fy(0), ITEM, false);
+      if (isRound4 && win && !loss) {
+        blitItem(selfAtk, fx(outCol), fy(8), ITEM, false);
+      }
+      return;
+    }
+
+    // 2. 對手攻擊回合（incoming）、命中（hit）、扣血閃爍（hold）：顯示底部 10 格血條
+    var prevSegs = typeof v.myPrevHpSegments === 'number' ? v.myPrevHpSegments : 10;
+    var postSegs = typeof v.myPostHpSegments === 'number' ? v.myPostHpSegments : prevSegs;
+    var roundDodged = !(isRound4 && loss && !win) && (syncHits[round] === false);
+    if (roundDodged) postSegs = prevSegs;
+
+    if (ph === 'incoming') {
+      var pIn = Math.max(0, Math.min(1, (u - 1000) / 1000));
+      var inCol = shotDot97(-4 + pIn * 12, -4, 8);
+      var foeAtk = attackItem(foe);
+      blitMon(self, fx(16), fy(0), MON, 'idle0', false);
+      blitItem(foeAtk, fx(inCol), fy(0), ITEM, foeAtk !== 'poop97');
+      if (isRound4 && loss && !win) {
+        blitItem(foeAtk, fx(inCol), fy(6), ITEM, foeAtk !== 'poop97');
+      }
+      // 飛彈飛過來時顯示扣血前的格數
+      drawDm20LinkHpBar(prevSegs, prevSegs, -1);
+      return;
+    }
+
+    if (ph === 'hit') {
+      var bu = u - 2000;
+      if (roundDodged) {
+        var step = Math.floor(bu / 250) % 2;
+        blitMon(self, fx(16), fy(0), MON, step === 0 ? 'idle0' : 'idle1', true);
+        drawDm20LinkHpBar(prevSegs, prevSegs, -1);
+      } else {
+        drawHitBurst((Math.floor(bu / 200) % 2) === 1);
+        drawDm20LinkHpBar(prevSegs, prevSegs, -1);
+      }
+      return;
+    }
+
+    // hold 階段（u: 3000~4000ms）：我方受擊姿勢 + 扣除的血格閃爍兩下
+    var holdMs = u - 3000;
+    var selfFr = (!roundDodged && holdMs < 500) ? 'hurt' : 'idle0';
+    blitMon(self, fx(16), fy(0), MON, selfFr, false);
+    drawDm20LinkHpBar(prevSegs, postSegs, holdMs);
+  }
+
   function drawDm20LinkBattle() {
     if (linkBattleDone) return;
     if (window.LinkRoom && typeof window.LinkRoom.animTick === 'function') {
@@ -3616,7 +3756,10 @@
       drawDots(BATTLE_BANNER_97, 0, 0);
       return;
     }
-    if (I && I.drawText) I.drawText(ctx, 'WAIT', fx(6), fy(5), ITEM);
+    if (!is1997Brick()) {
+      drawDots(BATTLE_BANNER_DM20, 0, 0);
+      return;
+    }
   }
 
   function drawBattleFx() {
@@ -3716,7 +3859,11 @@
     syncLcdBox();
     ctx.imageSmoothingEnabled = false;
     if (view === 'link') {
-      drawLinkBattle();
+      if (is1997Brick()) {
+        drawLinkBattle();
+      } else {
+        drawDm20LinkBattle();
+      }
       updateIcons();
       return;
     }

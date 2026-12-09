@@ -17,7 +17,7 @@
   var MASH_MIN_INTERVAL_MS = 75; // 防連點器：每秒最多採計約 13.3 下
   var MASH_ROUND_CAP = 48;       // 單回合（4秒）有效連打上限
   var BATTLE_HP_SCALE = 1.5;
-  var HP_BAR_SEGMENTS = 15;
+  var HP_BAR_SEGMENTS = 10;
 
   var code = '';
   var hooks = {};
@@ -445,11 +445,13 @@
 
     var hitsACopy = local.hitsA ? local.hitsA.slice() : [false, false, false, false];
     var hitsBCopy = local.hitsB ? local.hitsB.slice() : [false, false, false, false];
-    // 輸家第 4 回合必定命中；贏家第 4 回合保留實際命中/閃避紀錄
+    // 輸家第 4 回合必定命中；贏家第 4 回合回合必定閃避
     if (w === 'a') {
+      hitsACopy[LINK_ROUNDS - 1] = false;
       hitsBCopy[LINK_ROUNDS - 1] = true;
     } else if (w === 'b') {
       hitsACopy[LINK_ROUNDS - 1] = true;
+      hitsBCopy[LINK_ROUNDS - 1] = false;
     }
 
     outcomeInFlight = true;
@@ -637,6 +639,8 @@
     local.maxHpB = scaleHp(room.b.hp);
     local.hpA = local.maxHpA;
     local.hpB = local.maxHpB;
+    local.hpHistA = [local.maxHpA, local.maxHpA, local.maxHpA, local.maxHpA];
+    local.hpHistB = [local.maxHpB, local.maxHpB, local.maxHpB, local.maxHpB];
 
     for (var n = 0; n < LINK_ROUNDS; n++) {
       if (elapsed < lockMs(n)) break;
@@ -688,6 +692,8 @@
         : 1;
       local.hpB = Math.max(0, local.hpB - da);
       local.hpA = Math.max(0, local.hpA - db);
+      local.hpHistA[n] = local.hpA;
+      local.hpHistB[n] = local.hpB;
       local.dmgA += da;
       local.dmgB += db;
       local.hitsA[n] = da > 0;
@@ -1021,6 +1027,10 @@
       hitsOut[LINK_ROUNDS - 1] = true;
     }
 
+    var myHpHist = (side === 'a' ? local.hpHistA : local.hpHistB) || [myMaxHp, myMaxHp, myMaxHp, myMaxHp];
+    var prevRoundHp = r > 0 ? myHpHist[r - 1] : myMaxHp;
+    var postRoundHp = myHpHist[r] != null ? myHpHist[r] : myHp;
+
     return {
       code: code,
       side: side,
@@ -1047,6 +1057,10 @@
       oppAttr: opp.attr || 'Va',
       won: won,
       hits: hitsOut,
+      myPrevHp: prevRoundHp,
+      myPostHp: postRoundHp,
+      myPrevHpSegments: hpSegments(prevRoundHp, myMaxHp),
+      myPostHpSegments: hpSegments(postRoundHp, myMaxHp),
       done: !!finished
     };
   }
