@@ -9,7 +9,7 @@
  * - Only same-origin, non-redirected, 200 'basic' responses are cached.
  * - Old caches are deleted only after the new one is complete.
  */
-var CACHE = 'digivice-v213'; // v206: B during a heal reaction only ends the animation (no heal); the next B heals normally
+var CACHE = 'digivice-v214'; // v206: B during a heal reaction only ends the animation (no heal); the next B heals normally
 var APP_SHELL = './index.html';
 var ASSETS = [
   './',
