@@ -195,33 +195,47 @@
     return { key: k, charge: 0, total: 0 };
   }
 
-  function hit(move, atk, foeEvade, attr, foeAttr) {
-    var m = normalizeMove(move);
-    var key = m.key;
-    var baseAtk = (atk | 0) + m.charge;
-    var ev = Math.max(0, foeEvade | 0);
-    if (key === 'C') {
-      var raw = Math.max(1, baseAtk - ev);
-      var p = Math.max(1, baseAtk);
-      return Math.max(1, Math.round(raw * p / (p + ev)));
-    }
-    var mod = 0;
-    if (key === 'B') {
-      if (beats(attr, foeAttr)) mod = 2;
-      else if (beats(foeAttr, attr)) mod = -2;
-    }
-    return Math.max(1, baseAtk + mod - ev);
+  function isClockwise(prevKey, currKey) {
+    return (prevKey === 'A' && currKey === 'B') ||
+           (prevKey === 'B' && currKey === 'C') ||
+           (prevKey === 'C' && currKey === 'A');
   }
 
-  function strikePower(move, atk, attr, foeAttr) {
+  /* 順時針輪轉 (A->B->C) 且兩回合皆連打 >= 4 下時觸發聯招倍率，不連乘疊加 */
+  function pairBonus(prev2Move, prevMove, currMove) {
+    if (!prevMove || !currMove) return 0;
+    var p1 = normalizeMove(prevMove);
+    var c = normalizeMove(currMove);
+    if (p1.total < 4 || c.total < 4) return 0;
+    return isClockwise(p1.key, c.key) ? 1 : 0;
+  }
+
+  function hit(move, atk, foeEvade, attr, foeAttr, bonus) {
     var m = normalizeMove(move);
-    if (m.key === 'C') return null;
-    var mod = 0;
-    if (m.key === 'B') {
-      if (beats(attr, foeAttr)) mod = 2;
-      else if (beats(foeAttr, attr)) mod = -2;
+    var key = m.key;
+    var hasPair = (bonus | 0) > 0;
+    var baseAtk = (atk | 0) + m.charge;
+    var ev = Math.max(0, foeEvade | 0);
+    var dmg;
+
+    if (key === 'C') {
+      var raw = Math.max(1, baseAtk - Math.floor(ev * 0.7));
+      var p = Math.max(1, baseAtk);
+      dmg = Math.max(1, Math.round(raw * (0.75 + 0.25 * (p / (p + ev)))));
+    } else {
+      var mod = 0;
+      if (key === 'B') {
+        if (beats(attr, foeAttr)) mod = 1;
+        else if (beats(foeAttr, attr)) mod = -1;
+      }
+      dmg = Math.max(1, baseAtk + mod - Math.floor(ev * 0.8));
     }
-    return Math.max(1, (atk | 0) + m.charge + mod);
+
+    if (hasPair) {
+      var scaled = Math.round(dmg * 1.1);
+      dmg = Math.max(dmg + 1, scaled);
+    }
+    return dmg;
   }
 
   function dodgeRoll(seed, round, attacker) {
@@ -233,19 +247,31 @@
     return (x ^ (x >>> 16)) >>> 0;
   }
 
-  function dodged(move, atk, foeEvade, attr, foeAttr, seed, round, attacker) {
-    var power = strikePower(move, atk, attr, foeAttr);
+  function strikePower(move, atk, attr, foeAttr, bonus) {
+    var m = normalizeMove(move);
+    if (m.key === 'C') return null;
+    var mod = 0;
+    if (m.key === 'B') {
+      if (beats(attr, foeAttr)) mod = 1;
+      else if (beats(foeAttr, attr)) mod = -1;
+    }
+    return Math.max(1, (atk | 0) + m.charge + (bonus | 0) + mod);
+  }
+
+  function dodged(move, atk, foeEvade, attr, foeAttr, seed, round, attacker, bonus) {
+    var power = strikePower(move, atk, attr, foeAttr, bonus);
     if (power == null) return false;
-    var ev = foeEvade | 0;
+    var ev = Math.max(0, foeEvade | 0);
     var span = power + ev;
     if (span <= 0) return false;
-    var threshold = Math.floor(ev * 4294967296 / span);
+    var rate = Math.min(0.32, ev / span);
+    var threshold = Math.floor(rate * 4294967296);
     return dodgeRoll(seed, round, attacker) < threshold;
   }
 
-  function swing(move, atk, foeEvade, attr, foeAttr, seed, round, attacker) {
-    if (dodged(move, atk, foeEvade, attr, foeAttr, seed, round, attacker)) return 0;
-    return hit(move, atk, foeEvade, attr, foeAttr);
+  function swing(move, atk, foeEvade, attr, foeAttr, seed, round, attacker, bonus) {
+    if (dodged(move, atk, foeEvade, attr, foeAttr, seed, round, attacker, bonus)) return 0;
+    return hit(move, atk, foeEvade, attr, foeAttr, bonus);
   }
 
   function cmp(x, y) {
@@ -254,14 +280,27 @@
     return '';
   }
 
+  function tieScore(x) {
+    var hp = (x.hp | 0);
+    var atk = (x.atk | 0);
+    var ev = (x.ev | 0);
+    var dmg = (x.dmg | 0);
+    var mashTotal = (x.mashTotal | 0);
+    return (hp * 10) + (atk * 4) + (ev * 3) + (dmg * 1.5) + (mashTotal * 0.25);
+  }
+
   function tiebreak(a, b, seed) {
-    var steps = [cmp(a.hp, b.hp), cmp(a.atk, b.atk), cmp(a.ev, b.ev), cmp(a.dmg || 0, b.dmg || 0)];
-    var i;
-    for (i = 0; i < steps.length; i++) if (steps[i]) return steps[i];
+    var hpCmp = cmp(a.hp, b.hp);
+    if (hpCmp) return hpCmp;
+
+    var scoreCmp = cmp(tieScore(a), tieScore(b));
+    if (scoreCmp) return scoreCmp;
+
     var advA = beats(a.attr, b.attr);
     var advB = beats(b.attr, a.attr);
     if (advA && !advB) return 'a';
     if (advB && !advA) return 'b';
+
     var st = cmp(STAGE_RANK[a.stage] || 0, STAGE_RANK[b.stage] || 0);
     if (st) return st;
     var tr = cmp(a.train || 0, b.train || 0);
@@ -279,6 +318,7 @@
     current: current,
     mashCharge: mashCharge,
     normalizeMove: normalizeMove,
+    pairBonus: pairBonus,
     hit: hit,
     dodged: dodged,
     swing: swing,

@@ -16,6 +16,8 @@
   var PULSE_MS = 2500;
   var MASH_MIN_INTERVAL_MS = 75; // 防連點器：每秒最多採計約 13.3 下
   var MASH_ROUND_CAP = 48;       // 單回合（4秒）有效連打上限
+  var BATTLE_HP_SCALE = 1.5;
+  var HP_BAR_SEGMENTS = 15;
 
   var code = '';
   var hooks = {};
@@ -312,6 +314,33 @@
 
   function otherSide() { return side === 'a' ? 'b' : 'a'; }
 
+  function mashCountAt(which, n) {
+    if (!local) return 0;
+    if (local.frozen && local.frozen[n] && local.frozen[n][which]) {
+      var fm = local.frozen[n][which];
+      if (typeof fm === 'object') {
+        return fm.total != null ? (fm.total | 0) : ((fm.a | 0) + (fm.b | 0) + (fm.c | 0));
+      }
+    }
+    if (which === side && local.mash && local.mash[n]) {
+      return local.mash[n].total | 0;
+    }
+    var row = roundRow(n);
+    var rm = row && row[which];
+    if (rm && typeof rm === 'object') {
+      return rm.total != null ? (rm.total | 0) : ((rm.a | 0) + (rm.b | 0) + (rm.c | 0));
+    }
+    return 0;
+  }
+
+  function sumMash(which) {
+    var sum = 0;
+    for (var n = 0; n < LINK_ROUNDS; n++) {
+      sum += mashCountAt(which, n);
+    }
+    return sum;
+  }
+
   function pack(which) {
     var c = room[which];
     return {
@@ -319,6 +348,7 @@
       atk: c.atk,
       ev: c.ev,
       dmg: which === 'a' ? local.dmgA : local.dmgB,
+      mashTotal: sumMash(which),
       attr: c.attr,
       stage: c.stage,
       train: c.train,
@@ -580,6 +610,19 @@
     return { a: 0, b: 0, c: 0, total: 0, main: 'A' };
   }
 
+  function scaleHp(rawHp) {
+    var v = rawHp | 0;
+    if (v <= 0) return 0;
+    return Math.max(1, Math.round(v * BATTLE_HP_SCALE));
+  }
+
+  function hpSegments(hp, maxHp) {
+    var cur = Math.max(0, hp | 0);
+    var max = Math.max(1, maxHp | 0);
+    if (cur <= 0) return 0;
+    return Math.min(HP_BAR_SEGMENTS, Math.max(1, Math.ceil((cur / max) * HP_BAR_SEGMENTS)));
+  }
+
   function replayFight(elapsed) {
     if (!local || !room || !room.a || !room.b) return;
     local.hpA = room.a.hp | 0;
@@ -590,6 +633,10 @@
     local.hitsB = [false, false, false, false];
     local.frozen = [null, null, null, null];
     local.pendingFinalRound = false;
+    local.maxHpA = scaleHp(room.a.hp);
+    local.maxHpB = scaleHp(room.b.hp);
+    local.hpA = local.maxHpA;
+    local.hpB = local.maxHpB;
 
     for (var n = 0; n < LINK_ROUNDS; n++) {
       if (elapsed < lockMs(n)) break;
@@ -623,12 +670,21 @@
       var kb = side === 'b' ? mine : theirs;
       local.frozen[n] = { a: ka, b: kb };
 
+      var prevFrozen = (n > 0 && local.frozen) ? local.frozen[n - 1] : null;
+      var prev2Frozen = (n > 1 && local.frozen) ? local.frozen[n - 2] : null;
+      var bonusA = (root.LinkStats && typeof root.LinkStats.pairBonus === 'function')
+        ? root.LinkStats.pairBonus(prev2Frozen && prev2Frozen.a, prevFrozen && prevFrozen.a, ka)
+        : 0;
+      var bonusB = (root.LinkStats && typeof root.LinkStats.pairBonus === 'function')
+        ? root.LinkStats.pairBonus(prev2Frozen && prev2Frozen.b, prevFrozen && prevFrozen.b, kb)
+        : 0;
+
       var seed = room.seed | 0;
       var da = (root.LinkStats && typeof root.LinkStats.swing === 'function')
-        ? root.LinkStats.swing(ka, room.a.atk, room.b.ev, room.a.attr, room.b.attr, seed, n, 'a')
+        ? root.LinkStats.swing(ka, room.a.atk, room.b.ev, room.a.attr, room.b.attr, seed, n, 'a', bonusA)
         : 1;
       var db = (root.LinkStats && typeof root.LinkStats.swing === 'function')
-        ? root.LinkStats.swing(kb, room.b.atk, room.a.ev, room.b.attr, room.a.attr, seed, n, 'b')
+        ? root.LinkStats.swing(kb, room.b.atk, room.a.ev, room.b.attr, room.a.attr, seed, n, 'b', bonusB)
         : 1;
       local.hpB = Math.max(0, local.hpB - da);
       local.hpA = Math.max(0, local.hpA - db);
@@ -712,6 +768,8 @@
     if (!local) {
       side = data.a.code === code ? 'a' : 'b';
       var existing = data.pulse && data.pulse[otherSide()];
+      var maxHpA = scaleHp(data.a.hp);
+      var maxHpB = scaleHp(data.b.hp);
       local = {
         mash: [freshMashBucket(), freshMashBucket(), freshMashBucket(), freshMashBucket()],
         keys: [null, null, null, null],
@@ -724,8 +782,10 @@
         notified: false,
         round4Result: '',
         pendingFinalRound: false,
-        hpA: data.a.hp | 0,
-        hpB: data.b.hp | 0,
+        maxHpA: maxHpA,
+        maxHpB: maxHpB,
+        hpA: maxHpA,
+        hpB: maxHpB,
         dmgA: 0,
         dmgB: 0
       };
@@ -916,6 +976,10 @@
     var now = Date.now();
     var hasOutcome = !!(room.outcome && (room.outcome.winner === 'a' || room.outcome.winner === 'b'));
     var ms = rawMs;
+    var myMaxHp = (side === 'a' ? local.maxHpA : local.maxHpB) || scaleHp(me.hp);
+    var oppMaxHp = (side === 'a' ? local.maxHpB : local.maxHpA) || scaleHp(opp.hp);
+    var myHp = Math.max(0, (side === 'a' ? local.hpA : local.hpB) | 0);
+    var oppHp = Math.max(0, (side === 'a' ? local.hpB : local.hpA) | 0);
 
     if (!hasOutcome) {
       if (ms >= ROUND4_ANIM_MS) {
@@ -966,6 +1030,12 @@
       phase: phase,
       outcomeReady: hasOutcome,
       myMash: (local.mash[r] && local.mash[r].total) || 0,
+      myHp: myHp,
+      myMaxHp: myMaxHp,
+      myHpSegments: hpSegments(myHp, myMaxHp),
+      oppHp: oppHp,
+      oppMaxHp: oppMaxHp,
+      oppHpSegments: hpSegments(oppHp, oppMaxHp),
       oppMash: oppMash,
       myName: me.name || '',
       oppName: opp.name || '',
