@@ -3521,11 +3521,6 @@
       return;
     }
 
-    if (!is1997Brick()) {
-      finishLinkToPlay(false);
-      return;
-    }
-
     if (v.outcomeReady && v.done && !linkEnded) {
       endLinkFight(!!v.won);
     }
@@ -3721,11 +3716,7 @@
     syncLcdBox();
     ctx.imageSmoothingEnabled = false;
     if (view === 'link') {
-      if (is1997Brick()) {
-        drawLinkBattle();
-      } else if(!is1997Brick()) {
-        drawDm20LinkBattle();
-      }
+      drawLinkBattle();
       updateIcons();
       return;
     }
