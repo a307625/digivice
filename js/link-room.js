@@ -9,7 +9,7 @@
   'use strict';
 
   var LINK_ROUNDS = 4;
-  var BATTLE97_MS = 26500;
+  var BATTLE97_MS = 27500;
   var KEY_GRACE_MS = 3000;
   var STALE_MS = 18000;
   var GONE_MS = 12000;
@@ -395,14 +395,12 @@
       local.hits = [false, false, false, false];
     }
 
-    // 若最終判定為輸家（loss），確保第 4 回合（index 3）為命中狀態（不可閃避）
-    if (local.result === 'loss') {
-      local.hits[LINK_ROUNDS - 1] = true;
-    }
+    // 若最終判定為輸家（loss），確保第 4 回合（index 3）為命中狀態（不可閃避），贏家閃避
+    local.hits[LINK_ROUNDS - 1] = local.result === 'loss';
     return true;
   }
 
-  var PRE_ANIM_MS = 1000;   // 第 4 回合輸入鎖定時間，提前第四回動畫開始前一妙鎖定送出資料
+  var PRE_ANIM_MS = 1000;   // 第 4 回合輸入鎖定時間，提前第四回動畫開始前一秒鎖定送出資料
   var ROUND4_ANIM_MS = 19500;   // 第 4 回合飛彈動畫開始時間
   var ROUND4_LOCK_MS = ROUND4_ANIM_MS - PRE_ANIM_MS;   // 第 4 回合輸入鎖定時間，提前第四回動畫開始前一秒鎖定送出資料
   var ROUND4_GRACE_MS = 3500;   // 房客封包最長寬限期
@@ -492,9 +490,11 @@
       var hitsBCopy = local.hitsB ? local.hitsB.slice() : [false, false, false, false];
       // 輸家第 4 回合必定命中；贏家第 4 回合保留實際命中/閃避紀錄
       if (w === 'a') {
+        hitsACopy[LINK_ROUNDS - 1] = false;
         hitsBCopy[LINK_ROUNDS - 1] = true;
       } else if (w === 'b') {
         hitsACopy[LINK_ROUNDS - 1] = true;
+        hitsBCopy[LINK_ROUNDS - 1] = false;
       }
 
       var payload = {
@@ -941,7 +941,7 @@
   }
 
   /* 全程連打累積：不發網路請求，僅在前端統計次數與最後按鍵 */
-  // link-room_14.js 修正重點：每幀呼叫 animTick() 同步畫面，view() 補齊 myMash / oppMash / round / phase
+  // 修正重點：每幀呼叫 animTick() 同步畫面，view() 補齊 myMash / oppMash / round / phase
   function press(key) {
     if (!local || finished || !room || !room.liveAt) return;
     if (key !== 'A' && key !== 'B' && key !== 'C') return;
@@ -1023,13 +1023,74 @@
     }
 
     var hitsOut = local.hits ? local.hits.slice() : [false, false, false, false];
-    if (hasOutcome && !won) {
-      hitsOut[LINK_ROUNDS - 1] = true;
+    if (hasOutcome) {
+      // 最後一回合（index 3）：贏家必定閃避 (false)，輸家必定命中 (true)
+      hitsOut[LINK_ROUNDS - 1] = !won;
     }
 
     var myHpHist = (side === 'a' ? local.hpHistA : local.hpHistB) || [myMaxHp, myMaxHp, myMaxHp, myMaxHp];
     var prevRoundHp = r > 0 ? myHpHist[r - 1] : myMaxHp;
     var postRoundHp = myHpHist[r] != null ? myHpHist[r] : myHp;
+
+    var MAX_HP_SEGMENTS = 10;
+    var DROP_CHOICES = [1, 2, 3];
+
+    // 針對本場對戰鎖定隨機參數，避免每幀重繪時亂跳
+    if (!local.hpBarPlan) {
+      var capChoices = [6, 7];
+      local.hpBarPlan = {
+        first3Cap: capChoices[Math.floor(Math.random() * capChoices.length)],
+        roundCaps: [
+          DROP_CHOICES[Math.floor(Math.random() * DROP_CHOICES.length)],
+          DROP_CHOICES[Math.floor(Math.random() * DROP_CHOICES.length)],
+          DROP_CHOICES[Math.floor(Math.random() * DROP_CHOICES.length)]
+        ]
+      };
+    }
+
+    var first3Cap = local.hpBarPlan.first3Cap;
+    var roundCaps = local.hpBarPlan.roundCaps;
+
+    var prevSegs = Math.max(0, Math.min(MAX_HP_SEGMENTS, hpSegments(prevRoundHp, myMaxHp)));
+    var rawPostSegs = Math.max(0, Math.min(MAX_HP_SEGMENTS, hpSegments(postRoundHp, myMaxHp)));
+    var postSegs = prevSegs;
+
+    // 計算第 0 到 r-1 回合實際扣掉的總格數（只計前三回合 r = 0, 1, 2）
+    var droppedBeforeR = 0;
+    var walkPrevSegs = MAX_HP_SEGMENTS;
+    for (var k = 0; k < Math.min(r, LINK_ROUNDS - 1); k++) {
+      var kPrevHp = k > 0 ? myHpHist[k - 1] : myMaxHp;
+      var kPostHp = myHpHist[k] != null ? myHpHist[k] : kPrevHp;
+      var kPrev = Math.max(0, Math.min(MAX_HP_SEGMENTS, hpSegments(kPrevHp, myMaxHp)));
+      var kRawPost = Math.max(0, Math.min(MAX_HP_SEGMENTS, hpSegments(kPostHp, myMaxHp)));
+      var kRawDrop = Math.max(0, kPrev - kRawPost);
+      var kRemCap = Math.max(0, first3Cap - droppedBeforeR);
+      var kActualDrop = Math.min(kRawDrop, roundCaps[k], kRemCap, walkPrevSegs);
+      droppedBeforeR += kActualDrop;
+      walkPrevSegs = Math.max(0, walkPrevSegs - kActualDrop);
+      if (k === r - 1) {
+        prevSegs = walkPrevSegs;
+      }
+    }
+
+    // 1. 前三回合（r < LINK_ROUNDS - 1）：套用「單回合隨機上限 1/2/3」與「前三回總量上限 6/7」
+    if (r < LINK_ROUNDS - 1) {
+      var rawDrop = Math.max(0, prevSegs - rawPostSegs);
+      var remainingFirst3Cap = Math.max(0, first3Cap - droppedBeforeR);
+      var actualDrop = Math.min(rawDrop, roundCaps[r], remainingFirst3Cap, prevSegs);
+      postSegs = Math.max(0, prevSegs - actualDrop);
+    }
+
+    // 2. 最後一回合（r === 3）：贏家必定閃避不扣血，輸家必定被擊中並把血條扣完（歸 0）
+    if (hasOutcome && r === LINK_ROUNDS - 1) {
+      if (won) {
+        postRoundHp = prevRoundHp;
+        postSegs = prevSegs;
+      } else {
+        postRoundHp = 0;
+        postSegs = 0;
+      }
+    }
 
     return {
       code: code,
@@ -1059,8 +1120,8 @@
       hits: hitsOut,
       myPrevHp: prevRoundHp,
       myPostHp: postRoundHp,
-      myPrevHpSegments: hpSegments(prevRoundHp, myMaxHp),
-      myPostHpSegments: hpSegments(postRoundHp, myMaxHp),
+      myPrevHpSegments: prevSegs,
+      myPostHpSegments: postSegs,
       done: !!finished
     };
   }

@@ -25,6 +25,9 @@
   var EMO97_BEAT_MS = 500;
   var EMO97_BEATS = 8;
   var EMO97_MS = EMO97_BEAT_MS * EMO97_BEATS; // 4000
+  var EMO20_BEAT_MS = 500;
+  var EMO20_BEATS = 8;
+  var EMO20_MS = EMO20_BEAT_MS * EMO20_BEATS; // 4000
   var FLUSH_MS = 50;  /* flush is 10× the walk clock (berational) */
   function fx(d) { return OX + d * DOT; }
   function fy(d) { return OY + d * DOT; }
@@ -3501,33 +3504,41 @@
     }, remainMs);
   }
 
-  // 20週年連線對戰底部 10 格血條（對照實機影片：col 1..30, row 12..15，每大格寬 3 格）
+  // 20週年連線對戰底部 10 格血條：
+  // 完整蓋住最底下 4 列高度（row 12..15，共 4 格高 = 4 * DOT）
+  // 10 格清楚分格：每格占 3 欄（前 2 欄為格子主體，第 3 欄留空作為格縫，10 格共占 30 欄：col 1..30）
   function drawDm20LinkHpBar(prevSegs, postSegs, holdMs) {
     var totalSegs = 10;
-    var segW = 3;
-    var startCol = 1; // 1 + 10*3 = 31，左右各留 1 格邊距
-    // 扣血閃爍兩下：holdMs (0~1000ms) 每 250ms 一拍 -> 0:亮, 1:暗, 2:亮, 3:暗
+    var stride = 3;   // 每 3 欄一格（2 欄格身 + 1 欄間隔）
+    var cellW = 2;    // 每格實際寬度（2 格點）
+    var startCol = 1; // col 1..30 置中於 32 欄畫面
+
+    // 扣血閃爍兩下：holdMs (0..1000ms) 每 250ms 一拍 -> beat 0, 2 顯示扣血前格數；beat 1, 3 顯示扣血後格數
     var blinkOn = false;
-    if (holdMs >= 0 && holdMs < 1000 && prevSegs > postSegs) {
+    if (typeof holdMs === 'number' && holdMs >= 0 && holdMs < 1000 && prevSegs > postSegs) {
       var beat = Math.floor(holdMs / 250);
       blinkOn = (beat === 0 || beat === 2);
     }
     var activeSegs = blinkOn ? prevSegs : postSegs;
 
+    var topY = fy(12);
+    var fullH = 4 * DOT; // 完整蓋住最底下 4 列（row 12, 13, 14, 15）
+
     ctx.fillStyle = INK;
     for (var i = 0; i < totalSegs; i++) {
-      var c0 = startCol + i * segW;
+      var x = fx(startCol + i * stride);
+      var w = cellW * DOT;
       var filled = i < activeSegs;
+
       if (filled) {
-        // 實心血格（上排滿格 + 下排左右兩點形成實機底部的虛線刻度感）
-        ctx.fillRect(fx(c0), fy(12), segW * DOT, 3 * DOT);
-        ctx.fillRect(fx(c0), fy(15), DOT, DOT);
-        ctx.fillRect(fx(c0 + 2), fy(15), DOT, DOT);
+        // 實心血格：完整 4 列高度
+        ctx.fillRect(x, topY, w, fullH);
       } else {
-        // 空血格外框（僅頂線與底部兩角點，對照截圖左側空血格樣式）
-        ctx.fillRect(fx(c0), fy(12), segW * DOT, DOT);
-        ctx.fillRect(fx(c0), fy(15), DOT, DOT);
-        ctx.fillRect(fx(c0 + 2), fy(15), DOT, DOT);
+        // 空血格：上下邊框 + 左右側邊框（4 列高度完整框出，內部留空方便辨識空格）
+        ctx.fillRect(x, topY, w, DOT);                   // 上緣（row 12）
+        ctx.fillRect(x, fy(15), w, DOT);                  // 下緣（row 15）
+        ctx.fillRect(x, topY + DOT, DOT, 2 * DOT);        // 左緣（row 13..14）
+        ctx.fillRect(x + w - DOT, topY + DOT, DOT, 2 * DOT); // 右緣（row 13..14）
       }
     }
   }
@@ -3543,71 +3554,97 @@
     var ph = battle97Phase(ms, win, loss);
 
     var syncHits = Array.isArray(v.hits) ? v.hits.slice(0, 4) : [false, false, false, false];
+    while (syncHits.length < 4) syncHits.push(false);
     if (loss) syncHits[3] = true;
 
     lcdBg();
 
-    // 開場 BANNER / INTRO / VS / READY 與結算 RESULT 沿用演出結構（20週年用 BATTLE_BANNER_DM20）
+    // 1. 開場 Banner 使用 20 週年專屬點陣圖
     if (ph === 'banner') {
       drawDots(BATTLE_BANNER_DM20, 0, 0);
       return;
     }
-    if (ph === 'vs' || ph === 'intro' || ph === 'ready' || ph === 'result') {
+
+    // 2. Intro / VS / Ready / Result 階段完全沿用 1997 版節拍與演出
+    if (ph === 'vs' || ph === 'intro' || ph === 'ready' || ph === 'result' || (ph === 'hold' && ms >= 23500)) {
       drawBattle1997({
         t: Math.floor(ms / 500),
         ms: ms,
         foe: foe,
         result: hasDecidedResult ? (effectiveWon ? 'win' : 'loss') : '',
         hits: syncHits,
-        dodged: syncHits.map(function (h, idx) { return (idx === 3 && loss) ? false : (h === false); }),
+        dodged: syncHits.map(function (h, idx) {
+          return (idx === 3 && loss) ? false : (h === false);
+        }),
         active: true
       });
       return;
     }
 
+    // 3. 四回合交鋒（7500ms ~ 23500ms，每回合 4000ms，與 1997 版完全同步）
     var rel = Math.max(0, ms - 7500);
     var round = Math.min(3, Math.floor(rel / 4000));
     var u = rel - round * 4000;
     var isRound4 = (round === 3);
 
-    // 1. 我方攻擊回合（u < 1000）：畫面上不顯示血條
+    function shotAtClipped(name, col, y, flip) {
+      if (name === 'poop97') flip = false;
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(fx(0), fy(0), 32 * DOT, 16 * DOT);
+      ctx.clip();
+      blitItem(name, fx(col), fy(y), ITEM, flip);
+      ctx.restore();
+    }
+
+    // 3a. 我方攻擊階段（u: 0 ~ 1000ms）：不顯示血條，第 4 回合贏家發射雙發（row 0 與 row 8）
     if (ph === 'shot') {
       var pOut = Math.max(0, Math.min(1, u / 1000));
       var outCol = shotDot97(8 - pOut * 12, 8, -4);
       var selfAtk = attackItem(self);
       blitMon(self, fx(16), fy(0), MON, 'attack', false);
-      blitItem(selfAtk, fx(outCol), fy(0), ITEM, false);
+      shotAtClipped(selfAtk, outCol, 0, false);
       if (isRound4 && win && !loss) {
-        blitItem(selfAtk, fx(outCol), fy(8), ITEM, false);
+        shotAtClipped(selfAtk, outCol, 8, false);
       }
       return;
     }
 
-    // 2. 對手攻擊回合（incoming）、命中（hit）、扣血閃爍（hold）：顯示底部 10 格血條
+    // 計算本回合血條格數（第 4 回合贏家必閃避不扣血、輸家必命中且血條歸 0）
     var prevSegs = typeof v.myPrevHpSegments === 'number' ? v.myPrevHpSegments : 10;
     var postSegs = typeof v.myPostHpSegments === 'number' ? v.myPostHpSegments : prevSegs;
-    var roundDodged = !(isRound4 && loss && !win) && (syncHits[round] === false);
-    if (roundDodged) postSegs = prevSegs;
+    var roundDodged = (isRound4 && hasDecidedResult) ? win : (syncHits[round] === false);
 
+    if (roundDodged) {
+      postSegs = prevSegs;
+    } else if (isRound4 && loss) {
+      postSegs = 0;
+    }
+
+    // 3b. 對手攻擊階段（u: 1000 ~ 2000ms）：顯示扣血前血條；第 4 回合輸家承受雙發（row 0 與 row 8）
     if (ph === 'incoming') {
       var pIn = Math.max(0, Math.min(1, (u - 1000) / 1000));
       var inCol = shotDot97(-4 + pIn * 12, -4, 8);
       var foeAtk = attackItem(foe);
       blitMon(self, fx(16), fy(0), MON, 'idle0', false);
-      blitItem(foeAtk, fx(inCol), fy(0), ITEM, foeAtk !== 'poop97');
+      shotAtClipped(foeAtk, inCol, 0, true);
       if (isRound4 && loss && !win) {
-        blitItem(foeAtk, fx(inCol), fy(6), ITEM, foeAtk !== 'poop97');
+        shotAtClipped(foeAtk, inCol, 8, true);
       }
-      // 飛彈飛過來時顯示扣血前的格數
       drawDm20LinkHpBar(prevSegs, prevSegs, -1);
       return;
     }
 
+    // 3c. 命中 / 閃避判定階段（u: 2000 ~ 3000ms）
     if (ph === 'hit') {
       var bu = u - 2000;
       if (roundDodged) {
-        var step = Math.floor(bu / 250) % 2;
-        blitMon(self, fx(16), fy(0), MON, step === 0 ? 'idle0' : 'idle1', true);
+        var sp = window.SpriteAtlas && window.SpriteAtlas.SPRITES && window.SpriteAtlas.SPRITES[self];
+        var hasBack = !!(sp && sp.frames && sp.frames.back);
+        var hasDodge = !!(sp && sp.frames && sp.frames.dodge);
+        var dodgeFr = hasBack ? 'back' : (hasDodge ? 'dodge' : ((Math.floor(bu / 250) % 2) === 0 ? 'idle0' : 'idle1'));
+        var dodgeFlip = !(hasBack || hasDodge);
+        blitMon(self, fx(16), fy(0), MON, dodgeFr, dodgeFlip);
         drawDm20LinkHpBar(prevSegs, prevSegs, -1);
       } else {
         drawHitBurst((Math.floor(bu / 200) % 2) === 1);
@@ -3616,7 +3653,7 @@
       return;
     }
 
-    // hold 階段（u: 3000~4000ms）：我方受擊姿勢 + 扣除的血格閃爍兩下
+    // 3d. 回合收尾階段（u: 3000 ~ 4000ms）：受擊姿勢 + 扣除血格閃爍兩下
     var holdMs = u - 3000;
     var selfFr = (!roundDodged && holdMs < 500) ? 'hurt' : 'idle0';
     blitMon(self, fx(16), fy(0), MON, selfFr, false);
@@ -3632,16 +3669,17 @@
     if (!v) {
       if (linkEnded) { finishLinkToPlay(!!linkResultWon); return; }
       lcdBg();
-      var I = items();
-      if (I && I.drawText) I.drawText(ctx, 'BATTLE', fx(2), fy(5), ITEM);
+      drawDots(BATTLE_BANNER_DM20, 0, 0);
       return;
     }
     if (v.outcomeReady && v.done && !linkEnded) endLinkFight(!!v.won);
     if (v.outcomeReady && v.phase === 'end') linkEndPose = v.won ? 'win' : 'lose';
-  
+
     renderDm20LinkFrame(v);
-    if (v.outcomeReady && v.done && (v.ms || 0) >= 23500) {
-      finishLinkToPlay(!!v.won);
+
+    var effectiveWon = linkEnded ? !!linkResultWon : !!v.won;
+    if (v.outcomeReady && v.phase === 'end' && (v.ms || 0) >= 23500 + EMO20_MS) {
+      finishLinkToPlay(effectiveWon);
     }
   }
   
