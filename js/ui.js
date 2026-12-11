@@ -4911,8 +4911,10 @@
     return false;
   }
 
+  const CHOT_AT_MS = 50;
+
   function pressA() {
-    if (Date.now() - chordAt < 900) return;
+    if (Date.now() - chordAt < CHOT_AT_MS) return;
     lastKeyAt = Date.now();
     beep();
     if (!anyOverlay() && view === 'link') { if (window.LinkRoom) window.LinkRoom.press('A'); return; }
@@ -4946,7 +4948,7 @@
   }
   
   function pressB() {
-    if (Date.now() - chordAt < 900) return;
+    if (Date.now() - chordAt < CHOT_AT_MS) return;
     lastKeyAt = Date.now();
     beep();
     if (!anyOverlay() && view === 'link') { if (window.LinkRoom) window.LinkRoom.press('B'); return; }
@@ -4976,7 +4978,7 @@
     confirmSel();
   }
   function pressC() {
-    if (Date.now() - chordAt < 900) return;
+    if (Date.now() - chordAt < CHOT_AT_MS) return;
     lastKeyAt = Date.now();
     beep();
     if (!anyOverlay() && view === 'link') {

@@ -14,8 +14,8 @@
   var STALE_MS = 18000;
   var GONE_MS = 12000;
   var PULSE_MS = 2500;
-  var MASH_MIN_INTERVAL_MS = 75; // 防連點器：每秒最多採計約 13.3 下
-  var MASH_ROUND_CAP = 48;       // 單回合（4秒）有效連打上限
+  var MASH_MIN_INTERVAL_MS = 50; // 防連點器：每秒最多採計約 20 下
+  var MASH_ROUND_CAP = 80;       // 單回合（4秒）有效連打上限
   var BATTLE_HP_SCALE = 1.5;
   var HP_BAR_SEGMENTS = 10;
 
