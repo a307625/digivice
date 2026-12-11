@@ -83,13 +83,17 @@
     chamber: null
   };
 
-  var DM20_EGGS = {
-    zuba: 'dm20-zuba', meicoo: 'dm20-zuba',
-    corona: 'dm20-omega',
-    luna: 'dm20-alpha', doru: 'dm20-alpha',
-    hack: 'dm20-brown', dra_blue: 'dm20-brown', dra_green: 'dm20-brown',
-    anime_agumon: 'dm20-brown', anime_gabumon: 'dm20-brown'
-  };
+  // v218 Phase 1 split: DM20 egg → shell map and profile live in
+  // js/devices/dm20/profiles.js (loaded before this file). Node: require it.
+  function dm20Module(name, rel) {
+    if (root[name]) return root[name];
+    if (typeof module !== 'undefined' && module.exports && typeof require === 'function') {
+      try { return require(rel); } catch (e) { return null; }
+    }
+    return null;
+  }
+  var P20 = dm20Module('Dm20Profiles', './dm20/profiles.js') || {};
+  var DM20_EGGS = P20.DM20_EGGS || {};
 
   var byId = {};
   var eggIndex = {};
@@ -143,27 +147,9 @@
     };
   }
 
+  // DM20 keeps LAYOUT_1997 (v25 measurements), passed in from here.
   function dm20Profile(shell, eggKind) {
-    return {
-      id: 'dm20-' + (eggKind || 'zuba'),
-      family: 'dm20',
-      line: 'dm20',
-      shell: shell,
-      orient: 'landscape',
-      version: 20,
-      layout: LAYOUT_1997,
-      iconsTop: LAYOUT_1997.names_top,
-      iconsBot: LAYOUT_1997.names_bot,
-      selectable: ['STATUS', 'FEED', 'TRAIN', 'BATTLE', 'FLUSH', 'LIGHT', 'MEDIC'],
-      statusPages: ['name', 'age', 'hunger', 'strength', 'effort', 'dp', 'win'],
-      buttonStyle: 'dm20-gold',
-      lightsOff: 'visible-z',
-      clockSet: '1997',
-      hatchMinutes: 1,
-      engine: 'Engine',
-      steps: true,
-      eggKind: eggKind
-    };
+    return P20.dm20Profile(shell, eggKind, LAYOUT_1997);
   }
 
   // Register the five 1997 shells and the DM20 eggs so profileFor works

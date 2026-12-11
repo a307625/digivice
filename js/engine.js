@@ -48,31 +48,47 @@
   // same result as leaving the app open (same calls, mistakes, poop, sleep,
   // evolution and death times). 3 days = 4320 cheap steps.
   var SIM_GRID = 60;
-  // DM20 (Ver.20th) rules for the 20th-exclusive eggs (Dracomon, Huckmon, ...):
-  // Humulos DM20 manual / NHOKO Ver.20th / Bandai English manual.
-  var DM20_CALL_TIMEOUT = 10 * 60;   // call light goes out after 10 min → 1 mistake (Humulos, NHOKO, Wikimon)
-  var DM20_WAKE_SEC = 15 * 60;       // Bandai manual: LIGHTS wake = stay up an extra 15 minutes
-  var DM20_WAKE_HOUR = 7;            // Humulos: "All Digimon will wake up at 7:00 AM"
-  var DM20_DEATH_CM_FORM = 20;       // Humulos: 20 care mistakes in one form
-  var DM20_OLD_AGE_AWAKE = 48 * 3600;// Humulos: 5 mistakes upon/after 48 h awake in the current stage
-  var DM20_OLD_AGE_CM = 5;
-  // Humulos DM20 "Evolution" table, minutes, counted only while awake.
-  var DM20_STAGE_MIN = { baby1: 10, baby2: 6 * 60, rookie: 24 * 60, champion: 36 * 60, ultimate: 48 * 60 };
-  // Humulos DM20 evolution guide sleep times (Dracomon line). Others keep species data.
-  var DM20_SLEEP_START = {
-    dracomon: 21, coredramon_blue: 23, coredramon_green: 23,
-    wingdramon: 23, groundramon: 23, slayerdramon: 23, breakdramon: 0
-  };
+  // DM20 (Ver.20th) constants: js/devices/dm20/data.js (moved v218).
+  // v218 Phase 1 split: DM20 code lives in js/devices/dm20/. Browser: the
+  // classic <script> already set root[name]. Node tests: require it.
+  function dm20Module(name, rel) {
+    if (root[name]) return root[name];
+    if (typeof module !== 'undefined' && module.exports && typeof require === 'function') {
+      try { return require(rel); } catch (e) { return null; }
+    }
+    return null;
+  }
+  var D20 = dm20Module('Dm20Data', './devices/dm20/data.js') || {};
+  // Dm20Engine holds the moved DM20 functions; it gets the 1997 engine
+  // helpers it needs through this host (created on first use).
+  var dm20CoreInst = null;
+  function dm20Core() {
+    if (!dm20CoreInst) {
+      var M = dm20Module('Dm20Engine', './devices/dm20/engine.js');
+      dm20CoreInst = M.create({
+        mon: mon,
+        markCount: markCount,
+        stageTrainBattle: function () { return STAGE_TRAIN_BATTLE; },
+        clearStrengthCall: clearStrengthCall,
+        setLights: setLights,
+        isSleepHours: isSleepHours
+      });
+    }
+    return dm20CoreInst;
+  }
+  var DM20_CALL_TIMEOUT = D20.DM20_CALL_TIMEOUT;
+  var DM20_WAKE_SEC = D20.DM20_WAKE_SEC;
+  var DM20_WAKE_HOUR = D20.DM20_WAKE_HOUR;
+  var DM20_DEATH_CM_FORM = D20.DM20_DEATH_CM_FORM;
+  var DM20_OLD_AGE_AWAKE = D20.DM20_OLD_AGE_AWAKE;
+  var DM20_OLD_AGE_CM = D20.DM20_OLD_AGE_CM;
+  var DM20_STAGE_MIN = D20.DM20_STAGE_MIN;
+  var DM20_SLEEP_START = D20.DM20_SLEEP_START;
+  var DM20_DP_REFILL_SEC = D20.DM20_DP_REFILL_SEC;
+  var DM20_DP_BY_STAGE = D20.DM20_DP_BY_STAGE;
+  var DM20_NAP_SEC = D20.DM20_NAP_SEC;
+  var DM20_POOP_CAP = D20.DM20_POOP_CAP;
   var DP_REFILL_SEC = 8 * 3600;     // 1997: 8 h continuous sleep (NHOKO / Wikimon / DMComm)
-  var DM20_DP_REFILL_SEC = 3 * 3600; // DM20: 3 h sleep / nap recovers stamina (Humulos, Wikimon)
-  // Humulos + namu: one cap per stage, not the 1997 per-species table.
-  // Child 14, then +14 each evolution, 70 at Super Ultimate.
-  var DM20_DP_BY_STAGE = {
-    egg: 0, baby1: 0, baby2: 0,
-    rookie: 14, champion: 28, ultimate: 42, mega: 56, super: 70
-  };
-  var DM20_NAP_SEC = 3 * 3600;       // Humulos DM20: nap lasts 3 hours
-  var DM20_POOP_CAP = 4;             // DM20: injury at 4 piles, then no more poop (Humulos / community)
   var POOP_CAP = 8;                  // 1997 firmware: 8th pile injures (measured)
   var CALLS_CAP = 15;
   var WIN_SCORE_MAX = 15;
@@ -482,25 +498,8 @@
     return n;
   }
 
-  /**
-   * DM20 Adult → Perfect. NHOKO cites the Bandai Ver.20th post; Humulos
-   * states the same endpoints (chance from 6/15, certain at 12/15).
-   * Only this stage's battles count, and only the latest 15.
-   *   0–5 wins  (under 39%) → 0
-   *   6–10 wins (40–69%)    → 1/4
-   *   11 wins   (70–79%)    → 1/2
-   *   12–15 wins (80%+)     → certain
-   * 1997 keeps rollPerfect. This table is not that die.
-   */
-  function dm20PerfectChance(results) {
-    var a = results || [];
-    if (a.length < 15) return 0;
-    var wins = markCount(a.slice(a.length - 15), 'W');
-    if (wins >= 12) return 1;
-    if (wins >= 11) return 0.5;
-    if (wins >= 6) return 0.25;
-    return 0;
-  }
+  /* DM20 Adult → Perfect chance: moved to js/devices/dm20/engine.js (v218). */
+  function dm20PerfectChance(results) { return dm20Core().dm20PerfectChance(results); }
 
   /**
    * Battle injury: (s+1)/16 where s = base + overdose, s in 0..15.
@@ -1287,76 +1286,13 @@
     return { ok: true, train: state.train };
   }
 
-  /* DM20 single training (Bandai manual + NHOKO Ver.20th table + Humulos):
-     after "!" mash A within the time limit to break the wall.
-       untouched  → fail,  weight −1, strength  0, no effort
-       half-broken→ fail,  weight −1, strength  0, effort +1 training
-       wrecked    → success, weight −2, strength +1, effort +1
-       destroyed  → success, weight −4, strength +2, effort +1
-     Humulos: every training loses 1–4 g depending on performance, so the
-     untouched wall loses the floor (1 g) rather than 0. 13 presses =
-     destroyed and is the 4 g end of that range. The 4 / 9 press cut-offs
-     for the two middle states are unpublished → PLACEHOLDER. Effort:
-     NHOKO and Humulos say failures count too; the Bandai manual says some
-     wall must be destroyed, so an untouched wall still gives no effort. */
-  var DM20_TRAIN_CUTS = { half: 4, wreck: 9, destroy: 13, source: 'destroy=Humulos; half/wreck=PLACEHOLDER' };
-  function dm20TrainTier(presses) {
-    var n = presses || 0;
-    if (n >= DM20_TRAIN_CUTS.destroy) return 3;
-    if (n >= DM20_TRAIN_CUTS.wreck) return 2;
-    if (n >= DM20_TRAIN_CUTS.half) return 1;
-    return 0;
-  }
-  function finishDm20Training(state, presses) {
-    if (!state || state.dead) return { ok: false };
-    var m = mon(state);
-    if (!m || !STAGE_TRAIN_BATTLE[m.stage]) return { ok: false, reason: 'too-young' };
-    var tier = dm20TrainTier(presses);
-    var minW = m.weight || 5;
-    var loss = [1, 1, 2, 4][tier];
-    var gain = [0, 0, 1, 2][tier];
-    state.weight = Math.max(minW, (state.weight || minW) - loss);
-    if (tier >= 1) state.train = (state.train || 0) + 1;
-    if (tier >= 2) state.stageTrainOk = (state.stageTrainOk || 0) + 1;
-    if (gain) state.strength = Math.min(4, (state.strength || 0) + gain);
-    state._trainSessionCounted = false;
-    clearStrengthCall(state);
-    return { ok: true, tier: tier, success: tier >= 2, train: state.train, strength: state.strength, weight: state.weight };
-  }
-
-  /* DM20 tag training (Humulos). Two Digimon, five shots. A is the top
-     button (high), B is the middle button (low). 3 of 5 past the shield
-     succeeds. The six patterns repeat. */
-  var DM20_TAG_PATTERNS = ['ABABB', 'BBAAB', 'BAABB', 'ABBAA', 'BABAB', 'ABABA'];
-  function dm20TagPattern(round) {
-    var n = DM20_TAG_PATTERNS.length;
-    var i = ((round || 0) % n + n) % n;
-    return DM20_TAG_PATTERNS[i];
-  }
-  function finishDm20TagTraining(state, hits) {
-    if (!state || state.dead) return { ok: false };
-    var m = mon(state);
-    if (!m || !STAGE_TRAIN_BATTLE[m.stage]) return { ok: false, reason: 'too-young' };
-    var pattern = dm20TagPattern(state.dm20TagRound || 0);
-    state.dm20TagRound = ((state.dm20TagRound || 0) + 1) % DM20_TAG_PATTERNS.length;
-    var nHits = hits || 0;
-    var success = nHits >= 3;
-    var minW = m.weight || 5;
-    // NHOKO Ver.20th tag table: every finished round loses 2 g.
-    // 0–2 hits fail, 3–4 succeed with +1 strength, 5 hits succeed with +2.
-    var gain = nHits >= 5 ? 2 : (success ? 1 : 0);
-    state.weight = Math.max(minW, (state.weight || minW) - 2);
-    state.train = (state.train || 0) + 1;
-    if (success) state.stageTrainOk = (state.stageTrainOk || 0) + 1;
-    if (gain) state.strength = Math.min(4, (state.strength || 0) + gain);
-    state.dm20TagActive = false;
-    state._trainSessionCounted = false;
-    clearStrengthCall(state);
-    return {
-      ok: true, success: success, hits: nHits, pattern: pattern,
-      train: state.train, strength: state.strength, weight: state.weight
-    };
-  }
+  /* DM20 single / tag training: moved to js/devices/dm20/engine.js (v218). */
+  var DM20_TRAIN_CUTS = D20.DM20_TRAIN_CUTS;
+  var DM20_TAG_PATTERNS = D20.DM20_TAG_PATTERNS;
+  function dm20TrainTier(presses) { return dm20Core().dm20TrainTier(presses); }
+  function finishDm20Training(state, presses) { return dm20Core().finishDm20Training(state, presses); }
+  function dm20TagPattern(round) { return dm20Core().dm20TagPattern(round); }
+  function finishDm20TagTraining(state, hits) { return dm20Core().finishDm20TagTraining(state, hits); }
 
   function flush(state) {
     if (state.dead) return { ok: false };
@@ -1379,55 +1315,8 @@
     return setLights(state, !state.lights);
   }
 
-  /**
-   * DM20 Sleep (light-bulb) menu.
-   * Official LCD options are On and Off (Humulos DM20 manual: "you are
-   * given an option for On and Off"; Bandai English manual describes the
-   * icon as "LIGHTS (wake up/put to sleep)"). Effects (Humulos):
-   *   Not tired and not sleeping: On = no sleep change; Off = 3-hour nap
-   *     (continues into normal bedtime if it overlaps).
-   *   Tired: On = wake; Off = put to sleep.
-   *   Sleeping: On = wake; Off = nothing (sleep state).
-   * Waking is not a care mistake and not a sleep disturbance (do not
-   * call disturbSleep). On ALWAYS turns the lamp on — including when the
-   * pet is already awake (Humulos "On — Nothing!" is about sleep state,
-   * not leaving the LCD dark). The user can always turn lights back on.
-   * sel 0 = On, sel 1 = Off.
-   */
-  function confirmDm20Light(state, sel) {
-    if (!state || state.dead) return { ok: false };
-    var wantOn = (sel === 0);
-    if (wantOn) {
-      setLights(state, true);
-      var woken = false;
-      if (state.sleeping) {
-        state.sleeping = false;
-        state.napUntil = 0;
-        // Keep a short awake window so tick() does not immediately re-sleep
-        // at night. DISTURB_AWAKE_SEC is an unverified placeholder.
-        state.awakeUntil = (state.gameTime || 0) + DM20_WAKE_SEC;
-        woken = true;
-      }
-      return { ok: true, lights: true, woken: woken };
-    }
-    // Off
-    if (state.sleeping) {
-      // Official: Off does nothing to sleep while already sleeping.
-      // Do not force the lamp back on or off here.
-      return { ok: true, lights: state.lights, noop: true };
-    }
-    setLights(state, false);
-    state.sleeping = true;
-    if (isSleepHours(state)) {
-      // Tired (bedtime, not yet asleep in official terms): put to bed.
-      state.napUntil = 0;
-      return { ok: true, lights: false, sleeping: true, nap: false };
-    }
-    // Awake, not bedtime: 3-hour nap. If it later overlaps bedtime, tick
-    // keeps them asleep (Humulos).
-    state.napUntil = (state.gameTime || 0) + DM20_NAP_SEC;
-    return { ok: true, lights: false, sleeping: true, nap: true };
-  }
+  /* DM20 Sleep (light-bulb) menu: moved to js/devices/dm20/engine.js (v218). */
+  function confirmDm20Light(state, sel) { return dm20Core().confirmDm20Light(state, sel); }
 
   function heal(state) {
     if (state.dead) return { ok: false };

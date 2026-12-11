@@ -9,7 +9,7 @@
  * - Only same-origin, non-redirected, 200 'basic' responses are cached.
  * - Old caches are deleted only after the new one is complete.
  */
-var CACHE = 'digivice-v217'; // v206: B during a heal reaction only ends the animation (no heal); the next B heals normally
+var CACHE = 'digivice-v218'; // v218: DM20 Phase 1 split — DM20 rules/battle/profiles moved to js/devices/dm20/ (no behaviour change)
 var APP_SHELL = './index.html';
 var ASSETS = [
   './',
@@ -28,6 +28,10 @@ var ASSETS = [
   './js/attack-dots.js',
   './js/lcd-kana.js',
   './js/save.js',
+  './js/devices/dm20/data.js',
+  './js/devices/dm20/profiles.js',
+  './js/devices/dm20/engine.js',
+  './js/devices/dm20/battle.js',
   './icons/bezel/status.png',
   './icons/bezel/feed.png',
   './icons/bezel/train.png',
