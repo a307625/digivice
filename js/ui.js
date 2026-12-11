@@ -3505,42 +3505,69 @@
   }
 
   // 20週年連線對戰底部 10 格血條：
-  // 完整蓋住最底下 4 列高度（row 12..15，共 4 格高 = 4 * DOT）
-  // 10 格清楚分格：每格占 3 欄（前 2 欄為格子主體，第 3 欄留空作為格縫，10 格共占 30 欄：col 1..30）
+  // - 共 10 格（前 9 格為 2x2，第 10 格為 3x2），每格之間隔 1 格（stride = 3）
+  // - 離底部 1 格：佔用 row 13..14（高度 2 * DOT，row 15 留空）
+  // - 格子顏色暫定紅色（#d92b2b），保留扣血兩下閃爍邏輯
   function drawDm20LinkHpBar(prevSegs, postSegs, holdMs) {
+    console.log('drawDm20LinkHpBar', prevSegs, postSegs, holdMs);
     var totalSegs = 10;
-    var stride = 3;   // 每 3 欄一格（2 欄格身 + 1 欄間隔）
-    var cellW = 2;    // 每格實際寬度（2 格點）
-    var startCol = 1; // col 1..30 置中於 32 欄畫面
+    var stride = 3;      // 每格起點間隔
+    var startCol = 1;    // col 1..30（第 10 格為 3 欄：col 28..30）
+    var topY = fy(13);   // 離底部 1 格（row 15 留空，row 13..14 為 2 列高）
+    var barH = 2 * DOT;
+    var skewDx = -DOT;   // 斜向另一邊（下排往左偏移 1 格）
+    var barColor = '#d92b2b';
+
+    var safePrev = Math.max(0, Math.min(totalSegs, Number(prevSegs) || 0));
+    var safePost = Math.max(0, Math.min(totalSegs, Number(postSegs) || 0));
 
     // 扣血閃爍兩下：holdMs (0..1000ms) 每 250ms 一拍 -> beat 0, 2 顯示扣血前格數；beat 1, 3 顯示扣血後格數
     var blinkOn = false;
-    if (typeof holdMs === 'number' && holdMs >= 0 && holdMs < 1000 && prevSegs > postSegs) {
+    if (typeof holdMs === 'number' && holdMs >= 0 && holdMs < 1000 && safePrev > safePost) {
       var beat = Math.floor(holdMs / 250);
       blinkOn = (beat === 0 || beat === 2);
     }
-    var activeSegs = blinkOn ? prevSegs : postSegs;
+    var activeSegs = blinkOn ? safePrev : safePost;
 
-    var topY = fy(12);
-    var fullH = 4 * DOT; // 完整蓋住最底下 4 列（row 12, 13, 14, 15）
+    // 從左邊開始扣：左側 lostSegs 格為空，右側 activeSegs 格為實心
+    var lostSegs = totalSegs - activeSegs;
 
-    ctx.fillStyle = INK;
-    for (var i = 0; i < totalSegs; i++) {
-      var x = fx(startCol + i * stride);
-      var w = cellW * DOT;
-      var filled = i < activeSegs;
+    function drawSlantedCell(x, y, w, h, dx, fillStyle, strokeStyle) {
+      ctx.beginPath();
+      ctx.moveTo(x, y);                 // 左上
+      ctx.lineTo(x + w, y);             // 右上
+      ctx.lineTo(x + w + dx, y + h);    // 右下
+      ctx.lineTo(x + dx, y + h);        // 左下
+      ctx.closePath();
 
-      if (filled) {
-        // 實心血格：完整 4 列高度
-        ctx.fillRect(x, topY, w, fullH);
-      } else {
-        // 空血格：上下邊框 + 左右側邊框（4 列高度完整框出，內部留空方便辨識空格）
-        ctx.fillRect(x, topY, w, DOT);                   // 上緣（row 12）
-        ctx.fillRect(x, fy(15), w, DOT);                  // 下緣（row 15）
-        ctx.fillRect(x, topY + DOT, DOT, 2 * DOT);        // 左緣（row 13..14）
-        ctx.fillRect(x + w - DOT, topY + DOT, DOT, 2 * DOT); // 右緣（row 13..14）
+      if (fillStyle) {
+        ctx.fillStyle = fillStyle;
+        ctx.fill();
+      }
+      if (strokeStyle) {
+        ctx.strokeStyle = strokeStyle;
+        ctx.lineWidth = Math.max(1, Math.round(DOT * 0.25));
+        ctx.stroke();
       }
     }
+
+    ctx.save();
+
+    for (var i = 0; i < totalSegs; i++) {
+      var col = startCol + i * stride;
+      var cellCols = (i === totalSegs - 1) ? 3 : 2; // 前 9 格 2 欄，最後 1 格 3 欄
+      var x = fx(col);
+      var w = cellCols * DOT;
+      var filled = i >= lostSegs;
+
+      if (filled) {
+        // 實心斜方格
+        drawSlantedCell(x, topY, w, barH, skewDx, barColor, null);
+      }
+      // 空血格不畫填充也不畫邊框，保持完全空白
+    }
+
+    ctx.restore();
   }
 
   function renderDm20LinkFrame(v) {
@@ -3619,6 +3646,8 @@
       postSegs = prevSegs;
     } else if (isRound4 && loss) {
       postSegs = 0;
+    } else if (postSegs >= prevSegs && prevSegs > 0) {
+      postSegs = prevSegs - 1;
     }
 
     // 3b. 對手攻擊階段（u: 1000 ~ 2000ms）：顯示扣血前血條；第 4 回合輸家承受雙發（row 0 與 row 8）
@@ -3645,10 +3674,12 @@
         var dodgeFr = hasBack ? 'back' : (hasDodge ? 'dodge' : ((Math.floor(bu / 250) % 2) === 0 ? 'idle0' : 'idle1'));
         var dodgeFlip = !(hasBack || hasDodge);
         blitMon(self, fx(16), fy(0), MON, dodgeFr, dodgeFlip);
+        console.log('hit >>>>drawDm20LinkHpBar3~~~~~~>', prevSegs, prevSegs, -1);
         drawDm20LinkHpBar(prevSegs, prevSegs, -1);
       } else {
+        console.log('hit >>>>drawDm20LinkHpBar4~~~~~~>', prevSegs, postSegs, -1);
         drawHitBurst((Math.floor(bu / 200) % 2) === 1);
-        drawDm20LinkHpBar(prevSegs, prevSegs, -1);
+        drawDm20LinkHpBar(prevSegs, postSegs, -1);
       }
       return;
     }

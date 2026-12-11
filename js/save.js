@@ -57,9 +57,9 @@
   function decode(code) {
     if (!code || typeof code !== 'string') throw new Error('沒有存檔碼');
     var raw = code.trim().replace(/\s+/g, '');
-    // allow scanning URLs that wrap the code
-    var m = raw.match(/DM20\.[0-9]+\.[A-Za-z0-9\-_]+(?:\.[A-Za-z0-9]+)?/);
-    if (m) raw = m[0];
+    // 若外層包了 URL 參數或雜訊，只抓出 DM20.<ver>.<payload>.<checksum>
+    var m = raw.match(/(?:^|[^A-Za-z0-9\-_.])(DM20\.[0-9]+\.[A-Za-z0-9+\/_=-]+\.[A-Za-z0-9]+)(?=$|[^A-Za-z0-9+\/_=-])/);
+    if (m) raw = m[1];
     var parts = raw.split('.');
     if (parts.length < 4 || parts[0] !== PREFIX) throw new Error('存檔碼格式不正確');
     var ver = parseInt(parts[1], 10);
