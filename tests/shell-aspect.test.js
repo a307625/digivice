@@ -31,7 +31,8 @@ global.window = global;
 const src = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
 function aspectFrom(file, re) { const m = src(file).match(re); return m ? (+m[1]) / (+m[2]) : null; }
 const FAM = {
-  dm: aspectFrom('js/devices/registry.js', /aspectW:\s*(\d+),\s*aspectH:\s*(\d+)/),
+  // v219: LAYOUT_1997 moved from registry.js to js/devices/dm1997/profiles.js.
+  dm: aspectFrom('js/devices/dm1997/profiles.js', /aspectW:\s*(\d+),\s*aspectH:\s*(\d+)/),
   pen: aspectFrom('js/devices/pendulum/data.js', /aspectW:\s*(\d+),\s*aspectH:\s*(\d+)/),
   pen20: aspectFrom('js/devices/pen20/profiles.js', /aspectW:\s*(\d+),\s*aspectH:\s*(\d+)/),
   dv: aspectFrom('js/devices/digivice/profiles.js', /aspectW:\s*(\d+),\s*aspectH:\s*(\d+)/),

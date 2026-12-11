@@ -16,55 +16,42 @@
   var data = root.EvolutionData;
   var evo = root.Evolution;
 
-  var CALL_TIMEOUT = 20 * 60;      // hunger / strength call, 20 min (1997 firmware, 0x08C3)
-  // NHOKO: leaving the lamp on for 60 min after sleep starts is the lights
-  // care mistake. The call icon also stays up for those 60 min. This is not
-  // the 20 min hunger call.
-  var LIGHTS_CALL_TIMEOUT = 60 * 60;
-  // v36, Eric's decision (2026-11-28): on 1997 Ver.1 the lights call is a
-  // care mistake after 20 minutes, the same ROM timer as the hunger call
-  // (BladeSabre real-device test, 1997 ROM 20-min call timer). v100: Ver.2-5
-  // use it too (below).
-  var VER1_LIGHTS_CALL_TIMEOUT = 20 * 60;
-  // v100 (Eric 「改 Ver.2 到 Ver.5」): Ver.2 runs the same program as Ver.1 with
-  // another monster set (disassembly: bank0 82% shared, same routine
-  // addresses), and Wikimon's Ver.2-5 pages all give 20 min for the lights
-  // care mistake. So the whole 1997 Ver.1-5 line uses the 20-min ROM timer.
-  // NHOKO's 60 min is kept only for lines that are not 1997 bricks.
-  var BRICK97_LIGHTS_CALL_TIMEOUT = VER1_LIGHTS_CALL_TIMEOUT;
-  // NHOKO: once a meal is refused (満腹), hunger hearts do not drop for about 1 h.
-  var HUNGER_FREEZE_SEC = 60 * 60;
-  // Awake window after a sleep disturbance. Eric's decision (2026-11-28):
-  // a Digimon woken during sleep stays awake 10 minutes, then sleeps again.
-  // (The exact ROM duration is not published; this is the owner's rule.)
-  var DISTURB_AWAKE_SEC = 10 * 60;
-  var POOP_INTERVAL = 3 * 3600;    // NHOKO ~3 h; Wikimon ~2 h — unverified vs ROM, keep current
-  var INJURY_DEATH = 6 * 3600;
-  var STARVE_DEATH = 12 * 3600;
-  var MAX_INJURIES = 20;
-  var OVERFEED_LOCK = 3600;
-  // v32: no catch-up cap. The whole closed period is simulated on a fixed
-  // 60-second game-time grid (SIM_GRID), so a long close gives exactly the
-  // same result as leaving the app open (same calls, mistakes, poop, sleep,
-  // evolution and death times). 3 days = 4320 cheap steps.
-  var SIM_GRID = 60;
-  // DM20 (Ver.20th) constants: js/devices/dm20/data.js (moved v218).
-  // v218 Phase 1 split: DM20 code lives in js/devices/dm20/. Browser: the
-  // classic <script> already set root[name]. Node tests: require it.
-  function dm20Module(name, rel) {
+  // v218/v219 Phase 1 split: device-specific code lives in js/devices/<line>/.
+  // Browser: the classic <script> already set root[name]. Node tests: require it.
+  function deviceModule(name, rel) {
     if (root[name]) return root[name];
     if (typeof module !== 'undefined' && module.exports && typeof require === 'function') {
       try { return require(rel); } catch (e) { return null; }
     }
     return null;
   }
-  var D20 = dm20Module('Dm20Data', './devices/dm20/data.js') || {};
+  // 1997 Ver.1–5 constants and firmware formulas: js/devices/dm1997/ (moved v219).
+  var D97 = deviceModule('Dm1997Data', './devices/dm1997/data.js') || {};
+  var E97 = deviceModule('Dm1997Engine', './devices/dm1997/engine.js') || {};
+  var CALL_TIMEOUT = D97.CALL_TIMEOUT;
+  var LIGHTS_CALL_TIMEOUT = D97.LIGHTS_CALL_TIMEOUT;
+  var VER1_LIGHTS_CALL_TIMEOUT = D97.VER1_LIGHTS_CALL_TIMEOUT;
+  var BRICK97_LIGHTS_CALL_TIMEOUT = D97.BRICK97_LIGHTS_CALL_TIMEOUT;
+  var HUNGER_FREEZE_SEC = D97.HUNGER_FREEZE_SEC;
+  var DISTURB_AWAKE_SEC = D97.DISTURB_AWAKE_SEC;
+  var POOP_INTERVAL = D97.POOP_INTERVAL;
+  var INJURY_DEATH = D97.INJURY_DEATH;
+  var STARVE_DEATH = D97.STARVE_DEATH;
+  var MAX_INJURIES = D97.MAX_INJURIES;
+  var OVERFEED_LOCK = D97.OVERFEED_LOCK;
+  // v32: no catch-up cap. The whole closed period is simulated on a fixed
+  // 60-second game-time grid (SIM_GRID), so a long close gives exactly the
+  // same result as leaving the app open (same calls, mistakes, poop, sleep,
+  // evolution and death times). 3 days = 4320 cheap steps.
+  var SIM_GRID = 60;
+  // DM20 (Ver.20th) constants: js/devices/dm20/data.js (moved v218).
+  var D20 = deviceModule('Dm20Data', './devices/dm20/data.js') || {};
   // Dm20Engine holds the moved DM20 functions; it gets the 1997 engine
   // helpers it needs through this host (created on first use).
   var dm20CoreInst = null;
   function dm20Core() {
     if (!dm20CoreInst) {
-      var M = dm20Module('Dm20Engine', './devices/dm20/engine.js');
+      var M = deviceModule('Dm20Engine', './devices/dm20/engine.js');
       dm20CoreInst = M.create({
         mon: mon,
         markCount: markCount,
@@ -88,10 +75,10 @@
   var DM20_DP_BY_STAGE = D20.DM20_DP_BY_STAGE;
   var DM20_NAP_SEC = D20.DM20_NAP_SEC;
   var DM20_POOP_CAP = D20.DM20_POOP_CAP;
-  var DP_REFILL_SEC = 8 * 3600;     // 1997: 8 h continuous sleep (NHOKO / Wikimon / DMComm)
-  var POOP_CAP = 8;                  // 1997 firmware: 8th pile injures (measured)
-  var CALLS_CAP = 15;
-  var WIN_SCORE_MAX = 15;
+  var DP_REFILL_SEC = D97.DP_REFILL_SEC;
+  var POOP_CAP = D97.POOP_CAP;
+  var CALLS_CAP = D97.CALLS_CAP;
+  var WIN_SCORE_MAX = D97.WIN_SCORE_MAX;
 
   function now() { return Date.now(); }
 
@@ -242,13 +229,8 @@
     var m = mon(state);
     return !!(m && m.stage !== 'baby1' && m.stage !== 'egg' && !state.dead);
   }
-  // The egg hatches 1 minute after the clock is first set. It does not
-  // hatch at all before that SET. The old 10 was egg lifespanMin, a CARE
-  // placeholder, and it left the egg sitting after a full minute.
-  // v36, Eric's decision (2026-11-28): the 1997 Ver.1 egg hatches 5 minutes
-  // after the clock SET, as the Bandai manual says (「約5分後」, p.1 and p.6).
-  // DM20 and the special lines keep the 1-minute hatch (v100: Ver.2-5 now 5).
-  var VER1_HATCH_MIN = 5;
+  // 1997 egg hatch minutes: js/devices/dm1997/data.js (moved v219).
+  var VER1_HATCH_MIN = D97.VER1_HATCH_MIN;
   function isVer1Brick(state) {
     if (!state || isDm20(state)) return false;
     var m = data.MONSTERS[state.mon];
@@ -263,11 +245,7 @@
     if (!(v >= 1 && v <= 5)) v = Number(state.version);
     return v >= 1 && v <= 5;
   }
-  // v100: Ver.2-5 hatch 5 minutes after the clock SET too. Ver.2 Bandai
-  // manual (「約5分後」, three places) + shared Ver.1/Ver.2 program; Ver.5
-  // real-device video (clock set 5:05:00, hatch 5:10:00). Ver.3/4 follow the
-  // same rule (no source says otherwise except NHOKO's lone 10 min).
-  var BRICK97_HATCH_MIN = VER1_HATCH_MIN;
+  var BRICK97_HATCH_MIN = D97.BRICK97_HATCH_MIN;
   function eggHatchMinutes(state) {
     return is1997Brick(state) ? BRICK97_HATCH_MIN : 1;
   }
@@ -476,20 +454,8 @@
     return false;
   }
 
-  /**
-   * Firmware Perfect die: winScore 0–4 / 5–8 / 9–15 → 1/8, 1/4, 1/2.
-   * Inequality is ASSUMED as `die < 2/4/8` with die in 0..15
-   * (2/16, 4/16, 8/16). The exact 0x0D67 comparison was not re-read.
-   */
-  function rollPerfect(winScore, rng) {
-    var t;
-    var s = winScore || 0;
-    if (s <= 4) t = 2;
-    else if (s <= 8) t = 4;
-    else t = 8;
-    var die = Math.floor((rng || Math.random)() * 16);
-    return die < t;
-  }
+  /* 1997 firmware Perfect die: moved to js/devices/dm1997/engine.js (v219). */
+  var rollPerfect = E97.rollPerfect;
 
   function markCount(results, mark) {
     var n = 0;
@@ -501,29 +467,9 @@
   /* DM20 Adult → Perfect chance: moved to js/devices/dm20/engine.js (v218). */
   function dm20PerfectChance(results) { return dm20Core().dm20PerfectChance(results); }
 
-  /**
-   * Battle injury: (s+1)/16 where s = base + overdose, s in 0..15.
-   * Firmware hole at s === 15: the comparison never hits; no injury.
-   * rng() is 0..1; we use floor(rng*16) as a 0..15 die.
-   */
-  function rollBattleInjury(base, overdose, rng) {
-    var s = (base || 0) + (overdose || 0);
-    if (s > 15) s = 15;
-    if (s === 15) return false;
-    var t = s + 1;
-    return Math.floor((rng || Math.random)() * 16) < t;
-  }
-
-  /**
-   * Boost / enhancement: ⌊max(min(overdoses,4) + strengthHearts − min(CM,4), 0) / 2⌋
-   */
-  function enhancement(state) {
-    if (!state) return 0;
-    var od = Math.min(4, state.proteinPowerUp || 0);
-    var hearts = state.strength || 0;
-    var cm = Math.min(4, state.calls || 0);
-    return Math.floor(Math.max(od + hearts - cm, 0) / 2);
-  }
+  /* 1997 firmware battle-injury roll and boost: moved to js/devices/dm1997/engine.js (v219). */
+  var rollBattleInjury = E97.rollBattleInjury;
+  var enhancement = E97.enhancement;
 
   function rngOf(rngOrOpts) {
     if (typeof rngOrOpts === 'function') return rngOrOpts;
@@ -1195,11 +1141,8 @@
   }
 
   // Energy from every 4th protein.
-  // Ver.1 (JP V1, DMComm "Wrapping"): energy can rise past the default by up
-  // to +9; the protein that would make it default+10 resets it to the default.
-  // Other bricks (DMComm "No overfill", EN V2/V3, JP V4/V5) stop at the default.
-  // JP V2 also wraps per DMComm (v100: applied, same program as Ver.1).
-  var ENERGY_WRAP_AT = 10;
+  // 1997 protein energy wrap: js/devices/dm1997/data.js (moved v219).
+  var ENERGY_WRAP_AT = D97.ENERGY_WRAP_AT;
   function proteinEnergy(state, m) {
     var max = state.dpMax || 0;
     var cur = state.dp || 0;

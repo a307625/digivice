@@ -50,13 +50,13 @@ const cache = (sw.match(/var CACHE = 'digivice-v(\d+)'/) || [])[1];
 const assetV = (html.match(/window\.__ASSET_V = '(\d+)'/) || [])[1];
 ok(!!cache && cache === assetV, 'sw.js CACHE v' + cache + ' matches index.html __ASSET_V ' + assetV);
 
-console.log('4) DM20 split files load before their users');
+console.log('4) dm1997 / DM20 split files load before their users');
 const at = (f) => scripts.indexOf('./' + f);
-['data', 'profiles', 'engine', 'battle'].forEach((n) => {
-  const f = 'js/devices/dm20/' + n + '.js';
+['dm1997', 'dm20'].forEach((dev) => ['data', 'profiles', 'engine', 'battle'].forEach((n) => {
+  const f = 'js/devices/' + dev + '/' + n + '.js';
   ok(at(f) >= 0, f + ' is loaded');
   ok(at(f) < at('js/battle.js') && at(f) < at('js/devices/registry.js') && at(f) < at('js/engine.js'), f + ' loads before battle.js, registry.js and engine.js');
-});
+}));
 
 console.log('5) boot-shell DM20 map = Dm20Profiles.DM20_EGGS');
 const P20 = require(path.join(ROOT, 'js/devices/dm20/profiles.js'));
@@ -78,6 +78,7 @@ browserOrder.forEach((s) => {
 });
 ok(!loadErr, 'every js/ script (except ui.js) loads in order without require' + (loadErr ? ' — ' + loadErr : ''));
 ok(!!(ctx.Dm20Data && ctx.Dm20Profiles && ctx.Dm20Engine && ctx.Dm20Battle), 'Dm20Data / Dm20Profiles / Dm20Engine / Dm20Battle are on window');
+ok(!!(ctx.Dm1997Data && ctx.Dm1997Profiles && ctx.Dm1997Engine && ctx.Dm1997Battle), 'Dm1997Data / Dm1997Profiles / Dm1997Engine / Dm1997Battle are on window');
 if (ctx.Engine && ctx.Battle && ctx.Devices) {
   global.window = global;
   ['js/evolution-data.js', 'js/evolution.js', 'js/save.js', 'js/battle.js', 'js/devices/registry.js', 'js/engine.js'].forEach((f) => require(path.join(ROOT, f)));
@@ -97,6 +98,30 @@ if (ctx.Engine && ctx.Battle && ctx.Devices) {
   eq(ctx.Devices.profileFor({ eggKind: 'corona' }).shell, 'dm20-omega', 'Devices.profileFor DM20 egg → shell');
   eq(ctx.Devices.familyOfEgg('hack'), 'dm20', 'Devices.familyOfEgg DM20');
   eq(Object.keys(ctx.Devices.DM20_EGGS), Object.keys(ND.DM20_EGGS), 'Devices.DM20_EGGS wired');
+  // v219: 1997 split wiring (browser order = Node)
+  const cpu = (B) => [B.start1997CpuBattle('agumon', 'numemon', { initiator: true, enhancement: 1 }, { enhancement: 0 }, 424242),
+    B.resolveBattle('greymon', 'metalgreymon', 99, { initiator: false, enhancement: 2 }, { enhancement: 1 }),
+    B.selfWinChance({ slot: 'C', stage: 'champion' }, { slot: 'J', stage: 'ultimate' }, { initiator: true }, {}),
+    B.initiatorWinsOutOf16('A', 'C', 3), B.build1997CpuHits('loss', 7)];
+  eq(cpu(ctx.Battle), cpu(NB), 'Battle 1997 CPU fight / resolveBattle / win chance wired');
+  eq([ctx.Battle.TABLE.J.C, ctx.Battle.UPSET, ctx.Battle.STAGE_VAL.mega], [14, [0.5, 0.08, 0.02, 0.005], 4], 'Battle.TABLE / UPSET / STAGE_VAL wired');
+  const consts = (E) => ['CALL_TIMEOUT', 'LIGHTS_CALL_TIMEOUT', 'VER1_LIGHTS_CALL_TIMEOUT', 'BRICK97_LIGHTS_CALL_TIMEOUT', 'HUNGER_FREEZE_SEC',
+    'DISTURB_AWAKE_SEC', 'POOP_INTERVAL', 'DP_REFILL_SEC', 'VER1_HATCH_MIN', 'BRICK97_HATCH_MIN'].map((k) => E[k]);
+  eq(consts(ctx.Engine), [1200, 3600, 1200, 1200, 3600, 600, 10800, 28800, 5, 5], 'Engine 1997 constants wired');
+  eq(consts(NE), consts(ctx.Engine), 'Engine 1997 constants: browser order = Node');
+  const rolls = (E) => [0, 4, 5, 8, 9, 15].map((w) => E.rollPerfect(w, () => 0.3)).concat(
+    [0, 7, 14, 15, 20].map((b) => E.rollBattleInjury(b, 0, () => 0.5)),
+    [E.enhancement({ proteinPowerUp: 3, strength: 4, calls: 1 }), E.enhancement(null)]);
+  eq(rolls(ctx.Engine), rolls(NE), 'Engine.rollPerfect / rollBattleInjury / enhancement wired');
+  const life = (E) => { const s = E.defaultState(1); s.clockInitialized = true; s.evoDueAt = E.eggHatchMinutes(s); return [E.eggHatchMinutes(s), E.is1997Brick(s)]; };
+  eq(life(ctx.Engine), [5, true], 'Ver.1 egg hatches 5 min after SET (browser order)');
+  const p3 = ctx.Devices.profileFor({ eggKind: 'ver3' });
+  eq([p3.id, p3.layout === ctx.Devices.dm1997Profile(3).layout ? 'same' : 'diff', p3.layout.glyphFull, p3.layout.lcd.width],
+    ['dm1997-v3', 'same', true, 31.034], 'Devices.profileFor Ver.3 → COLOR glass layout');
+  eq(ctx.Devices.LAYOUT_1997.aspectW, 1494, 'Devices.LAYOUT_1997 wired');
+  const brick = (D) => D.allProfiles().map((q) => q.id).filter((id) => /^dm(1997|20)-/.test(id));
+  eq(brick(ctx.Devices), brick(ND), '1997 / DM20 profile registration order: browser order = Node');
+  eq(brick(ctx.Devices).slice(0, 6), ['dm1997-v1', 'dm1997-v2', 'dm1997-v3', 'dm1997-v4', 'dm1997-v5', 'dm20-zuba'], 'the five 1997 profiles register first, then DM20');
 }
 
 console.log('\n' + passed + ' passed, ' + failed + ' failed');

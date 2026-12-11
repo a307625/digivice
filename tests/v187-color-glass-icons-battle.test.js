@@ -92,7 +92,9 @@ console.log('2) after a fight: BATTLE stays lit, idle count from the end of the 
 
 console.log('3) the COLOR glass: square, exactly the 96x96 picture');
 {
-  const L = (reg.match(/var LAYOUT_1997C = \{[\s\S]*?\n  \};/) || [''])[0];
+  // v219: LAYOUT_1997C / dm1997Profile moved to js/devices/dm1997/profiles.js.
+  const prof97 = read('js/devices/dm1997/profiles.js');
+  const L = (prof97.match(/var LAYOUT_1997C = \{[\s\S]*?\n  \};/) || [''])[0];
   const num = (k, f) => +(L.match(new RegExp(k + ': \\{[^}]*' + f + ': ([0-9.]+)')) || [])[1];
   const G = { l: num('glass', 'left') * 13.34, t: num('glass', 'top') * 9.26, w: num('glass', 'width') * 13.34, h: num('glass', 'height') * 9.26 };
   near(G.w, 424, 0.1, 'glass width 424 shell px'); near(G.h, 424, 0.1, 'glass height 424 shell px (square, like both photos)');
@@ -110,7 +112,7 @@ console.log('3) the COLOR glass: square, exactly the 96x96 picture');
   });
   // v218: dm20Profile moved to js/devices/dm20/profiles.js; registry passes its LAYOUT_1997 in.
   const dm20Prof = read('js/devices/dm20/profiles.js');
-  ok(/layout: LAYOUT_1997C,/.test(reg) && /function dm20Profile[\s\S]*?P20\.dm20Profile\(shell, eggKind, LAYOUT_1997\)/.test(reg) &&
+  ok(/function dm1997Profile\(ver\) \{[\s\S]*?layout: LAYOUT_1997C,/.test(prof97) && /var LAYOUT_1997C = P97\.LAYOUT_1997C;/.test(reg) && /function dm20Profile[\s\S]*?P20\.dm20Profile\(shell, eggKind, LAYOUT_1997\)/.test(reg) &&
     /function dm20Profile\(shell, eggKind, LAYOUT_1997\)[\s\S]*?layout: LAYOUT_1997,/.test(dm20Prof), 'Ver.1-5 use the COLOR glass; DM20 keeps its layout');
   // drawing: square picture on the dots; edge pixels cover the integer-fit gap
   const H = require('./tools/screen97-harness.js');
@@ -164,7 +166,7 @@ console.log('4) build: one number everywhere');
 {
   const cache = (sw.match(/var CACHE = '([^']+)'/) || [])[1];
   const v = (html.match(/window\.__ASSET_V = '(\d+)'/) || [])[1];
-  eq(cache, 'digivice-v218', 'cache bumped to digivice-v218');
+  eq(cache, 'digivice-v219', 'cache bumped to digivice-v219');
   eq('digivice-v' + v, cache, 'image ?v= build == cache');
 }
 console.log('\n' + passed + ' passed, ' + failed + ' failed');

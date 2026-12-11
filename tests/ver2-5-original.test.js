@@ -55,7 +55,9 @@ for (const v of [1, 2, 3, 4, 5]) {
 }
 {
   const src = fs.readFileSync(path.join(ROOT, 'js/engine.js'), 'utf8');
-  ok(/var DISTURB_AWAKE_SEC = 10 \* 60;/.test(src), 'all 1997 versions: a woken pet stays awake 10 min, then sleeps again');
+  // v219: the 1997 constants moved to js/devices/dm1997/data.js (engine.js reads them from there).
+  const data97 = fs.readFileSync(path.join(ROOT, 'js/devices/dm1997/data.js'), 'utf8');
+  ok(/var DISTURB_AWAKE_SEC = 10 \* 60;/.test(data97) && /var DISTURB_AWAKE_SEC = D97\.DISTURB_AWAKE_SEC;/.test(src), 'all 1997 versions: a woken pet stays awake 10 min, then sleeps again');
   ok(/return is1997Brick\(state\) \? BRICK97_LIGHTS_CALL_TIMEOUT : LIGHTS_CALL_TIMEOUT;/.test(src), 'lights timer keyed on the 1997 line');
   const dm = Engine.defaultState(1, 'zuba');
   ok(!Engine.is1997Brick(dm), 'a special / DM20 egg is not a 1997 brick');

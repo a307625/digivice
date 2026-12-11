@@ -14,6 +14,8 @@ function eq(a, b, m) { ok(JSON.stringify(a) === JSON.stringify(b), m); }
 const root = path.join(__dirname, '..');
 const ctx = vm.createContext({ globalThis: {} });
 vm.runInContext(fs.readFileSync(path.join(root, 'js/evolution-data.js'), 'utf8'), ctx);
+// v219: 1997 battle maths moved to js/devices/dm1997/battle.js (loaded before battle.js, as in index.html).
+vm.runInContext(fs.readFileSync(path.join(root, 'js/devices/dm1997/battle.js'), 'utf8'), ctx);
 vm.runInContext(fs.readFileSync(path.join(root, 'js/battle.js'), 'utf8'), ctx);
 const B = ctx.Battle || (ctx.globalThis && ctx.globalThis.Battle);
 const ui = fs.readFileSync(path.join(root, 'js/ui.js'), 'utf8');
