@@ -597,7 +597,10 @@
     return { a: 0, b: 0, c: 0, total: 0, main: 'A' };
   }
 
-  function scaleHp(rawHp) {
+  function scaleHp(rawHp, stage) {
+    if (root.LinkStats && typeof root.LinkStats.calcBattleHp === 'function') {
+      return root.LinkStats.calcBattleHp(rawHp, stage);
+    }
     var v = rawHp | 0;
     if (v <= 0) return 0;
     return Math.max(1, Math.round(v * BATTLE_HP_SCALE));
@@ -620,8 +623,8 @@
     local.hitsB = [false, false, false, false];
     local.frozen = [null, null, null, null];
     local.pendingFinalRound = false;
-    local.maxHpA = scaleHp(room.a.hp);
-    local.maxHpB = scaleHp(room.b.hp);
+    local.maxHpA = scaleHp(room.a.hp, room.a.stage);
+    local.maxHpB = scaleHp(room.b.hp, room.b.stage);
     local.hpA = local.maxHpA;
     local.hpB = local.maxHpB;
     local.hpHistA = [local.maxHpA, local.maxHpA, local.maxHpA, local.maxHpA];
@@ -668,9 +671,17 @@
         ? root.LinkStats.pairBonus(prev2Frozen && prev2Frozen.b, prevFrozen && prevFrozen.b, kb)
         : 0;
 
-      var prevA = (n > 0 && local.frozen && local.frozen[n - 1]) ? local.frozen[n - 1].a : null;
-      var prevB = (n > 0 && local.frozen && local.frozen[n - 1]) ? local.frozen[n - 1].b : null;
       var seed = room.seed | 0;
+
+      /* Post-KO lock: once either side hit 0 HP in an earlier round, later rounds deal no damage.
+         The round was already frozen above, so both sides keep identical round records. */
+      if (local.hpA <= 0 || local.hpB <= 0) {
+        local.hpHistA[n] = local.hpA;
+        local.hpHistB[n] = local.hpB;
+        local.hitsA[n] = false;
+        local.hitsB[n] = false;
+        continue;
+      }
 
       var resA = (root.LinkStats && typeof root.LinkStats.swingWithMechanics === 'function')
         ? root.LinkStats.swingWithMechanics(ka, {
@@ -682,7 +693,7 @@
             atkMaxHp: local.maxHpA,
             defHp: local.hpB,
             defMaxHp: local.maxHpB,
-            defMash: prevB && prevB.total ? prevB.total : 0
+            defMash: kb && kb.total ? kb.total : 0
           }, seed, n, 'a', bonusA)
         : { dmg: (root.LinkStats && typeof root.LinkStats.swing === 'function')
             ? root.LinkStats.swing(ka, room.a.atk, room.b.ev, room.a.attr, room.b.attr, seed, n, 'a', bonusA) : 1 };
@@ -697,7 +708,7 @@
             atkMaxHp: local.maxHpB,
             defHp: local.hpA,
             defMaxHp: local.maxHpA,
-            defMash: prevA && prevA.total ? prevA.total : 0
+            defMash: ka && ka.total ? ka.total : 0
           }, seed, n, 'b', bonusB)
         : { dmg: (root.LinkStats && typeof root.LinkStats.swing === 'function')
             ? root.LinkStats.swing(kb, room.b.atk, room.a.ev, room.b.attr, room.a.attr, seed, n, 'b', bonusB) : 1 };
@@ -788,8 +799,8 @@
     if (!local) {
       side = data.a.code === code ? 'a' : 'b';
       var existing = data.pulse && data.pulse[otherSide()];
-      var maxHpA = scaleHp(data.a.hp);
-      var maxHpB = scaleHp(data.b.hp);
+      var maxHpA = scaleHp(data.a.hp, data.a.stage);
+      var maxHpB = scaleHp(data.b.hp, data.b.stage);
       local = {
         mash: [freshMashBucket(), freshMashBucket(), freshMashBucket(), freshMashBucket()],
         keys: [null, null, null, null],
@@ -996,8 +1007,8 @@
     var now = Date.now();
     var hasOutcome = !!(room.outcome && (room.outcome.winner === 'a' || room.outcome.winner === 'b'));
     var ms = rawMs;
-    var myMaxHp = (side === 'a' ? local.maxHpA : local.maxHpB) || scaleHp(me.hp);
-    var oppMaxHp = (side === 'a' ? local.maxHpB : local.maxHpA) || scaleHp(opp.hp);
+    var myMaxHp = (side === 'a' ? local.maxHpA : local.maxHpB) || scaleHp(me.hp, me.stage);
+    var oppMaxHp = (side === 'a' ? local.maxHpB : local.maxHpA) || scaleHp(opp.hp, opp.stage);
     var myHp = Math.max(0, (side === 'a' ? local.hpA : local.hpB) | 0);
     var oppHp = Math.max(0, (side === 'a' ? local.hpB : local.hpA) | 0);
 

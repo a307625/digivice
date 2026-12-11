@@ -120,6 +120,37 @@
   var BEATS = { vaccine: 'virus', virus: 'data', data: 'vaccine' };
   var STAGE_RANK = { rookie: 1, champion: 2, ultimate: 3, mega: 4, super: 5 };
 
+  /* v220: tiered link-battle HP. Soft floor keeps 80% of the raised value, 20% pulled to the stage average. */
+  var STAGE_HP_MULT = { rookie: 2.35, champion: 1.65, ultimate: 1.45, mega: 1.00, super: 1.00 };
+  var STAGE_AVG_HP = (function () {
+    var sum = {};
+    var cnt = {};
+    var id, b, st;
+    for (id in BANDS) {
+      if (!Object.prototype.hasOwnProperty.call(BANDS, id)) continue;
+      b = BANDS[id];
+      st = b.stage;
+      if (!st || !b.hp) continue;
+      sum[st] = (sum[st] || 0) + (b.hp[0] + b.hp[1]) / 2;
+      cnt[st] = (cnt[st] || 0) + 1;
+    }
+    var avg = {};
+    for (st in sum) {
+      if (Object.prototype.hasOwnProperty.call(sum, st)) avg[st] = sum[st] / cnt[st];
+    }
+    return avg;
+  })();
+
+  function calcBattleHp(rawHp, stage) {
+    var v = rawHp | 0;
+    if (v <= 0) return 0;
+    if (stage && Object.prototype.hasOwnProperty.call(STAGE_HP_MULT, stage) &&
+        Object.prototype.hasOwnProperty.call(STAGE_AVG_HP, stage)) {
+      return Math.max(10, Math.round((v * 0.8 + STAGE_AVG_HP[stage] * 0.2) * STAGE_HP_MULT[stage]));
+    }
+    return Math.max(1, Math.round(v * 1.5));
+  }
+
   function maxLevel(start, cap) {
     var d = (cap | 0) - (start | 0);
     if (d <= 0) return 0;
@@ -401,6 +432,11 @@
           return { dmg: 0, dodged: true, crit: false };
         }
       }
+    } else if (defDesp.active) {
+      /* C key stays 100% undodgeable unless the defender is desperate; then it eats half the desperate dodge. */
+      if (dodgeRoll(seed, round, attacker) < Math.floor((defDesp.bonusDodge * 0.5) * 4294967296)) {
+        return { dmg: 0, dodged: true, crit: false };
+      }
     }
 
     var baseDmg = hit(move, ctx.atk, effEv, ctx.attr, ctx.foeAttr, bonus);
@@ -421,6 +457,9 @@
 
   var api = {
     BANDS: BANDS,
+    STAGE_HP_MULT: STAGE_HP_MULT,
+    STAGE_AVG_HP: STAGE_AVG_HP,
+    calcBattleHp: calcBattleHp,
     maxLevel: maxLevel,
     statAt: statAt,
     points: points,
