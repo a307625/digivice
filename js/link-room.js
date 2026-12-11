@@ -192,21 +192,6 @@
     return list;
   }
 
-  function publishRoomList(activeRooms) {
-    if (!hooks.onList) return;
-    var rows = activeRooms.map(function (r, idx) {
-      var roomNo = '第 ' + (idx + 1) + ' 房';
-      var isFull = !!(r.b && r.b.code);
-      var label = roomNo + '：' + (r.a.name || r.a.code) + (isFull ? ' VS ' + (r.b.name || r.b.code) : '');
-      return {
-        code: r.id,
-        name: label,
-        statusText: isFull ? '對戰中' : '等待第 2 位玩家加入...'
-      };
-    });
-    hooks.onList(rows);
-  }
-
   function matchmake(tree) {
     if (!tree || !opened || fightStarted || pairing) return;
     var active = sortedActiveRooms(tree);
@@ -683,13 +668,42 @@
         ? root.LinkStats.pairBonus(prev2Frozen && prev2Frozen.b, prevFrozen && prevFrozen.b, kb)
         : 0;
 
+      var prevA = (n > 0 && local.frozen && local.frozen[n - 1]) ? local.frozen[n - 1].a : null;
+      var prevB = (n > 0 && local.frozen && local.frozen[n - 1]) ? local.frozen[n - 1].b : null;
       var seed = room.seed | 0;
-      var da = (root.LinkStats && typeof root.LinkStats.swing === 'function')
-        ? root.LinkStats.swing(ka, room.a.atk, room.b.ev, room.a.attr, room.b.attr, seed, n, 'a', bonusA)
-        : 1;
-      var db = (root.LinkStats && typeof root.LinkStats.swing === 'function')
-        ? root.LinkStats.swing(kb, room.b.atk, room.a.ev, room.b.attr, room.a.attr, seed, n, 'b', bonusB)
-        : 1;
+
+      var resA = (root.LinkStats && typeof root.LinkStats.swingWithMechanics === 'function')
+        ? root.LinkStats.swingWithMechanics(ka, {
+            atk: room.a.atk,
+            foeEv: room.b.ev,
+            attr: room.a.attr,
+            foeAttr: room.b.attr,
+            atkHp: local.hpA,
+            atkMaxHp: local.maxHpA,
+            defHp: local.hpB,
+            defMaxHp: local.maxHpB,
+            defMash: prevB && prevB.total ? prevB.total : 0
+          }, seed, n, 'a', bonusA)
+        : { dmg: (root.LinkStats && typeof root.LinkStats.swing === 'function')
+            ? root.LinkStats.swing(ka, room.a.atk, room.b.ev, room.a.attr, room.b.attr, seed, n, 'a', bonusA) : 1 };
+
+      var resB = (root.LinkStats && typeof root.LinkStats.swingWithMechanics === 'function')
+        ? root.LinkStats.swingWithMechanics(kb, {
+            atk: room.b.atk,
+            foeEv: room.a.ev,
+            attr: room.b.attr,
+            foeAttr: room.a.attr,
+            atkHp: local.hpB,
+            atkMaxHp: local.maxHpB,
+            defHp: local.hpA,
+            defMaxHp: local.maxHpA,
+            defMash: prevA && prevA.total ? prevA.total : 0
+          }, seed, n, 'b', bonusB)
+        : { dmg: (root.LinkStats && typeof root.LinkStats.swing === 'function')
+            ? root.LinkStats.swing(kb, room.b.atk, room.a.ev, room.b.attr, room.a.attr, seed, n, 'b', bonusB) : 1 };
+
+      var da = resA.dmg;
+      var db = resB.dmg;
       local.hpB = Math.max(0, local.hpB - da);
       local.hpA = Math.max(0, local.hpA - db);
       local.hpHistA[n] = local.hpA;

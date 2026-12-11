@@ -310,6 +310,115 @@
     return ((seed || 0) % 2 === 0) ? 'a' : 'b';
   }
 
+  /* 1. 殘血連打加成：HP < 50% 時同時增加「額外傷害」與「額外閃避率」 */
+  function desperateMashBonus(hp, maxHp, mashTotal) {
+    var cur = Math.max(0, hp | 0);
+    var max = Math.max(1, maxHp | 0);
+    var mash = Math.max(0, mashTotal | 0);
+    var threshold = 0.5; // 4回合制改為 50% 觸發，避免直接被秒跳過殘血期
+    if (cur <= 0 || (cur / max) >= threshold) {
+      return { active: false, bonusDmg: 0, bonusDodge: 0 };
+    }
+    var urgency = (threshold - (cur / max)) / threshold; // 0 ~ 1
+    var steps = Math.min(4, Math.floor(mash / 4));
+    return {
+      active: true,
+      bonusDmg: 1 + steps + Math.round(urgency * 2),
+      bonusDodge: Math.min(0.24, 0.06 + steps * 0.025 + urgency * 0.05)
+    };
+  }
+
+  /* 2. 連擊達標才觸發剋制 / 強化：連擊越多，剋制倍率、連擊倍率與破防越高 */
+  function comboThresholdBoost(mashTotal, attr, foeAttr, threshold) {
+    var limit = threshold || 12;
+    var mash = Math.max(0, mashTotal | 0);
+    if (mash < limit) {
+      return {
+        unlocked: false,
+        attrScale: 1,
+        comboScale: 1,
+        evBreak: 0
+      };
+    }
+
+    // 超過門檻的連擊數（例如達標 12 下後，打到 24 下時 over = 12）
+    var over = mash - limit;
+
+    // 連擊越多，基礎連擊倍率越高：每多 1 下 +0.015，最高 +0.30（1.30x）
+    var comboBonus = Math.min(0.30, over * 0.015);
+    var comboScale = Number((1 + comboBonus).toFixed(4));
+
+    // 若有屬性剋制，額外再隨連擊上升：基礎 1.15x，每多 1 下再 +0.02，最高額外 +0.35（最高 1.50x）
+    var hasAdv = !!attr && beats(attr, foeAttr);
+    var advBonus = hasAdv ? (0.15 + Math.min(0.35, over * 0.02)) : 0;
+    var attrScale = Number((1 + advBonus).toFixed(4));
+
+    // 破防（降低對手閃避）也隨連擊數上升：基礎 1，每 4 下額外 +1，最高減 5 點閃避
+    var evBreak = Math.min(5, 1 + Math.floor(over / 4));
+
+    return {
+      unlocked: true,
+      attrScale: attrScale,
+      comboScale: comboScale,
+      evBreak: evBreak
+    };
+  }
+
+  /* 3. 有條件拉高暴擊率（最高封頂 30% = 0.3） */
+  function conditionalCritRate(mashTotal, isDesperate, threshold) {
+    var limit = threshold || 12;
+    var mash = Math.max(0, mashTotal | 0);
+    var rate = 0;
+    if (mash >= limit) rate += 0.15;
+    if (isDesperate) rate += 0.15;
+    return Math.min(0.3, Number(rate.toFixed(4)));
+  }
+
+  function critRoll(seed, round, attacker) {
+    var x = (seed | 0) >>> 0;
+    x ^= Math.imul(round | 0, 0x517cc1b7);
+    x ^= attacker === 'b' ? 0x9e3779b9 : 0x85ebca6b;
+    x = Math.imul(x ^ (x >>> 15), 0x2c1b3c6d);
+    x = Math.imul(x ^ (x >>> 12), 0x297a2d39);
+    return ((x ^ (x >>> 15)) >>> 0) / 4294967296;
+  }
+
+  /* 整合單次攻擊：回傳最終傷害與是否暴擊 */
+  function swingWithMechanics(move, ctx, seed, round, attacker, bonus) {
+    var m = normalizeMove(move);
+    var atkDesp = desperateMashBonus(ctx.atkHp, ctx.atkMaxHp, m.total);
+    var defDesp = desperateMashBonus(ctx.defHp, ctx.defMaxHp, ctx.defMash || 0);
+    var combo = comboThresholdBoost(m.total, ctx.attr, ctx.foeAttr, 16);
+
+    var effEv = Math.max(0, (ctx.foeEv | 0) - combo.evBreak);
+    var power = strikePower(move, ctx.atk, ctx.attr, ctx.foeAttr, bonus);
+    if (power != null) {
+      var span = power + effEv;
+      if (span > 0) {
+        var baseDodge = Math.min(0.32, effEv / span);
+        var totalDodge = Math.min(0.85, baseDodge + (defDesp.active ? defDesp.bonusDodge : 0));
+        if (dodgeRoll(seed, round, attacker) < Math.floor(totalDodge * 4294967296)) {
+          return { dmg: 0, dodged: true, crit: false };
+        }
+      }
+    }
+
+    var baseDmg = hit(move, ctx.atk, effEv, ctx.attr, ctx.foeAttr, bonus);
+    var scaledDmg = Math.round(baseDmg * combo.attrScale * combo.comboScale);
+    if (combo.unlocked && beats(ctx.attr, ctx.foeAttr)) {
+      scaledDmg = Math.max(baseDmg + 1, scaledDmg);
+    }
+    if (atkDesp.active) {
+      scaledDmg += atkDesp.bonusDmg;
+    }
+
+    var critRate = conditionalCritRate(m.total, atkDesp.active, 16);
+    var isCrit = critRate > 0 && critRoll(seed, round, attacker) < critRate;
+    var finalDmg = Math.max(1, isCrit ? Math.round(scaledDmg * 1.4) : scaledDmg);
+
+    return { dmg: finalDmg, dodged: false, crit: isCrit };
+  }
+
   var api = {
     BANDS: BANDS,
     maxLevel: maxLevel,
@@ -324,6 +433,10 @@
     swing: swing,
     beats: beats,
     tiebreak: tiebreak,
+    desperateMashBonus: desperateMashBonus, 
+    comboThresholdBoost: comboThresholdBoost, 
+    conditionalCritRate: conditionalCritRate, 
+    swingWithMechanics: swingWithMechanics,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.LinkStats = api;
