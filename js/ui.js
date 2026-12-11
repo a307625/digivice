@@ -80,16 +80,6 @@
       playPose(ok ? 'happy' : 'angry', ms);
     }, delay);
   }
-  /* DM20 (Ver.20th) single training + single battle charge (v32).
-     Bandai manual: the Digimon shows "!" and THEN you mash A; B does not
-     count. Timed in real milliseconds (v31 counted rAF frames, so the window
-     doubled to ~6.7 s when iOS throttled to 30 fps). Durations are not
-     published: READY / WINDOW are PLACEHOLDER; battle charge 3 s follows the
-     manual's "After 3 seconds, the battle will start" (tag charge). */
-  var DM20_READY_MS = 800;
-  var DM20_TRAIN_WINDOW_MS = 3000;
-  var DM20_CHARGE_MS = 3000;
-  var DM20_RESULT_MS = 1400;
   var charge = { on: false };
   var evoFx = { t: 0, from: '', to: '' };
   var battleFx = { t: 0, foe: '', result: '', active: false };
@@ -2000,8 +1990,8 @@
     var fr = train.done
       ? (train.success ? 'happy' : ((animTick() % 2) ? 'angry' : 'idle0'))
       : ((animTick() % 2) ? 'train1' : 'train0');
-    if (mode === 'wall') { drawDm20Wall(); return; }
-    if (mode === 'tag') { drawDm20Tag(); return; }
+    if (mode === 'wall') { if (dm20Ui()) dm20Ui().drawWall(dm20Host()); return; }
+    if (mode === 'tag') { if (dm20Ui()) dm20Ui().drawTag(dm20Host()); return; }
     // Monster on the left. The minigame is drawn after it so the bar,
     // number, and HI/LO stay readable instead of disappearing under the sprite.
     if (mode === 'highlow') { drawVer1Train(); return; }
@@ -2652,77 +2642,6 @@
     ctx.fillStyle = INK;
     for (var i = 0; i < h; i++) if (i % 2 === 0 || i === h - 1) ctx.fillRect(x, fy(15 - i), 2 * DOT, DOT);
   }
-  function drawWallTier(tier) {
-    // 0 untouched, 1 half-broken, 2 wrecked, 3 destroyed (NHOKO Ver.20th table).
-    if (tier >= 3) { blitItem('hit', fx(16), fy(0), ITEM); return; }
-    var keepRows = tier === 2 ? 5 : tier === 1 ? 10 : 16;
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(fx(16), fy(16 - keepRows), 16 * DOT, keepRows * DOT);
-    ctx.clip();
-    blitItem('wall', fx(16), fy(0), ITEM);
-    ctx.restore();
-  }
-  function drawDm20Wall() {
-    var I = items();
-    var now = Date.now();
-    if (train.phase === 'ready') {
-      blitMon(state.mon, fx(0), fy(0), MON, (animTick() % 2) ? 'idle1' : 'idle0', true);
-      drawWallTier(0);
-      return;
-    }
-    if (train.phase === 'go') {
-      blitMon(state.mon, fx(0), fy(0), MON, (animTick() % 2) ? 'train1' : 'train0', true);
-      drawBang(fx(13), fy(1));
-      drawPowerBar(fx(17), train.presses, 13);
-      drawWallTier(0);
-      return;
-    }
-    // result: shot flies, then the wall state stays up
-    var u = Math.min(1, (now - train.doneAt) / 500);
-    var face = u < 1 ? 'attack' : (train.tier >= 2 ? 'happy' : ((animTick() % 2) ? 'angry' : 'idle0'));
-    var dy = (face === 'happy' && (animTick() % 2) === 1) ? -DOT : 0;
-    blitMon(state.mon, fx(0), fy(0) + dy, MON, face, true);
-    if (u < 1 && train.tier > 0) blitItem('shot', fx(12) + (fx(20) - fx(12)) * u, fy(4), ITEM, false);
-    drawWallTier(u < 1 ? 0 : train.tier);
-  }
-  function drawDm20Tag() {
-    // Bandai: tag training is just the two Digimon already on the 32×16 glass.
-    // Each cell is 16 dots, so they sit on the two halves and nothing else is
-    // drawn on top. The one you fire is on the right; the other blocks.
-    // A high block uses the guard's attack cell, a low block its idle cell.
-    var high = (train.pattern || 'A').charAt(Math.min(4, train.shot || 0)) === 'A';
-    var hop = (animTick() % 2) === 1;
-    var guardFr = train.done ? (train.success ? 'hurt' : 'happy') : (high ? 'attack' : 'idle0');
-    var shotFr = train.done ? (train.success ? 'happy' : (hop ? 'angry' : 'idle0')) : 'attack';
-    var guardId = train.guard || state.mon;
-    var shotId = train.shooter || state.mon;
-    var guardDy = (guardFr === 'happy' && hop) ? -DOT : 0;
-    var shotDy = (shotFr === 'happy' && hop) ? -DOT : 0;
-    blitMon(guardId, fx(0), fy(0) + guardDy, MON, guardFr, false);
-    blitMon(shotId, fx(16), fy(0) + shotDy, MON, shotFr, true);
-  }
-
-  function drawMeterStops(x, idx) {
-    for (var i = 0; i < 4; i++) {
-      ctx.fillStyle = i === idx ? INK : 'rgba(30, 36, 28, 0.35)';
-      ctx.fillRect(x, fy(12 - i * 3), 2 * DOT, DOT);
-    }
-  }
-
-  function drawCharge() {
-    lcdBg();
-    if (!state) return;
-    var mashing = charge.phase === 'go' || charge.phase === 'meter';
-    blitMon(state.mon, fx(0), fy(0), MON, mashing ? ((animTick() % 2) ? 'train1' : 'train0') : 'idle0', true);
-    if (charge.tag && charge.phase === 'meter') {
-      drawMeterStops(fx(17), charge.meterIdx || 0);
-    } else if (charge.phase === 'go') {
-      drawBang(fx(13), fy(1));
-      drawPowerBar(fx(17), charge.presses, charge.tag ? 12 : 11);
-    }
-    if (charge.foe) blitMon(charge.foe, fx(20), fy(0), MON, 'idle0', false);
-  }
 
   /* v96 (1997): no cream wash (a B/W or DMC LCD cannot show a translucent
      layer). Evolution plays the old and new forms alternating at 2 Hz, then
@@ -3145,24 +3064,6 @@
     '###..#.###...####...####..###.##',
     '##......#.....##.....##....#...#'
   ];
-  var BATTLE_BANNER_DM20 = [
-    '..####..#####.###.#####.####.##.',
-    '...##....###...#...###...##..#..',
-    '..........#.........#....#......',
-    '................................',
-    '..###...##..###.###..#....####..',
-    '..####.####.###.###..#....####..',
-    '..#..#.#..#..#...#...#....#.....',
-    '..####.#..#..#...#...#....###...',
-    '..####.####..#...#...#....###...',
-    '..#..#.#..#..#...#...#....#.....',
-    '..####.#..#..#...#...####.####..',
-    '..###..#..#..#...#...####.####..',
-    '................................',
-    '....#......#......#.............',
-    '...##.#...###....###....##...#..',
-    '..######.#####..#####..####.###.'
-  ];
   function drawBattle1997(fxOverride) {
     var fxData = fxOverride || battleFx;
     var self = state && state.mon;
@@ -3356,60 +3257,6 @@
     }
   }
 
-  function drawHpTicks(x, y, hp, maxHp) {
-    var i;
-    for (i = 0; i < maxHp; i++) {
-      ctx.fillStyle = i < hp ? INK : 'rgba(30, 36, 28, 0.28)';
-      ctx.fillRect(x + i * DOT, y, DOT - 1, DOT - 1);
-    }
-  }
-
-  /* 20th brick: both sides share one HP gauge (single is 10 ticks).
-     Each log step is one shot. Even frames fly, odd frames land. */
-  function drawDm20Battle() {
-    var self = state && state.mon;
-    var log = battleFx.log || [];
-    var hpMax = battleFx.hpMax || 10;
-    var idx = Math.floor(battleFx.t / 2);
-    var landed = (battleFx.t % 2) === 1;
-    var done = Math.min(log.length, landed ? idx + 1 : idx);
-    var selfHp = hpMax, foeHp = hpMax;
-    if (done > 0) {
-      selfHp = log[done - 1].selfHp;
-      foeHp = log[done - 1].foeHp;
-    }
-    var cur = idx < log.length ? log[idx] : null;
-    var over = idx >= log.length;
-    var selfFr = 'idle0', foeFr = 'idle0';
-    var selfDy = 0, foeDy = 0;
-    if (over) {
-      var hop = (animTick() % 2) === 1;
-      if (battleFx.result === 'win') { selfFr = 'happy'; if (hop) selfDy = -DOT; foeFr = hop ? 'angry' : 'idle0'; }
-      else { foeFr = 'happy'; if (hop) foeDy = -DOT; selfFr = hop ? 'angry' : 'idle0'; }
-    } else if (cur) {
-      var selfAtk = cur.side === 'self';
-      if (selfAtk) { selfFr = 'attack'; foeFr = (landed && cur.hit) ? 'hurt' : 'idle0'; }
-      else { foeFr = 'attack'; selfFr = (landed && cur.hit) ? 'hurt' : 'idle0'; }
-    }
-    if (hpMax <= 10) {
-      drawHpTicks(fx(0), fy(0), selfHp, hpMax);
-      drawHpTicks(fx(32 - hpMax), fy(0), foeHp, hpMax);
-    }
-    blitMon(self, fx(0), fy(0) + selfDy, MON, selfFr, true);
-    blitMon(battleFx.foe, fx(16), fy(0) + foeDy, MON, foeFr, false);
-    if (cur && !over) {
-      var fromRight = cur.side !== 'self';
-      var u = landed ? 0.85 : 0.35;
-      var shooter = fromRight ? battleFx.foe : self;
-      drawShot(fromRight, u, 6, shooter);
-      if (cur.dmg >= 3) drawShot(fromRight, u * 0.65, 9, shooter);
-      if (landed && cur.hit) {
-        var I2 = items();
-        if (I2 && I2.drawNumber) I2.drawNumber(ctx, cur.dmg, fx(fromRight ? 6 : 18), fy(8), ITEM, 0);
-      }
-    }
-  }
-
   var linkCountdownShown = null;
   var linkFightStarted = false;
   var linkStartTimer = null;
@@ -3504,215 +3351,6 @@
     }, remainMs);
   }
 
-  // 20週年連線對戰底部 10 格血條：
-  // - 共 10 格（前 9 格為 2x2，第 10 格為 3x2），每格之間隔 1 格（stride = 3）
-  // - 離底部 1 格：佔用 row 13..14（高度 2 * DOT，row 15 留空）
-  // - 格子顏色暫定紅色（#d92b2b），保留扣血兩下閃爍邏輯
-  function drawDm20LinkHpBar(prevSegs, postSegs, holdMs) {
-    console.log('drawDm20LinkHpBar', prevSegs, postSegs, holdMs);
-    var totalSegs = 10;
-    var stride = 3;      // 每格起點間隔
-    var startCol = 1;    // col 1..30（第 10 格為 3 欄：col 28..30）
-    var topY = fy(13);   // 離底部 1 格（row 15 留空，row 13..14 為 2 列高）
-    var barH = 2 * DOT;
-    var skewDx = -DOT;   // 斜向另一邊（下排往左偏移 1 格）
-    var barColor = '#d92b2b';
-
-    var safePrev = Math.max(0, Math.min(totalSegs, Number(prevSegs) || 0));
-    var safePost = Math.max(0, Math.min(totalSegs, Number(postSegs) || 0));
-
-    // 扣血閃爍兩下：holdMs (0..1000ms) 每 250ms 一拍 -> beat 0, 2 顯示扣血前格數；beat 1, 3 顯示扣血後格數
-    var blinkOn = false;
-    if (typeof holdMs === 'number' && holdMs >= 0 && holdMs < 1000 && safePrev > safePost) {
-      var beat = Math.floor(holdMs / 250);
-      blinkOn = (beat === 0 || beat === 2);
-    }
-    var activeSegs = blinkOn ? safePrev : safePost;
-
-    // 從左邊開始扣：左側 lostSegs 格為空，右側 activeSegs 格為實心
-    var lostSegs = totalSegs - activeSegs;
-
-    function drawSlantedCell(x, y, w, h, dx, fillStyle, strokeStyle) {
-      ctx.beginPath();
-      ctx.moveTo(x, y);                 // 左上
-      ctx.lineTo(x + w, y);             // 右上
-      ctx.lineTo(x + w + dx, y + h);    // 右下
-      ctx.lineTo(x + dx, y + h);        // 左下
-      ctx.closePath();
-
-      if (fillStyle) {
-        ctx.fillStyle = fillStyle;
-        ctx.fill();
-      }
-      if (strokeStyle) {
-        ctx.strokeStyle = strokeStyle;
-        ctx.lineWidth = Math.max(1, Math.round(DOT * 0.25));
-        ctx.stroke();
-      }
-    }
-
-    ctx.save();
-
-    for (var i = 0; i < totalSegs; i++) {
-      var col = startCol + i * stride;
-      var cellCols = (i === totalSegs - 1) ? 3 : 2; // 前 9 格 2 欄，最後 1 格 3 欄
-      var x = fx(col);
-      var w = cellCols * DOT;
-      var filled = i >= lostSegs;
-
-      if (filled) {
-        // 實心斜方格
-        drawSlantedCell(x, topY, w, barH, skewDx, barColor, null);
-      }
-      // 空血格不畫填充也不畫邊框，保持完全空白
-    }
-
-    ctx.restore();
-  }
-
-  function renderDm20LinkFrame(v) {
-    var self = state && state.mon;
-    var foe = v.oppSpecies || (battleFx && battleFx.foe) || 'gabumon';
-    var ms = v.ms || 0;
-    var effectiveWon = linkEnded ? !!linkResultWon : !!v.won;
-    var hasDecidedResult = !!(v.outcomeReady || linkEnded || v.done);
-    var win = hasDecidedResult && effectiveWon;
-    var loss = hasDecidedResult && !effectiveWon;
-    var ph = battle97Phase(ms, win, loss);
-
-    var syncHits = Array.isArray(v.hits) ? v.hits.slice(0, 4) : [false, false, false, false];
-    while (syncHits.length < 4) syncHits.push(false);
-    if (loss) syncHits[3] = true;
-
-    lcdBg();
-
-    // 1. 開場 Banner 使用 20 週年專屬點陣圖
-    if (ph === 'banner') {
-      drawDots(BATTLE_BANNER_DM20, 0, 0);
-      return;
-    }
-
-    // 2. Intro / VS / Ready / Result 階段完全沿用 1997 版節拍與演出
-    if (ph === 'vs' || ph === 'intro' || ph === 'ready' || ph === 'result' || (ph === 'hold' && ms >= 23500)) {
-      drawBattle1997({
-        t: Math.floor(ms / 500),
-        ms: ms,
-        foe: foe,
-        result: hasDecidedResult ? (effectiveWon ? 'win' : 'loss') : '',
-        hits: syncHits,
-        dodged: syncHits.map(function (h, idx) {
-          return (idx === 3 && loss) ? false : (h === false);
-        }),
-        active: true
-      });
-      return;
-    }
-
-    // 3. 四回合交鋒（7500ms ~ 23500ms，每回合 4000ms，與 1997 版完全同步）
-    var rel = Math.max(0, ms - 7500);
-    var round = Math.min(3, Math.floor(rel / 4000));
-    var u = rel - round * 4000;
-    var isRound4 = (round === 3);
-
-    function shotAtClipped(name, col, y, flip) {
-      if (name === 'poop97') flip = false;
-      ctx.save();
-      ctx.beginPath();
-      ctx.rect(fx(0), fy(0), 32 * DOT, 16 * DOT);
-      ctx.clip();
-      blitItem(name, fx(col), fy(y), ITEM, flip);
-      ctx.restore();
-    }
-
-    // 3a. 我方攻擊階段（u: 0 ~ 1000ms）：不顯示血條，第 4 回合贏家發射雙發（row 0 與 row 8）
-    if (ph === 'shot') {
-      var pOut = Math.max(0, Math.min(1, u / 1000));
-      var outCol = shotDot97(8 - pOut * 12, 8, -4);
-      var selfAtk = attackItem(self);
-      blitMon(self, fx(16), fy(0), MON, 'attack', false);
-      shotAtClipped(selfAtk, outCol, 0, false);
-      if (isRound4 && win && !loss) {
-        shotAtClipped(selfAtk, outCol, 8, false);
-      }
-      return;
-    }
-
-    // 計算本回合血條格數（第 4 回合贏家必閃避不扣血、輸家必命中且血條歸 0）
-    var prevSegs = typeof v.myPrevHpSegments === 'number' ? v.myPrevHpSegments : 10;
-    var postSegs = typeof v.myPostHpSegments === 'number' ? v.myPostHpSegments : prevSegs;
-    var roundDodged = (isRound4 && hasDecidedResult) ? win : (syncHits[round] === false);
-
-    if (roundDodged) {
-      postSegs = prevSegs;
-    } else if (isRound4 && loss) {
-      postSegs = 0;
-    } else if (postSegs >= prevSegs && prevSegs > 0) {
-      postSegs = prevSegs - 1;
-    }
-
-    // 3b. 對手攻擊階段（u: 1000 ~ 2000ms）：顯示扣血前血條；第 4 回合輸家承受雙發（row 0 與 row 8）
-    if (ph === 'incoming') {
-      var pIn = Math.max(0, Math.min(1, (u - 1000) / 1000));
-      var inCol = shotDot97(-4 + pIn * 12, -4, 8);
-      var foeAtk = attackItem(foe);
-      blitMon(self, fx(16), fy(0), MON, 'idle0', false);
-      shotAtClipped(foeAtk, inCol, 0, true);
-      if (isRound4 && loss && !win) {
-        shotAtClipped(foeAtk, inCol, 8, true);
-      }
-      drawDm20LinkHpBar(prevSegs, prevSegs, -1);
-      return;
-    }
-
-    // 3c. 命中 / 閃避判定階段（u: 2000 ~ 3000ms）
-    if (ph === 'hit') {
-      var bu = u - 2000;
-      if (roundDodged) {
-        var sp = window.SpriteAtlas && window.SpriteAtlas.SPRITES && window.SpriteAtlas.SPRITES[self];
-        var hasBack = !!(sp && sp.frames && sp.frames.back);
-        var hasDodge = !!(sp && sp.frames && sp.frames.dodge);
-        var dodgeFr = hasBack ? 'back' : (hasDodge ? 'dodge' : ((Math.floor(bu / 250) % 2) === 0 ? 'idle0' : 'idle1'));
-        var dodgeFlip = !(hasBack || hasDodge);
-        blitMon(self, fx(16), fy(0), MON, dodgeFr, dodgeFlip);
-        console.log('hit >>>>drawDm20LinkHpBar3~~~~~~>', prevSegs, prevSegs, -1);
-        drawDm20LinkHpBar(prevSegs, prevSegs, -1);
-      } else {
-        console.log('hit >>>>drawDm20LinkHpBar4~~~~~~>', prevSegs, postSegs, -1);
-        drawHitBurst((Math.floor(bu / 200) % 2) === 1);
-        drawDm20LinkHpBar(prevSegs, postSegs, -1);
-      }
-      return;
-    }
-
-    // 3d. 回合收尾階段（u: 3000 ~ 4000ms）：受擊姿勢 + 扣除血格閃爍兩下
-    var holdMs = u - 3000;
-    var selfFr = (!roundDodged && holdMs < 500) ? 'hurt' : 'idle0';
-    blitMon(self, fx(16), fy(0), MON, selfFr, false);
-    drawDm20LinkHpBar(prevSegs, postSegs, holdMs);
-  }
-
-  function drawDm20LinkBattle() {
-    if (linkBattleDone) return;
-    if (window.LinkRoom && typeof window.LinkRoom.animTick === 'function') {
-      window.LinkRoom.animTick();
-    }
-    var v = (window.LinkRoom && window.LinkRoom.view) ? window.LinkRoom.view() : null;
-    if (!v) {
-      if (linkEnded) { finishLinkToPlay(!!linkResultWon); return; }
-      lcdBg();
-      drawDots(BATTLE_BANNER_DM20, 0, 0);
-      return;
-    }
-    if (v.outcomeReady && v.done && !linkEnded) endLinkFight(!!v.won);
-    if (v.outcomeReady && v.phase === 'end') linkEndPose = v.won ? 'win' : 'lose';
-
-    renderDm20LinkFrame(v);
-
-    var effectiveWon = linkEnded ? !!linkResultWon : !!v.won;
-    if (v.outcomeReady && v.phase === 'end' && (v.ms || 0) >= 23500 + EMO20_MS) {
-      finishLinkToPlay(effectiveWon);
-    }
-  }
   
   function drawLinkBattle() {
     if (linkBattleDone) return;
@@ -3826,7 +3464,7 @@
       return;
     }
     if (!is1997Brick()) {
-      drawDots(BATTLE_BANNER_DM20, 0, 0);
+      drawDots(dm20Ui() ? dm20Ui().BATTLE_BANNER : [], 0, 0);
       return;
     }
   }
@@ -3834,7 +3472,7 @@
   function drawBattleFx() {
     lcdBg();
     if (is1997Brick()) { drawBattle1997(); return; }
-    if (currentDevice().family === 'dm20' && battleFx.log) { drawDm20Battle(); return; }
+    if (currentDevice().family === 'dm20' && battleFx.log) { if (dm20Ui()) dm20Ui().drawBattle(dm20Host()); return; }
     var self = state && state.mon;
     var t = battleFx.t;
     var selfFr = 'idle0', foeFr = 'idle0';
@@ -3875,6 +3513,48 @@
       return;
     }
     blitItem('grave', fx(8), fy(0), ITEM);
+  }
+
+  /* DM20 (Ver.20th) UI lives in js/devices/dm20/ui.js (root.Dm20UI). It
+     reaches the shared LCD / state helpers through this host; the getters
+     are live because state / train / charge / battleFx are reassigned here. */
+  function dm20Ui() { return window.Dm20UI || null; }
+  var dm20HostObj = null;
+  function dm20Host() {
+    if (dm20HostObj) return dm20HostObj;
+    dm20HostObj = {
+      get ctx() { return ctx; },
+      get DOT() { return DOT; },
+      get ITEM() { return ITEM; },
+      get MON() { return MON; },
+      get INK() { return INK; },
+      get EMO20_MS() { return EMO20_MS; },
+      get state() { return state; },
+      get train() { return train; },
+      get charge() { return charge; },
+      get battleFx() { return battleFx; },
+      get view() { return view; },
+      get linkEnded() { return linkEnded; },
+      get linkResultWon() { return linkResultWon; },
+      get linkBattleDone() { return linkBattleDone; },
+      setTrain: function (v) { train = v; },
+      setCharge: function (v) { charge = v; },
+      setBattleFx: function (v) { battleFx = v; },
+      setView: function (v) { view = v; },
+      setLinkEndPose: function (v) { linkEndPose = v; },
+      fx: fx, fy: fy, blitMon: blitMon, blitItem: blitItem,
+      items: items, animTick: animTick,
+      drawBang: drawBang, drawPowerBar: drawPowerBar, drawShot: drawShot,
+      lcdBg: lcdBg, drawDots: drawDots,
+      battle97Phase: battle97Phase, drawBattle1997: drawBattle1997,
+      attackItem: attackItem, shotDot97: shotDot97, drawHitBurst: drawHitBurst,
+      endLinkFight: endLinkFight, finishLinkToPlay: finishLinkToPlay,
+      nextTrainGen: nextTrainGen, persist: persist,
+      scheduleTrainResultPose: scheduleTrainResultPose,
+      hideAllOverlays: hideAllOverlays,
+      cpuBattle: cpuBattle
+    };
+    return dm20HostObj;
   }
 
   function penHost() {
@@ -3931,7 +3611,7 @@
       if (is1997Brick()) {
         drawLinkBattle();
       } else {
-        drawDm20LinkBattle();
+        if (dm20Ui()) dm20Ui().drawLinkBattle(dm20Host());
       }
       updateIcons();
       return;
@@ -3961,7 +3641,7 @@
     else if (view === 'albumRecord') drawAlbumRecord();
     else if (view === 'connect') drawConnectMenu();
     else if (view === 'train') drawTrain();
-    else if (view === 'charge') drawCharge();
+    else if (view === 'charge') { if (dm20Ui()) dm20Ui().drawCharge(dm20Host()); }
     else if (view === 'evo') drawEvo();
     else if (view === 'battle') drawBattleFx();
     else if (view === 'grave') drawGrave();
@@ -4292,7 +3972,7 @@
     if (d.family === 'dm20') {
       // Bandai: one Digimon on screen is the wall. Two on screen is tag.
       // This save has one, so training is the wall.
-      startDm20Wall();
+      if (dm20Ui()) dm20Ui().startWall(dm20Host());
       return;
     }
     if (d.version === 1) mode = 'highlow';
@@ -4311,46 +3991,6 @@
       mashNeed: mode === 'mash' ? v25MashNeed(m && m.stage) : 0
     };
     view = 'train';
-  }
-
-  function startDm20Wall() {
-    nextTrainGen();
-    var t0 = Date.now();
-    train = { mode: 'wall', phase: 'ready', startAt: t0, goAt: t0 + DM20_READY_MS,
-      endAt: t0 + DM20_READY_MS + DM20_TRAIN_WINDOW_MS, presses: 0, done: false, success: false, tier: 0 };
-    view = 'train';
-  }
-
-  function startDm20Tag(guardId, shooterId) {
-    nextTrainGen();
-    var pattern = window.Engine.dm20TagPattern ? window.Engine.dm20TagPattern(state.dm20TagRound || 0) : 'ABABB';
-    state.dm20TagActive = true;
-    train = {
-      mode: 'tag', pattern: pattern, shot: 0, hits: 0, done: false, success: false,
-      guard: guardId || state.mon, shooter: shooterId || state.mon
-    };
-    view = 'train';
-  }
-
-  function finishDm20Wall() {
-    if (train.done) return;
-    var r = window.Engine.finishDm20Training(state, train.presses);
-    train.done = true;
-    train.phase = 'result';
-    train.doneAt = Date.now();
-    train.tier = (r && r.tier) || 0;
-    train.success = !!(r && r.success);
-    persist();
-    scheduleTrainResultPose(train.success, DM20_RESULT_MS, 1500);
-  }
-
-  function finishDm20Tag() {
-    if (train.done) return;
-    var r = window.Engine.finishDm20TagTraining(state, train.hits || 0);
-    train.done = true;
-    train.success = !!(r && r.success);
-    persist();
-    scheduleTrainResultPose(train.success, DM20_RESULT_MS, 1500);
   }
 
   // Ver.1: strength / weight apply the moment the session is decided
@@ -4428,18 +4068,8 @@
   function trainInput(btn) {
     if (train.done) return;
     var mode = train.mode || 'meter';
-    if (mode === 'tag') {
-      // Humulos chart: A high, B low. The pattern is the shield for this round.
-      if (btn !== 'A' && btn !== 'B') return;
-      var want = (train.pattern || '').charAt(train.shot || 0);
-      if (btn === want) train.hits = (train.hits || 0) + 1;
-      train.shot = (train.shot || 0) + 1;
-      if (train.shot >= 5) finishDm20Tag();
-      return;
-    }
-    if (mode === 'wall') {
-      // Only A, only after "!" (Bandai manual). B / early presses do nothing.
-      if (btn === 'A' && train.phase === 'go') train.presses++;
+    if (mode === 'tag' || mode === 'wall') {
+      if (dm20Ui()) dm20Ui().trainInput(dm20Host(), btn);
       return;
     }
     if (mode === 'highlow') {
@@ -4579,13 +4209,7 @@
   function cpuBattle(isTag, chargeTier) {
     if (!window.Engine.canBattle(state)) { playPose('refuse', 2000); view = 'play'; return; }
     if (chargeTier == null && currentDevice().family === 'dm20') {
-      // Single: mash A after "!". Tag: stop the first meter, then mash A.
-      var c0 = Date.now();
-      charge = { on: true, tag: !!isTag, phase: 'ready', goAt: c0 + DM20_READY_MS,
-        endAt: c0 + DM20_READY_MS + DM20_CHARGE_MS, presses: 0,
-        foe: window.Battle.pickCpuFoe(state.mon), meterIdx: 0, meterDir: 1,
-        shots: null, shotBonus: 0 };
-      view = 'charge';
+      if (dm20Ui()) dm20Ui().beginCharge(dm20Host(), isTag);
       return;
     }
     var foe = (chargeTier != null && charge.foe) ? charge.foe : window.Battle.pickCpuFoe(state.mon);
@@ -4595,21 +4219,8 @@
     // difference is the player's boost alone.
     selfSnap.initiator = true;
     if (window.Engine.nextCpuInitiator) window.Engine.nextCpuInitiator(state);
-    if (currentDevice().family === 'dm20' && window.Battle.resolveDm20) {
-      var fought = window.Battle.resolveDm20(state.mon, foe, Date.now() >>> 0, {
-        strength: state.strength || 0,
-        weight: state.weight || 0,
-        hunger: state.hunger || 0,
-        presses: charge.presses || 0,
-        tag: !!isTag,
-        shots: (isTag && charge.shots) ? charge.shots : null
-      }, { strength: 0, hunger: 4, weight: 30, presses: 8 });
-      hideAllOverlays();
-      battleFx = { t: 0, foe: foe, result: fought.result, active: true, log: fought.log, hpMax: fought.hpMax };
-      view = 'battle';
-      window.Engine.recordBattle(state, fought.result);
-      if (isTag && fought.result === 'win') window.Engine.addTagWin(state);
-      persist();
+    if (currentDevice().family === 'dm20' && window.Battle.resolveDm20 && dm20Ui()) {
+      dm20Ui().fightCpu(dm20Host(), foe, isTag);
       return;
     }
     // 1997: charge is not used. Boost is the firmware hearts formula.
@@ -4630,31 +4241,6 @@
     view = 'battle';
     if (isTag && fight.result === 'win') window.Engine.addTagWin(state);
     persist();
-  }
-
-  function stopTagMeter() {
-    if (!charge.on || charge.phase !== 'meter') return;
-    charge.meter = (charge.meterIdx || 0) + 1;
-    charge.phase = 'go';
-    charge.presses = 0;
-    var now = Date.now();
-    charge.goAt = now;
-    charge.endAt = now + DM20_CHARGE_MS;
-  }
-
-  function finishCharge() {
-    if (!charge.on) return;
-    var tag = !!charge.tag;
-    var presses = charge.presses || 0;
-    var meter = charge.meter || ((charge.meterIdx || 0) + 1);
-    var shots = (tag && window.Battle.dm20TagShots) ? window.Battle.dm20TagShots(meter, presses) : null;
-    var bonus = window.Battle.dm20ShotBonus ? window.Battle.dm20ShotBonus(state.strength || 0, tag, 0) : 0;
-    if (shots && bonus && window.Battle.applyDm20ShotBonus) shots = window.Battle.applyDm20ShotBonus(shots, bonus);
-    charge.on = false;
-    charge.shots = shots;
-    charge.shotBonus = bonus;
-    var tier = tag ? 0 : (window.Battle.chargeTier ? window.Battle.chargeTier(presses) : 0);
-    cpuBattle(tag, tier);
   }
 
   // True while a fight is on screen, and while the win/loss face that follows
@@ -4700,8 +4286,7 @@
 
   function confirmSel() {
     if (view === 'charge') {
-      // Tag battle: B stops the first meter. Single battle ignores B.
-      if (charge.tag && charge.phase === 'meter') stopTagMeter();
+      if (dm20Ui()) dm20Ui().chargeB(dm20Host());
       return;
     }
     if (view === 'train') { trainInput('B'); return; }
@@ -4942,7 +4527,7 @@
     if (isPendulum() && window.PendulumUI) {
       if (window.PendulumUI.pressA(penHost())) return;
     }
-    if (view === 'charge') { if (charge.on && charge.phase === 'go') charge.presses++; return; }
+    if (view === 'charge') { if (dm20Ui()) dm20Ui().chargeA(dm20Host()); return; }
     if (view === 'train') { trainInput('A'); return; }
     cycleSel();
   }
@@ -5014,7 +4599,7 @@
     if (isPendulum() && window.PendulumUI) {
       if (window.PendulumUI.pressC(penHost())) return;
     }
-    if (view === 'charge') { charge.on = false; view = 'play'; return; }
+    if (view === 'charge') { if (dm20Ui()) dm20Ui().chargeC(dm20Host()); return; }
     if (view === 'train') {
       if (window.Engine && window.Engine.cancelTraining) {
         if (ver1CancelLocked()) return;
@@ -5278,36 +4863,7 @@
     if (isPen20() && window.Pen20UI) {
       window.Pen20UI.tickMinigame(penHost());
     }
-    if (view === 'train' && train.mode === 'wall' && !train.done) {
-      var nowW = Date.now();
-      if (train.phase === 'ready' && nowW >= train.goAt) train.phase = 'go';
-      if (train.phase === 'go' && nowW >= train.endAt) finishDm20Wall();
-    }
-    if (view === 'charge' && charge.on) {
-      var nowC = Date.now();
-      if (charge.phase === 'ready' && nowC >= charge.goAt) {
-        charge.phase = charge.tag ? 'meter' : 'go';
-        charge.meterIdx = 0;
-        charge.meterDir = 1;
-        charge.meterAcc = 0;
-        charge.meterAt = nowC;
-      }
-      if (charge.phase === 'meter') {
-        charge.meterAcc = (charge.meterAcc || 0) + (nowC - (charge.meterAt || nowC));
-        charge.meterAt = nowC;
-        while (charge.meterAcc >= 350) {
-          charge.meterAcc -= 350;
-          var mi = charge.meterIdx || 0;
-          var md = charge.meterDir || 1;
-          mi += md;
-          if (mi >= 3) { mi = 3; md = -1; }
-          if (mi <= 0) { mi = 0; md = 1; }
-          charge.meterIdx = mi;
-          charge.meterDir = md;
-        }
-      }
-      if (charge.phase === 'go' && nowC >= charge.endAt) finishCharge();
-    }
+    if (dm20Ui()) dm20Ui().tickMinigame(dm20Host());
     if (isPendulum() && window.PendulumUI) {
       window.PendulumUI.tickMinigame(penHost());
     } else if (view === 'train' && !train.done && train.mode !== 'wall') {

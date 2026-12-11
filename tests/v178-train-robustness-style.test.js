@@ -9,6 +9,8 @@
 const fs = require('fs');
 const path = require('path');
 const ui = fs.readFileSync(path.join(__dirname, '../js/ui.js'), 'utf8');
+// v221 (DM20 UI split): the DM20 wall / tag start + finish code now lives in js/devices/dm20/ui.js.
+const dm20ui = fs.readFileSync(path.join(__dirname, '../js/devices/dm20/ui.js'), 'utf8');
 const attackDots = fs.readFileSync(path.join(__dirname, '../js/attack-dots.js'), 'utf8');
 
 let passed = 0, failed = 0;
@@ -29,16 +31,16 @@ console.log('1) train result timeouts are pinned to a session token');
   ok(/if \(view !== 'train'\) return;/.test(sched), 'already-left session is ignored');
   ok(/view = 'play';/.test(sched) && /playPose\(ok \? 'happy' : 'angry', ms\)/.test(sched), 'only a live train session goes to play and poses');
   ok(/function startTrain\(\) \{\s*nextTrainGen\(\);/.test(ui), 'startTrain bumps the token first');
-  ok(/function startDm20Wall\(\) \{\s*nextTrainGen\(\);/.test(ui), 'startDm20Wall bumps the token');
-  ok(/function startDm20Tag\([^)]*\) \{\s*nextTrainGen\(\);/.test(ui), 'startDm20Tag bumps the token');
+  ok(/function startDm20Wall\(\) \{\s*nextTrainGen\(\);/.test(dm20ui), 'startDm20Wall bumps the token');
+  ok(/function startDm20Tag\([^)]*\) \{\s*nextTrainGen\(\);/.test(dm20ui), 'startDm20Tag bumps the token');
   ok(/function loadGame\(s\) \{\s*nextTrainGen\(\);/.test(ui), 'loadGame bumps the token');
   ok(/function newEgg\([^)]*\) \{\s*nextTrainGen\(\);/.test(ui), 'newEgg bumps the token');
-  ok(/scheduleTrainResultPose\(train\.success, DM20_RESULT_MS, 1500\)/.test(ui), 'both DM20 finishers use the helper at 1400 ms / 1500 ms pose');
-  eq((ui.match(/scheduleTrainResultPose\(train\.success, DM20_RESULT_MS, 1500\)/g) || []).length, 2, 'wall and tag both schedule through the helper');
+  ok(/scheduleTrainResultPose\(H\.train\.success, DM20_RESULT_MS, 1500\)/.test(dm20ui), 'both DM20 finishers use the helper at 1400 ms / 1500 ms pose');
+  eq((dm20ui.match(/scheduleTrainResultPose\(H\.train\.success, DM20_RESULT_MS, 1500\)/g) || []).length, 2, 'wall and tag both schedule through the helper');
   ok(/scheduleTrainResultPose\(train\.success, 700, 2000\)/.test(ui), 'unknown-mode fallback finishTrainRound also uses the helper');
   // The old unguarded pattern must not remain in those three finishers.
-  const wall = ui.match(/function finishDm20Wall\(\) \{[\s\S]*?\n  \}/)[0];
-  const tag = ui.match(/function finishDm20Tag\(\) \{[\s\S]*?\n  \}/)[0];
+  const wall = dm20ui.match(/function finishDm20Wall\(\) \{[\s\S]*?\n  \}/)[0];
+  const tag = dm20ui.match(/function finishDm20Tag\(\) \{[\s\S]*?\n  \}/)[0];
   const fallback = ui.match(/function finishTrainRound\(success\) \{[\s\S]*?\n  \}/)[0];
   ok(!/setTimeout/.test(wall + tag + fallback), 'finishers no longer use a raw setTimeout');
   ok(/function finishVer1Train\(\) \{[\s\S]*?if \(view === 'train'\) view = 'play';\s*playPose\(train\.success \? 'happy' : 'angry', V1T\.pose, 'train'\)/.test(ui), 'Ver.1 end pose is still synchronous and unchanged');

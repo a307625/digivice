@@ -80,6 +80,7 @@ var ASSETS = [
   './js/devices/digivice/engine.js',
   './js/devices/digivice/profiles.js',
   './js/devices/digivice/ui.js',
+  './js/devices/dm20/ui.js',
   './js/engine.js',
   './js/ui.js',
   './vendor/lz-string.min.js',

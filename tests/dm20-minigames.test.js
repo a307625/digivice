@@ -14,6 +14,8 @@ global.window = global;
 ['js/evolution-data.js', 'js/evolution.js', 'js/battle.js', 'js/engine.js'].forEach((f) => require(path.join(ROOT, f)));
 const E = global.Engine, B = global.Battle;
 const ui = fs.readFileSync(path.join(ROOT, 'js/ui.js'), 'utf8');
+// v221 (DM20 UI split): the DM20 screens, wall / tag / charge logic live in js/devices/dm20/ui.js.
+const dm20ui = fs.readFileSync(path.join(ROOT, 'js/devices/dm20/ui.js'), 'utf8');
 
 function draco(extra) {
   const s = E.defaultState(1, 'dra_blue');
@@ -56,18 +58,18 @@ console.log('2) Single training: wall states (NHOKO table), 13 presses = destroy
   const b = draco({ mon: 'babydmon' });
   eq(E.finishDm20Training(b, 13).ok, false, 'Baby II cannot train');
 }
-ok(/mode === 'wall'[\s\S]{0,200}btn === 'A' && train\.phase === 'go'/.test(ui), 'only A presses after "!" count (B and early presses ignored)');
-ok(/DM20_READY_MS[\s\S]{0,400}DM20_TRAIN_WINDOW_MS/.test(ui) && /train\.phase === 'go' && nowW >= train\.endAt/.test(ui), 'training window is real time (ms), not frame count');
-ok(/drawBang\(/.test(ui) && /drawWallTier\(/.test(ui), '"!" cue and wall damage states drawn');
+ok(/mode === 'wall'[\s\S]{0,200}btn === 'A' && H\.train\.phase === 'go'/.test(dm20ui), 'only A presses after "!" count (B and early presses ignored)');
+ok(/DM20_READY_MS[\s\S]{0,400}DM20_TRAIN_WINDOW_MS/.test(dm20ui) && /H\.train\.phase === 'go' && nowW >= H\.train\.endAt/.test(dm20ui), 'training window is real time (ms), not frame count');
+ok(/drawBang\(/.test(dm20ui) && /drawWallTier\(/.test(dm20ui), '"!" cue and wall damage states drawn');
 ok(/view === 'train'\) \{\s*if \(window\.Engine && window\.Engine\.cancelTraining\)/.test(ui), 'C during training cancels with no benefit');
 
 console.log('3) Single battle "!" charge (Bandai manual) before the CPU fight');
 eq(B.chargeTier(0), 0, '0 presses → Weak order');
 eq(B.chargeTier(10), 4, '10 presses → Critical order (Wikimon)');
 ok(B.chargeBoost(4) > B.chargeBoost(0), 'more charge → better odds');
-ok(/currentDevice\(\)\.family === 'dm20'\)[\s\S]{0,700}view = 'charge'/.test(ui), 'DM20 SINGLE opens the charge phase');
-ok(/view === 'charge'\) \{ if \(charge\.on && charge\.phase === 'go'\) charge\.presses\+\+/.test(ui), 'A mashes the charge');
-ok(/view === 'charge'\) \{ charge\.on = false; view = 'play'; return; \}/.test(ui), 'C backs out (no battle, no DP spent)');
+ok(/currentDevice\(\)\.family === 'dm20'\)[\s\S]{0,200}beginCharge\(/.test(ui) && /function beginCharge\([\s\S]{0,700}H\.setView\('charge'\)/.test(dm20ui), 'DM20 SINGLE opens the charge phase');
+ok(/view === 'charge'\) \{ if \(dm20Ui\(\)\) dm20Ui\(\)\.chargeA\(/.test(ui) && /function chargeA\(host\) \{[^}]*H\.charge\.on && H\.charge\.phase === 'go'\) H\.charge\.presses\+\+/.test(dm20ui), 'A mashes the charge');
+ok(/view === 'charge'\) \{ if \(dm20Ui\(\)\) dm20Ui\(\)\.chargeC\(/.test(ui) && /function chargeC\(host\) \{ H = host; H\.charge\.on = false; H\.setView\('play'\); \}/.test(dm20ui), 'C backs out (no battle, no DP spent)');
 
 console.log('3b) DM20 single fight uses HP, mash damage, and power');
 {
@@ -100,7 +102,7 @@ console.log('3b) DM20 single fight uses HP, mash damage, and power');
     presses: 0, strength: 0, hunger: 4, weight: 30, rng: always
   }, { presses: 11, strength: 4, hunger: 4, weight: 30 });
   eq(lazy.result, 'loss', 'a 1pt shot loses to an 11-press foe when every shot hits');
-  ok(/drawDm20Battle/.test(ui) && /drawHpTicks/.test(ui), 'DM20 battle draws the HP ticks and each shot');
+  ok(/drawDm20Battle/.test(dm20ui) && /drawHpTicks/.test(dm20ui), 'DM20 battle draws the HP ticks and each shot');
 }
 
 console.log('4) While asleep / unavailable');
@@ -135,8 +137,8 @@ eq(E.dm20TagPattern(6), 'ABABB', 'round 7 repeats round 1');
   E.finishDm20TagTraining(five, 5);
   eq(five.strength, 4, '5 hits add two strength hearts');
 }
-ok(/function drawDm20Tag\(\)[\s\S]{0,1200}fx\(16\)/.test(ui), 'tag training puts the shooter on the right half');
-ok(!/function drawDm20Tag\(\)[\s\S]{0,800}drawNumber/.test(ui), 'tag training does not print a score over the sprites');
+ok(/function drawDm20Tag\(\)[\s\S]{0,1200}fx\(16\)/.test(dm20ui), 'tag training puts the shooter on the right half');
+ok(!/function drawDm20Tag\(\)[\s\S]{0,800}drawNumber/.test(dm20ui), 'tag training does not print a score over the sprites');
 ok(!/trainPick/.test(ui), 'no 1/2 training menu; one Digimon on screen is the wall');
 eq(JSON.stringify(B.dm20TagShots(3, 9)), JSON.stringify([12, 8, 6, 8, 12]), 'tag row: 3rd stop, 9 presses');
 eq(JSON.stringify(B.dm20TagShots(3, 12)), JSON.stringify([12, 6, 8, 8, 12]), 'tag row: 3rd stop, 12 presses');
@@ -184,7 +186,7 @@ console.log('6) battle shots use the species attack dot');
   eq(A.itemFor('whamon', 'dm1997'), 'atk_hari', 'Whamon normal shot is the needle');
   eq(A.itemFor('whamon', 'pendulum'), 'atk_nami', 'Whamon on Pendulum fires the wave');
   eq(A.itemFor('coredramon_blue', 'dm20'), null, 'Coredramon has no published attack dot');
-  ok(/function attackItem\(/.test(ui) && /drawShot\(fromRight, u, 6, shooter\)/.test(ui), '20th battle draws the shooter\'s dot');
+  ok(/function attackItem\(/.test(ui) && /drawShot\(fromRight, u, 6, shooter\)/.test(dm20ui), '20th battle draws the shooter\'s dot');
 }
 
 console.log('\n' + passed + ' passed, ' + failed + ' failed');

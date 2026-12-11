@@ -31,6 +31,8 @@ function rowsOf(text) { return /[0-9]/.test(text) ? 7 : 6; }
 console.log('1) Static check of text call sites');
 const files = {
   'js/ui.js': { fx: /fx\(([^()]+)\)/, fy: /fy\(([^()]+)\)/ },
+  // v221: the DM20 screens moved out of ui.js; same fx/fy helpers (shims) in js/devices/dm20/ui.js.
+  'js/devices/dm20/ui.js': { fx: /fx\(([^()]+)\)/, fy: /fy\(([^()]+)\)/ },
   'js/devices/pendulum/ui.js': {}, 'js/devices/pen20/ui.js': {},
 };
 const CONST = { FW: 32, MENU_LABEL_X: 6, MENU_LABEL_DOTS: 26 };
@@ -43,20 +45,20 @@ for (const f of Object.keys(files)) {
     const at = f + ':' + (i + 1);
     let m;
     // literal text: text(host, 'LIT', host.fx(X), host.fy(Y), host.ITEM[, T]) / I.drawText(ctx, 'LIT', fx(X), fy(Y), ITEM[, T])
-    const reLit = /(?:\btext\(host|\.drawText\(ctx), '([^']*)', (?:host\.)?fx\(([^()]+)\), (?:host\.)?fy\(([^()]+)\), (?:host\.)?ITEM(?:, (\d))?\)/g;
+    const reLit = /(?:\btext\(host|\.drawText\((?:H\.)?ctx), '([^']*)', (?:host\.)?fx\(([^()]+)\), (?:host\.)?fy\(([^()]+)\), (?:host\.|H\.)?ITEM(?:, (\d))?\)/g;
     while ((m = reLit.exec(ln))) {
       const x = val(m[2]), y = val(m[3]); if (x == null || y == null) continue;
       const w = dotsOf(m[1], m[4] != null ? +m[4] : 1), h = rowsOf(m[1]);
       checkedLit++;
       ok(x >= 0 && y >= 0 && x + w <= FW && y + h <= FH, `${at} "${m[1]}" at (${x},${y}) is ${w}x${h} dots → must fit 32x16`);
     }
-    const reFit = /(?:fitText\(host, [^;]*?, |drawTextFit\(ctx, [^;]*?, )(?:host\.)?fx\(([^()]+)\), (?:host\.)?fy\(([^()]+)\), (?:(?:host\.)?ITEM, )?([A-Z_0-9]+)/g;
+    const reFit = /(?:fitText\(host, [^;]*?, |drawTextFit\(ctx, [^;]*?, )(?:host\.)?fx\(([^()]+)\), (?:host\.)?fy\(([^()]+)\), (?:(?:host\.|H\.)?ITEM, )?([A-Z_0-9]+)/g;
     while ((m = reFit.exec(ln))) {
       const x = val(m[1]), y = val(m[2]), w = val(m[3]); if (x == null || y == null || w == null) continue;
       checkedFit++;
       ok(x + w <= FW && y + 7 <= FH, `${at} scrolling field at (${x},${y}) ${w} dots wide must fit 32x16`);
     }
-    const reNum = /(?:\bnum\(host|\.drawNumber\(ctx), [^;]*?, (?:host\.)?fx\(([^()]+)\), (?:host\.)?fy\(([^()]+)\), (?:host\.)?ITEM(?:, (\d))?\)/g;
+    const reNum = /(?:\bnum\(host|\.drawNumber\((?:H\.)?ctx), [^;]*?, (?:host\.)?fx\(([^()]+)\), (?:host\.)?fy\(([^()]+)\), (?:host\.|H\.)?ITEM(?:, (\d))?\)/g;
     while ((m = reNum.exec(ln))) {
       const x = val(m[1]), y = val(m[2]); if (x == null || y == null) continue;
       const digits = m[3] != null ? Math.max(1, +m[3]) : 2;
@@ -65,8 +67,8 @@ for (const f of Object.keys(files)) {
       ok(x + digits * 5 - 1 <= FW, `${at} ${digits}-digit number at col ${x} must end by col 31`);
     }
     // dot-size rule: no text/number drawn at any scale other than the device ITEM
-    const reScale = /(?:\.drawText|\.drawNumber|\.drawSmallNumber|\.drawTextWrapped)\(ctx, [^;]*?, (?:host\.)?fx\([^()]+\)(?: \+ [^,]+)?, (?:host\.)?fy\([^()]+\), ([^,)]+)/g;
-    while ((m = reScale.exec(ln))) ok(/^(host\.)?ITEM$/.test(m[1].trim()), `${at} text scale "${m[1].trim()}" must be the device dot size (ITEM)`);
+    const reScale = /(?:\.drawText|\.drawNumber|\.drawSmallNumber|\.drawTextWrapped)\((?:H\.)?ctx, [^;]*?, (?:host\.)?fx\([^()]+\)(?: \+ [^,]+)?, (?:host\.)?fy\([^()]+\), ([^,)]+)/g;
+    while ((m = reScale.exec(ln))) ok(/^(host\.|H\.)?ITEM$/.test(m[1].trim()), `${at} text scale "${m[1].trim()}" must be the device dot size (ITEM)`);
     if (/drawTextWrapped\(/.test(ln) && !/function drawTextWrapped/.test(ln)) ok(false, `${at} wrapped text spills to a 3rd line on a 16-row LCD; use drawTextFit (scroll)`);
   });
 }

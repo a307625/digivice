@@ -9,8 +9,9 @@
 | `profiles.js` → `Dm20Profiles` | `DM20_EGGS`（蛋 → 外殼）和 `dm20Profile()` | `js/devices/registry.js` |
 | `engine.js` → `Dm20Engine` | `dm20PerfectChance`、打牆訓練、組隊訓練、燈泡選單（開燈/關燈/午睡） | `js/engine.js` |
 | `battle.js` → `Dm20Battle` | 「!」蓄力、組隊射擊表、DM20 戰力表、命中率、單人招式、`resolveDm20` | `js/battle.js` |
+| `ui.js` → `Dm20UI` | DM20 專屬畫面與按鍵邏輯（v221，`dev`）：打牆／組隊訓練畫面、蓄力畫面、單人對戰畫面、20 週年連線對戰畫面與 10 格血條、訓練與蓄力的開始／結束／計時、蓄力時 A／B／C 的動作、`cpuBattle` 的 DM20 兩段（開蓄力、`resolveDm20` 對戰）、DM20 連線橫幅 | `js/ui.js` |
 
-載入順序：這 4 個檔放在 `save.js` 之後、`battle.js` 之前（也就在 `registry.js`、`engine.js` 之前）。
+載入順序：`data.js`、`profiles.js`、`engine.js`、`battle.js` 這 4 個檔放在 `save.js` 之後、`battle.js` 之前（也就在 `registry.js`、`engine.js` 之前）；`ui.js` 放在最後面、`js/engine.js` 與 `js/ui.js` 之前（跟 `pen20/ui.js`、`digivice/ui.js` 同一區）。
 一律是 classic `<script>`、ES5，載入時不讀其他全域。Node 測試直接 `require` 共用檔時，
 共用檔會自己 `require` 這裡的檔案（`dm20Module()`）。
 
@@ -23,11 +24,32 @@
 - `js/engine.js` 裡 `simStep`、進化、死亡、叫喚、睡眠、餵食等大函式中的 `isDm20(state)` 分支。
   這些分支跟 1997 的流程交錯在同一個函式裡，少一個 return 就會改到 1997；第二階段改成兩隻寵物時本來就要重寫，
   所以現在不硬拆。
-- `js/ui.js` 的 DM20 畫面與按鍵（打牆、組隊訓練、蓄力、DM20 對戰畫面、v207–v217 的連線對戰與血條、Album/Connect 選單）。
-  這些都是 `ui.js` 大 IIFE 內的閉包，跟 1997 共用 `battleFx`、連線狀態、`blitMon`、`drawShot` 等；
-  而且約 20 個測試直接比對 `ui.js` 原始碼。要搬得先做 `Dm20UI` + host（照 `penHost()`），屬於下一步。
+- `js/ui.js` 的 DM20 畫面與按鍵：**v221 已搬走**（見下一節）。
 - `js/evolution-data.js` 的 DM20 進化分支（共用資料，分支順序會影響 1997）。
 - 存檔 key `digivice-save-v1` 和匯出前綴 `DM20.` 不變。
+
+## 第一階段最後一步：`ui.js` → `Dm20UI`（v221，`dev` 分支，只搬不改）
+
+`js/devices/dm20/ui.js` 輸出 `root.Dm20UI`（Node 下同時 `module.exports`），不在載入時讀任何其他全域。
+`js/ui.js` 跟 `penHost()` 一樣用 `dm20Host()` 把共用的 LCD／狀態／存檔工具傳進去：
+
+- 即時 getter：`ctx`、`DOT`、`ITEM`、`MON`、`INK`、`EMO20_MS`、`state`、`train`、`charge`、`battleFx`、`view`、`linkEnded`、`linkResultWon`、`linkBattleDone`
+  （這些在 `ui.js` 裡會被整個換掉，所以一定要 getter）。
+- setter：`setTrain`、`setCharge`、`setBattleFx`、`setView`、`setLinkEndPose`。
+- 共用函式：`fx`、`fy`、`blitMon`、`blitItem`、`items`、`animTick`、`drawBang`、`drawPowerBar`、`drawShot`、`lcdBg`、`drawDots`、`battle97Phase`、`drawBattle1997`、`attackItem`、`shotDot97`、`drawHitBurst`、`endLinkFight`、`finishLinkToPlay`、`nextTrainGen`、`persist`、`scheduleTrainResultPose`、`hideAllOverlays`、`cpuBattle`。
+
+搬走的函式（名字不變，逐行搬；只把閉包變數改成 `H.xxx`、把共用函式用 `H.xxx.apply(H, arguments)` 的小殼轉回去）：
+`drawWallTier`、`drawDm20Wall`、`drawDm20Tag`、`drawMeterStops`、`drawCharge`、`drawHpTicks`、`drawDm20Battle`、`drawDm20LinkHpBar`、`renderDm20LinkFrame`、`drawDm20LinkBattle`、
+`startDm20Wall`、`startDm20Tag`、`finishDm20Wall`、`finishDm20Tag`、`stopTagMeter`、`finishCharge`，以及 `BATTLE_BANNER_DM20`、`DM20_READY_MS` 等 4 個計時常數。
+`ui.js` 裡原本內嵌的 DM20 小段（`trainInput` 的 tag／wall、`tick` 的打牆視窗與蓄力計時、`cpuBattle` 的開蓄力與 `resolveDm20`、蓄力時 A／B／C）改成呼叫
+`Dm20UI.trainInput / tickMinigame / beginCharge / fightCpu / chargeA / chargeB / chargeC`。
+`ui.js` 用 `dm20Ui()` 找模組；找不到時（例如某些測試沙盒）DM20 畫面留白、1997 完全不受影響。
+
+刻意留在 `ui.js` 的：`dm20Asleep()`（跟 1997 的暗睡規則共用）、`drawLinkWait` / `drawLinkBattle`（1997 連線畫面）、所有 `currentDevice().family === 'dm20'` 的共用判斷（顏色、Z 字、選單清單、圖示位置、Album／Connect 選單）。
+這些跟 1997 共用同一段程式，第二階段改雙寵物時再一起處理。
+
+驗證：`tests/dm20-ui-split.test.js`；另外用真的 `ui.js` 在假 DOM 沙盒裡跑打牆、單人蓄力→對戰、組隊蓄力→對戰、C 取消，連線畫面另外用逐幀比對，
+v220（`fab22bf`）和這版的畫面指令／狀態紀錄逐筆相同。
 
 ## 驗證
 
