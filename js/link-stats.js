@@ -317,7 +317,10 @@
     var ev = (x.ev | 0);
     var dmg = (x.dmg | 0);
     var mashTotal = (x.mashTotal | 0);
-    return (hp * 10) + (atk * 4) + (ev * 3) + (dmg * 1.5) + (mashTotal * 0.25);
+    /* v221: damage dealt counts as a share of the foe's max HP, so a low-HP monster gets no raw-damage edge. */
+    var foeMaxHp = +x.foeMaxHp;
+    var dmgTerm = (foeMaxHp > 0) ? (dmg / foeMaxHp) * 40 : dmg * 1.5;
+    return (hp * 10) + (atk * 4) + (ev * 3) + dmgTerm + (mashTotal * 0.25);
   }
 
   function tiebreak(a, b, seed) {
@@ -472,6 +475,7 @@
     swing: swing,
     beats: beats,
     tiebreak: tiebreak,
+    tieScore: tieScore,
     desperateMashBonus: desperateMashBonus, 
     comboThresholdBoost: comboThresholdBoost, 
     conditionalCritRate: conditionalCritRate, 

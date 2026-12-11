@@ -9,7 +9,7 @@
  * - Only same-origin, non-redirected, 200 'basic' responses are cached.
  * - Old caches are deleted only after the new one is complete.
  */
-var CACHE = 'digivice-v220'; // v220: tiered link battle HP scaling, post-KO damage lock, defMash from current round, C-key vs desperate dodge
+var CACHE = 'digivice-v221'; // v220: tiered link battle HP scaling, post-KO damage lock, defMash from current round, C-key vs desperate dodge
 var APP_SHELL = './index.html';
 var ASSETS = [
   './',

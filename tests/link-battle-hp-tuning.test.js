@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 'use strict';
 /**
- * v220 link battle tuning: tiered battle HP, post-KO damage lock,
+ * v220/v221 link battle tuning: tiered battle HP, post-KO damage lock,
  * defMash from the current round, C-key vs desperate dodge.
  */
 var fs = require('fs');
@@ -180,6 +180,42 @@ calls.forEach(function (c) {
   var want = c.attacker === 'a' ? r[1].total : r[0].total;
   eq(c.defMash, want, 'round ' + c.round + ' attacker ' + c.attacker + ' defMash = defender current-round mash');
 });
+
+// v221: tieScore uses damage as a share of the foe's max HP
+console.log('4) v221 tieScore (dmg / foeMaxHp) * 40');
+function near(a, b, m) { ok(Math.abs(a - b) < 0.01, m + ' (got ' + a + ', expected ' + b + ')'); }
+var elec = { hp: 0, atk: 6, ev: 1, dmg: 60, mashTotal: 84, foeMaxHp: 50, attr: 'data', stage: 'rookie' };
+var agu = { hp: 0, atk: 6, ev: 1, dmg: 36, mashTotal: 63, foeMaxHp: 28, attr: 'vaccine', stage: 'rookie' };
+near(S.tieScore(elec), 96.0, 'Elecmon tieScore');
+near(S.tieScore(agu), 94.18, 'Agumon tieScore');
+var margin = S.tieScore(elec) - S.tieScore(agu);
+ok(margin > 1.8 && margin < 1.9, 'Elecmon wins the simultaneous KO by ~1.82-1.85 (' + margin.toFixed(3) + ')');
+eq(S.tiebreak(elec, agu, 0), 'a', 'tiebreak: Elecmon (a) wins');
+eq(S.tiebreak(agu, elec, 0), 'b', 'tiebreak: Elecmon (b) wins');
+// Equal mash, equal share of foe max HP -> no raw-damage edge for either side
+var lowHp = { hp: 0, atk: 5, ev: 0, dmg: 50, mashTotal: 60, foeMaxHp: 50 };
+var highHp = { hp: 0, atk: 5, ev: 0, dmg: 28, mashTotal: 60, foeMaxHp: 28 };
+near(S.tieScore(lowHp), S.tieScore(highHp), 'same % of foeMaxHp and same mash -> equal scores');
+ok(S.tieScore({ hp: 0, atk: 5, ev: 0, dmg: 28, mashTotal: 60, foeMaxHp: 50 }) < S.tieScore({ hp: 0, atk: 5, ev: 0, dmg: 28, mashTotal: 60, foeMaxHp: 28 }), 'same raw damage is worth more against a smaller foe');
+// Fallback when foeMaxHp is missing / invalid keeps the old raw-damage term
+[undefined, 0, -3, NaN].forEach(function (f) {
+  near(S.tieScore({ hp: 1, atk: 2, ev: 1, dmg: 10, mashTotal: 8, foeMaxHp: f }), 10 + 8 + 3 + 15 + 2, 'foeMaxHp ' + f + ' falls back to dmg * 1.5');
+});
+near(S.tieScore({ hp: 1, atk: 2, ev: 1, dmg: 10, mashTotal: 8 }), 38, 'foeMaxHp omitted falls back to dmg * 1.5');
+// link-room pack() passes the opponent's max HP into the tiebreak
+(function () {
+  var spy = statsSrc.replace('  root.LinkStats = api;', '  var _tb = tiebreak;\n  api.tiebreak = function (a, b, seed) { root.__tb = { a: a, b: b }; return _tb(a, b, seed); };\n  root.LinkStats = api;');
+  ok(spy !== statsSrc, 'tiebreak spy installed');
+  var ctx = loadRoom(spy);
+  var r = { status: 'fighting', liveAt: 1, seed: 3, a: Object.assign({ code: 'AAA' }, rookie), b: Object.assign({ code: 'BBB' }, rookie), rounds: {} };
+  ctx.__t.set(r, 'a');
+  var L = ctx.__t.local();
+  L.hpA = 0; L.hpB = 0; L.dmgA = 5; L.dmgB = 5; L.maxHpA = 28; L.maxHpB = 50;
+  ctx.__t.decide();
+  ok(ctx.__tb, 'decideWinner reached tiebreak');
+  eq(ctx.__tb.a.foeMaxHp, 50, 'pack(a).foeMaxHp = B max HP');
+  eq(ctx.__tb.b.foeMaxHp, 28, 'pack(b).foeMaxHp = A max HP');
+})();
 
 // ES5 compatibility
 [statsSrc, roomSrc].forEach(function (src, i) {

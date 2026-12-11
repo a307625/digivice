@@ -334,6 +334,7 @@
       ev: c.ev,
       dmg: which === 'a' ? local.dmgA : local.dmgB,
       mashTotal: sumMash(which),
+      foeMaxHp: which === 'a' ? local.maxHpB : local.maxHpA,
       attr: c.attr,
       stage: c.stage,
       train: c.train,
