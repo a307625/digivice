@@ -25,6 +25,7 @@ function makeEnv(fam) {
     'function fx(d) { return d * DOT; } function fy(d) { return d * DOT; }',
     'var state = null, flushAnim = { on: false }, tick = 0;',
     'function animTick() { return tick; }',
+    'function dm20MonCol(c) { return c; }', // v228: no piles in this harness
     'function currentDevice() { return { family: FAM }; }',
     'var drawn = [];',
     'function items() { return { drawText: function (ctx, text, x, y) { drawn.push({ text: text, x: x, y: y }); } }; }',

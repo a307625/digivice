@@ -76,7 +76,7 @@ ok(checkedLit >= 38 && checkedFit > 15 && checkedNum > 20, `static checker saw t
 {
   // DM20 DP/MAX: the number used to start at col 14 and cover the X.
   const ui = fs.readFileSync(path.join(ROOT, 'js/ui.js'), 'utf8');
-  const block = ui.slice(ui.indexOf("page === 'dp'"), ui.indexOf("page === 'dp'") + 1200);
+  const block = ui.slice(ui.indexOf("page === 'dp'"), ui.indexOf("page === 'dp'") + 2400); // v228: Japanese たいりょく branch comes first
   function at(re) { const m = block.match(re); return m && { x: +m[1], y: +m[2] }; }
   const dp = at(/drawText\(ctx, 'DP', fx\((\d+)\), fy\((\d+)\)/);
   const mx = at(/drawText\(ctx, 'MAX', fx\((\d+)\), fy\((\d+)\)/);

@@ -14,7 +14,8 @@ function eq(a, b, m) { ok(a === b, m + ' (got ' + JSON.stringify(a) + ')'); }
 
 // 1. hatch sequence
 ok(/var HATCH_END_T = 12;/.test(ui), 'hatch lasts to t 12 on the 2 Hz clock');
-ok(/if \(t < 2\) return 'rock';/.test(ui) && /\(t === 4 \|\| t === 5\) \? 'flash' : 'crack'/.test(ui) && /if \(t < 11\) return 'split';/.test(ui), 'phases rock / crack / flash / split / baby');
+// v228 (Eric t334u item 1): no dark flash and no crack any more: rock / shake / split / baby.
+ok(/if \(t < 2\) return 'rock';/.test(ui) && /if \(t < 8\) return 'shake';/.test(ui) && /if \(t < 11\) return 'split';/.test(ui), 'phases rock / shake / split / baby (v228)');
 ok(/if \(evoIsHatch\(\)\) \{ drawHatch\(\); return; \}/.test(ui), 'drawEvo uses the hatch sequence on every family');
 ok(/evoFx\.t > \(evoIsHatch\(\) \? HATCH_END_T : 8\)/.test(ui), 'evo ends later for a hatch');
 ok(/function drawHatchSplit/.test(ui) && /y - 3 \* DOT/.test(ui), 'split: top shell pops up 3 dots');
@@ -77,6 +78,6 @@ ok(/ctx\.fillRect\(fx\(col \+ 15\), fy\(row\), DOT, DOT\);/.test(ui), 'middle ma
 ok(/fx\(col \+ 2 \+ 2 \* i\), fy\(top \+ 2\), DOT, 2 \* DOT/.test(ui), '1-dot bars with 1-dot gaps');
 ok(/var BAR14_MAX = 14;/.test(ui), '14 bars full');
 
-eq((sw.match(/var CACHE = '([^']+)'/) || [])[1], 'digivice-v227', 'cache v227');
+ok(+(((sw.match(/var CACHE = 'digivice-v(\d+)'/) || [])[1]) || 0) >= 227, 'cache v227 or later');
 console.log('v227 accuracy batch: ' + passed + ' passed, ' + failed + ' failed');
 if (failed) process.exit(1);

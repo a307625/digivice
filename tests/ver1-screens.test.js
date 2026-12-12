@@ -288,7 +288,7 @@ console.log('11) lights off, heal sun, grave number, integer dots');
   ok(/function v1ActionOnGlass\(\)/.test(ui) && /if \(v1ActionOnGlass\(\)\) return false;/.test(ui), 'eat, flush and heal stay lit while the lamp is off');
   ok(!/rgba\(16, 20, 28, 0\.28\)/.test(ui), 'old half-dim overlay is gone');
   ok(/playPose\('happy', is1997Brick\(\) \? EMO97_MS : 1600, 'heal'\)/.test(ui) && /extra === 'heal' \|\| poseFx\.extra === 'flush'\) blitGlyph97\('sun97', SUN97_COL, 1\)/.test(ui), 'heal: happy + sun, 4 times on 1997 (4000 ms), 1600 ms elsewhere');
-  ok(/drawRightNumber\(I, age, 29, 5\)/.test(ui), 'grave shows the survival number');
+  ok(/drawRightNumber\(I, age, 29(?: - gs)?, 5\)/.test(ui), "grave shows the survival number (v228: slides with the flush wave)");
   const sz = fn('lcdIntegerSize');
   for (const [w, h, dpr] of [[300, 150, 2], [347, 171, 3], [181, 90, 1], [520, 262, 2.625]]) {
     const r = sz(w, h, 32, 16, dpr);

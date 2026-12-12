@@ -849,7 +849,7 @@
     lastBleedKey = '';
     lastScreen97Key = '';
     placeScreen97();
-    if (!is1997Brick()) return;
+    if (!colorGlass()) return;
     if (!win || !win.clientWidth || !win.clientHeight) return;
     var dotsW = FW, dotsH = FH;
     var dpr = (typeof window !== 'undefined' && window.devicePixelRatio) || 1;
@@ -867,7 +867,18 @@
     // v187: the glass is drawn by #screen97 around the dots; the window
     // itself paints nothing (lights off darkens only the canvas).
     win.classList.add('fit97');
-    updateLcdBleed();
+    if (is1997Brick()) updateLcdBleed();
+    else updateScreen97();
+  }
+  /* v228 (Eric t334u items 2 / 4): the DM20 glass works like the 1997 one:
+     ONE picture (the egg's dm1997_vN_dusk / _night) under the shell over the
+     whole open screen panel, icons drawn on top, no picture baked into the
+     shell art. Its size is the pre-v187 (6f91833) 1997 screen: dots fill the
+     LAYOUT_1997 LCD box (33.4 x 23.819 %) with whole-pixel dots and the panel
+     is the v185 one (shell px 140-632 x 244-712, SCREEN97_BOX). */
+  function colorGlass() {
+    var d = currentDevice();
+    return !!(d && (d.family === 'dm1997' || d.family === 'dm20'));
   }
 
   // Edge colour of each backdrop row (left = col 0, right = col 31). The
@@ -1231,7 +1242,7 @@
   function placeScreen97() {
     lastScreen97Key = '';
     var b = $('screen97');
-    if (b && !is1997Brick()) b.hidden = true;
+    if (b && !colorGlass()) b.hidden = true;
   }
   function lcdFitStale() {
     var win = $('lcd-window');
@@ -1242,7 +1253,8 @@
   function updateScreen97() {
     var box = $('screen97');
     if (!box || screen97Busy) return;
-    if (!is1997Brick() || !lcdFit) { box.hidden = true; lastScreen97Key = ''; return; }
+    if (!colorGlass() || !lcdFit) { box.hidden = true; lastScreen97Key = ''; return; }
+    var isDm20Glass = !is1997Brick();
     if (lcdFitStale()) {
       screen97Busy = true;
       try { sizeLcd(); } finally { screen97Busy = false; }
@@ -1258,9 +1270,11 @@
     var bt = Math.round((d.top + d.height * SCREEN97_BOX.top / 100) * dpr);
     var bw = Math.round(d.width * SCREEN97_BOX.width / 100 * dpr);
     var bh = Math.round(d.height * SCREEN97_BOX.height / 100 * dpr);
-    var ver = backdropVersion();
-    var up = bg97Image(ver);
-    var key = [ver, up ? 'img:' + bg97TimeOfDay() : 'card', bl, bt, bw, bh, cr.left, cr.top, cr.width, cr.height, dpr].join(':');
+    var ver = isDm20Glass ? 'dm20-' + (dm20EggKindForBg() || 'none') : backdropVersion();
+    var up;
+    if (isDm20Glass) { var dim = dm20BgImage(); up = dim ? { img: dim } : null; }
+    else up = bg97Image(ver);
+    var key = [ver, up ? 'img:' + (isDm20Glass ? '' : bg97TimeOfDay()) : 'card', bl, bt, bw, bh, cr.left, cr.top, cr.width, cr.height, dpr].join(':');
     if (key === lastScreen97Key && !box.hidden) return;
     lastScreen97Key = key;
     box.style.left = (bl / dpr - d.left) + 'px';
@@ -1279,6 +1293,7 @@
     g.clearRect(0, 0, W, H);
     var src, sw, sh, midY, midH;
     if (up) { src = up.img; sw = src.naturalWidth; sh = src.naturalHeight; midY = sh * BG97_CROP.y; midH = sh * BG97_CROP.h; }
+    else if (isDm20Glass) { src = null; sw = 0; sh = 0; }
     else { src = card97Canvas(ver); sw = 32; sh = 16; midY = 0; midH = 16; }
     // dot area (the canvas) in backdrop pixels
     var dx = Math.round(cr.left * dpr) - bl, dy = Math.round(cr.top * dpr) - bt;
@@ -1302,6 +1317,9 @@
     g.clip();
     if (up) {
       g.drawImage(src, 0, 0, sw, sh, px, py, pw, ph);
+    } else if (isDm20Glass) {
+      g.fillStyle = PAPER;
+      g.fillRect(0, 0, W, H);
     } else {
       // no picture file: the card on the dots, its top / bottom rows behind the icons
       g.drawImage(src, 0, 0, sw, sh, dx, dy, dw, dh);
@@ -1426,6 +1444,13 @@
   function drawDm20Backdrop() {
     var im = dm20BgImage();
     if (!im) return false;
+    // v228: with the whole-pixel fit the picture is drawn once under the
+    // shell (#screen97, like the 1997 glass); the dots canvas stays clear.
+    if (lcdFit) {
+      updateScreen97();
+      ctx.clearRect(0, 0, LCD_W, LCD_H);
+      return true;
+    }
     var W = im.naturalWidth, H = im.naturalHeight;
     var bx = fx(0), by = fy(0), bw = 32 * DOT, bh = 16 * DOT;
     ctx.save();
@@ -1480,6 +1505,8 @@
       return;
     }
     // DM20: "A big Z will appear over the Digimon's head" (WTW / Humulos Z's).
+    // v228: the sleeper (and its Z) stays left of the piles.
+    mx = fx(dm20MonCol(Math.floor((FW - 16) / 2)));
     I.drawText(ctx, 'Z', mx + 14 * DOT, fy(0), ITEM);
     I.drawText(ctx, 'Z', mx + 18 * DOT, fy(2), ITEM); // cols 26-30: inside the 32-dot LCD
   }
@@ -1557,6 +1584,10 @@
   // Rightmost walk position: the Digimon stays left of the piles.
   function walkMaxX() {
     return Math.max(0, FW - 16 - poopCols() * 8);
+  }
+  // v228: a DM20 Digimon column clamped left of the piles.
+  function dm20MonCol(col) {
+    return Math.max(0, Math.min(col, walkMaxX()));
   }
 
   function walkUpdate() {
@@ -1660,6 +1691,12 @@
       fr = 'lose';
       flip = false;
     }
+    // v228 (Eric): on the DM20 every pose (walking, sick / injured, call
+    // hop, sleep, cheer, refuse) stays left of the piles, so 3-4 piles (two
+    // columns) shrink the room and never sit on the Digimon.
+    if (!v1 && currentDevice().family === 'dm20' && !isEggStage() && !eatAnim.on && view !== 'dying') {
+      mx = fx(dm20MonCol(Math.round((mx - fx(0)) / DOT)));
+    }
     // v181 (Eric t230u, 1997 flush): the whole screen is frozen on the frame
     // the flush started with. Nothing moves while the wave comes in from the
     // right. The moment its front touches the first object (a pile, or the
@@ -1755,13 +1792,9 @@
     toast('選擇第二顆蛋');
   }
   // A one-dot marker in the bottom corner shows which pet the view is on.
-  function drawDm20ViewMark() {
-    if (!state.secondEggUnlocked) return;
-    var v = state.activeView;
-    if (v !== 'left' && v !== 'right') return;
-    ctx.fillStyle = INK;
-    ctx.fillRect(fx(v === 'left' ? 0 : 31), fy(15), DOT, DOT);
-  }
+  /* v228 (Eric): the 1-dot left / right view mark in the bottom corner is
+     gone; the DM20 glass corners stay clean. Kept as a no-op for callers. */
+  function drawDm20ViewMark() {}
   var DM20_BLANKET_ROWS = ['################', '#.#.#.#.#.#.#.#.', '.#.#.#.#.#.#.#.#', '#.#.#.#.#.#.#.#.', '.#.#.#.#.#.#.#.#', '################'];
   function drawDm20Blanket(col, width) {
     var rows = [], i;
@@ -1791,7 +1824,8 @@
       } else {
         var I = items();
         I.drawText(ctx, '?', fx(2), fy(5), ITEM);
-        I.drawText(ctx, 'EGG', fx(10), fy(5), ITEM);
+        if (kanaApi()) kanaApi().drawKana(ctx, 'デジタマ', fx(8), fy(4), ITEM);
+        else I.drawText(ctx, 'EGG', fx(10), fy(5), ITEM);
       }
       drawDm20ViewMark();
       return true;
@@ -1802,13 +1836,16 @@
     var hop = (animTick() % 2) === 1;
     var y0 = (!p0.sleeping && !p0.injured && hop && !isEggId(p0.mon)) ? -DOT : 0;
     var y1 = (!p1.sleeping && !p1.injured && !hop && !isEggId(p1.mon)) ? -DOT : 0;
-    blitMon(p0.mon, fx(0), fy(0) + y0, MON, dm20PetFrame(p0), false);
-    blitMon(p1.mon, fx(16), fy(0) + y1, MON, dm20PetFrame(p1), true);
+    // v228: the right pet moves left of the piles (1-2 piles: col 8, 3-4: col 0)
+    // and the left pet slides off the left edge by up to half a cell.
+    var x1 = dm20MonCol(16), x0 = Math.max(-8, Math.min(0, x1 - 16));
+    blitMon(p0.mon, fx(x0), fy(0) + y0, MON, dm20PetFrame(p0), false);
+    blitMon(p1.mon, fx(x1), fy(0) + y1, MON, dm20PetFrame(p1), true);
     var bl = E.dm20BlanketMode(state);
     if (bl === 'shared') drawDm20Blanket(0, 32);
     else if (bl === 'individual') {
-      if (p0.sleeping) drawDm20Blanket(0, 16);
-      if (p1.sleeping) drawDm20Blanket(16, 16);
+      if (p0.sleeping) drawDm20Blanket(Math.max(0, x0), 16 + Math.min(0, x0));
+      if (p1.sleeping) drawDm20Blanket(x1, 16);
     }
     drawPoop();
     drawSleepZ();
@@ -1849,6 +1886,22 @@
       }
       return 0;
     } catch (e) { return monW; }
+  }
+  // v228: the grave screen fills the glass up to col 29 (the age), so it
+  // starts sliding as soon as the wave front reaches it.
+  function grave97FlushShift() {
+    if (!flushAnim.on) return 0;
+    if (typeof flushAnim.trig !== 'number') flushAnim.trig = FW;
+    return flush97Shift();
+  }
+  function startGraveFlush97() {
+    if (!state || flushAnim.on) return;
+    var gn = state.poop || 0;
+    // asleep: true keeps every after-flush cheer off; the tick also skips it for a dead pet.
+    flushAnim = { on: true, t: 0, n: gn, off: 0, asleep: true, empty: gn <= 0, grave: true,
+      trig: FW, fr: null, poopPhase: animTick() % 2 };
+    flushLastAt = 0;
+    if (gn > 0 && window.Engine.flush) { window.Engine.flush(state); persist(); }
   }
   function drawFlushSweep97() {
     var wx = flush97WaveCol();
@@ -1965,7 +2018,8 @@
       if (I.drawTextFit) I.drawTextFit(ctx, nm, fx(0), fy(5), ITEM, FW, 1, animNow());
       else I.drawText(ctx, nm, fx(0), fy(5), ITEM);
     } else if (page === 'age') {
-      if (is1997Brick() && kanaApi()) {
+      // v228: the Japanese DM20 status (NHOKO 年齢・体重) uses the same 才 / G page.
+      if ((is1997Brick() || dm20Jp()) && kanaApi()) {
         // Bandai Ver.1 manual: "1才" / "5G", numbers right-aligned in front
         // of the unit, no leading zeros.
         blitItem('age', fx(1), fy(0), ITEM);
@@ -1989,9 +2043,18 @@
       else I.drawHearts(ctx, fx(0), fy(4), s.strength, 4, ITEM);
     } else if (page === 'effort') {
       var effort = Math.min(4, Math.floor((s.train || 0) / 4));
-      I.drawHearts(ctx, fx(0), fy(4), effort, 4, ITEM);
+      // v228: Japanese Ver.20th どりょく (NHOKO) over the hearts.
+      if (statusLabel('どりょく')) I.drawHearts(ctx, fx(0), fy(8), effort, 4, ITEM);
+      else I.drawHearts(ctx, fx(0), fy(4), effort, 4, ITEM);
     } else if (page === 'dp') {
-      if (is1997Brick()) {
+      if (dm20Jp() && kanaApi()) {
+        // v228: Japanese Ver.20th たいりょく (NHOKO, DP), then DP / max on the lower half.
+        statusLabel('たいりょく');
+        var jDp = Math.max(0, Math.min(99, s.dp || 0)), jMax = Math.max(0, Math.min(99, s.dpMax || 0));
+        drawRightNumber(I, jDp, 13, 9);
+        drawSlashDots(15, 9);
+        drawRightNumber(I, jMax, 28, 9);
+      } else if (is1997Brick()) {
         // Bandai Ver.1 manual: たいりょく over a segmented meter
         // (満タン / ふつう / カラ). 14 bars, floor(14 x energy / default)
         // (BladeSabre real-device measurement). Overfill reads full.
@@ -2033,9 +2096,28 @@
   }
   // 1997 status label on the top row (rows 0-6). Returns true when drawn.
   function statusLabel(word) {
-    if (!is1997Brick() || !kanaApi()) return false;
+    if (!(is1997Brick() || dm20Jp()) || !kanaApi()) return false;
     kanaApi().drawKana(ctx, word, fx(1), fy(0), ITEM);
     return true;
+  }
+  // v228: a 3 x 7 slash between two numbers (DM20 たいりょく, せんせき).
+  function drawSlashDots(col, row) {
+    var pts = [[2, 0], [2, 1], [1, 2], [1, 3], [1, 4], [0, 5], [0, 6]];
+    ctx.fillStyle = INK;
+    for (var i = 0; i < pts.length; i++) ctx.fillRect(fx(col + pts[i][0]), fy(row + pts[i][1]), DOT, DOT);
+  }
+  /* v228 (Eric: every remaining DM20 page in Japanese, NHOKO Ver.20th words). */
+  var DM20_JP = {
+    DIGI: 'デジモン', COPY: 'ストック', REC: 'せんせき', NAME: 'なまえ',
+    START: 'はじめ', CONT: 'つづき', SINGLE: 'シングル', TAG: 'タッグ',
+    LEFT: 'ひだり', RIGHT: 'みぎ', PET: 'デジモン', LINK: 'つうしん',
+    PAIR: 'なかま', COPY1: 'コピー1', COPY2: 'コピー2', NONE: 'なし', ERROR: 'エラー', EGG: 'デジタマ'
+  };
+  function dm20JpWord(w) { return DM20_JP[w] || w; }
+  // Kana list with the arrow, two lines a page (like menuList).
+  function drawKanaList(words, selIdx) {
+    var page = Math.floor(Math.max(0, selIdx) / 2) * 2;
+    drawKanaMenu(words.slice(page, page + 2).map(dm20JpWord), selIdx - page);
   }
   // Number whose last digit ends on LCD column `endCol` (4-wide digits, 1 gap).
   function drawRightNumber(I, n, endCol, row) {
@@ -2270,7 +2352,8 @@
         var u = clamp01(flyMs / Math.max(1, lay.shotMs));
         var shotCol = shotDot97(lerp(lay.from, lay.to, u), lay.from, lay.to);
         o.push({ kind: 'mon', x: lay.mon, frame: 'attack', flip: false });
-        o.push({ kind: 'shot', col: shotCol, row: 4 });
+        // v228 (Eric t334u item 3): same height as a single battle shot (rounds 1-3).
+        o.push({ kind: 'shot', col: shotCol, row: 0 }); // = SHOT97_ROW
       }
     } else if (phase === 'burst') {
       o.push({ kind: 'burst', dark: (Math.floor(ms / 500) % 2) === 1 });
@@ -2518,6 +2601,9 @@
      short of the target and never passes it. (Snapping toward the start
      would show the end cell for 0 ms; snapping toward the end would arrive
      a whole step early.) */
+  /* v228: the row of a single 1997 attack shot in battle rounds 1-3 (8x8
+     cell on rows 0-7); Ver.2-5 training fires at the same height. */
+  var SHOT97_ROW = 0;
   function shotDot97(col, from, to) {
     var lo = Math.min(from, to), hi = Math.max(from, to);
     var c = Math.round(col + (to < from ? -1e-9 : 1e-9));
@@ -2883,15 +2969,17 @@
     return { id: to, fr: idleFrame() };
   }
   /* v227 (Eric t333u item 1, real-device hatch video): on the 2 Hz evo
-     clock: t 0-1 the egg rocks as usual; t 2-7 a crack, the egg shakes fast
-     side to side, and at t 4-5 the whole LCD flashes dark; t 8-10 the shell
-     splits, the top half pops up with a gap and the baby sits in the bottom
-     half; t 11-12 the baby alone; then home. The crack and the split are
-     drawn from the egg's own idle cell (no new monster art). */
+     clock: t 0-1 the egg rocks as usual; t 2-7 the egg shakes fast side to
+     side; t 8-10 the shell splits, the top half pops up with a gap and the
+     baby sits in the bottom half; t 11-12 the baby alone; then home.
+     v228 (Eric t334u item 1): no dark full-LCD flash and no drawn crack on
+     1997, and the DM20 hatch is the very same sequence (both devices use the
+     egg's official split cell when it has one, else the split drawn from the
+     egg's own idle cell; no new monster art). */
   var HATCH_END_T = 12;
   function hatchPhase(t) {
     if (t < 2) return 'rock';
-    if (t < 8) return (t === 4 || t === 5) ? 'flash' : 'crack';
+    if (t < 8) return 'shake';
     if (t < 11) return 'split';
     return 'baby';
   }
@@ -2901,12 +2989,6 @@
   }
   function hatchShakeDots() {
     return (Math.floor(performance.now() / 90) % 2) ? 1 : -1;
-  }
-  function drawHatchCrack(x) {
-    // jagged dark crack across the egg's middle (cols 3-12, rows 9-11)
-    var zig = [10, 9, 10, 11, 10, 9, 10, 11, 10, 9];
-    ctx.fillStyle = INK;
-    for (var i = 0; i < zig.length; i++) ctx.fillRect(x + (3 + i) * DOT, fy(zig[i]), DOT, DOT);
   }
   function drawHatchSplit(from, to) {
     var x = fx(8), y = fy(0);
@@ -2921,21 +3003,15 @@
     var t = evoFx.t, from = evoFx.from, to = evoFx.to;
     var ph = hatchPhase(t);
     if (ph === 'rock') { blitMon(from, fx(8), fy(0), MON, idleFrame(), false); return; }
-    if (ph === 'crack' || ph === 'flash') {
-      if (ph === 'flash' && (Math.floor(performance.now() / 160) % 2) === 0) {
-        ctx.fillStyle = INK;
-        ctx.fillRect(0, 0, LCD_W, LCD_H);
-        return;
-      }
-      var x = fx(8) + hatchShakeDots() * DOT;
-      blitMon(from, x, fy(0), MON, 'idle0', false);
-      drawHatchCrack(x);
+    if (ph === 'shake') {
+      // v228: just the egg shaking fast side to side (no crack, no flash).
+      blitMon(from, fx(8) + hatchShakeDots() * DOT, fy(0), MON, 'idle0', false);
       return;
     }
     if (ph === 'split') {
-      // 1997 keeps Eric's official COLOR split-shell cell when the egg has one.
+      // Eric's official COLOR split-shell cell when the egg has one (1997 and DM20 alike).
       var sp = window.SpriteAtlas && window.SpriteAtlas.SPRITES[from];
-      if (is1997Brick() && sp && sp.frames.hatch && !framesEqual(sp.frames.hatch, sp.frames.idle0)) {
+      if (sp && sp.frames.hatch && !framesEqual(sp.frames.hatch, sp.frames.idle0)) {
         blitMon(from, fx(8), fy(0), MON, 'hatch', false);
       } else drawHatchSplit(from, to);
       return;
@@ -3510,7 +3586,7 @@
 
     if (ph === 'shot') {
       var selfAtk = attackItem(self);
-      var selfRow0 = 0; // v183: 8 x 8 bubble, no nudge
+      var selfRow0 = 0; // v183: 8 x 8 bubble, no nudge (= SHOT97_ROW)
       shotAt(selfAtk, outCol, selfRow0, false);
       if (isRound4 && win && !loss) {
         shotAt(selfAtk, outCol, selfRow0 + 8, false);
@@ -3518,7 +3594,7 @@
     }
     if (ph === 'incoming') {
       var foeAtk = attackItem(foe);
-      var foeRow0 = 0;
+      var foeRow0 = 0; // = SHOT97_ROW
       shotAt(foeAtk, inCol, foeRow0, true);
       if (isRound4 && loss && !win) {
         shotAt(foeAtk, inCol, foeRow0 + 8, true);
@@ -3726,6 +3802,7 @@
     lcdBg();
     var I = items();
     if (linkWaitMsg === 'ERR') {
+      if (dm20Jp() && kanaApi()) { kanaApi().drawKana(ctx, 'エラー', fx(8), fy(4), ITEM); return; }
       if (I && I.drawText) I.drawText(ctx, 'ERROR', fx(4), fy(5), ITEM);
       return;
     }
@@ -3775,11 +3852,20 @@
     if (is1997Brick() && state) {
       // v36: Bandai Ver.1 manual (デジモンの最期): the grave appears with the
       // Digimon's survival record shown as a number (its age).
-      blitItem('grave', fx(2), fy(0), ITEM);
+      // v228 (Eric t334u item 5): Flush on the grave washes the whole screen
+      // (grave + age) left with the wave, like a live pet's flush.
+      var gs = flushAnim.on ? grave97FlushShift() : 0;
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(fx(0), fy(0), FW * DOT, FH * DOT);
+      ctx.clip();
+      blitItem('grave', fx(2 - gs), fy(0), ITEM);
       var I = items();
       var age = 0;
       try { age = window.Engine.status(state).age || 0; } catch (eA) { age = state.age || 0; }
-      drawRightNumber(I, age, 29, 5);
+      if (29 - gs >= 0) drawRightNumber(I, age, 29 - gs, 5);
+      ctx.restore();
+      if (flushAnim.on) drawFlushSweep97();
       return;
     }
     blitItem('grave', fx(8), fy(0), ITEM);
@@ -4545,6 +4631,8 @@
     lcdBg();
     // v227: Japanese Ver.20th バトル = シングル / タッグ (NHOKO).
     if (dm20ColoStep === 'kind' && kanaApi()) { drawKanaMenu(['シングル', 'タッグ'], dm20ColoSel); return; }
+    // v228: はじめ / つづき, then ひだり / みぎ or なかま / コピー1 / コピー2.
+    if (kanaApi()) { drawKanaList(dm20ColoItems(), dm20ColoSel); return; }
     menuList(items(), dm20ColoItems(), dm20ColoSel);
   }
   function dm20ColoBack() {
@@ -4701,9 +4789,10 @@
     var C = dm20Col();
     if (!C || !state) return [];
     var r = C.recordSummary(state);
+    // v228 (NHOKO): せんせき shows wins / battles for Single and for Tag (device totals).
     return [
-      { label: 'SB', n: r.S.battles }, { label: 'SW', n: r.S.wins }, { label: 'S', n: r.S.pct, pct: true }, { label: 'SR', n: r.S.round },
-      { label: 'TB', n: r.T.battles }, { label: 'TW', n: r.T.wins }, { label: 'T', n: r.T.pct, pct: true }, { label: 'TR', n: r.T.round }
+      { label: 'S', kana: 'シングル', wins: Math.min(999, r.S.wins || 0), battles: Math.min(999, r.S.battles || 0) },
+      { label: 'T', kana: 'タッグ', wins: Math.min(999, r.T.wins || 0), battles: Math.min(999, r.T.battles || 0) }
     ];
   }
   function dm20CopySources() {
@@ -4761,15 +4850,18 @@
     lcdBg();
     if (!state) return;
     var I = items(), C = dm20Col();
+    var K = kanaApi();
     if (!dm20AlbumIn) {
       var tabs = C ? C.ALBUM_TABS : ['DIGI', 'COPY', 'REC', 'NAME'];
-      I.drawText(ctx, tabs[dm20AlbumTab], fx(2), fy(5), ITEM);
-      I.drawNumber(ctx, dm20AlbumTab + 1, fx(26), fy(5), ITEM, 0);
+      // v228: Japanese Ver.20th album tabs デジモン / ストック / せんせき / なまえ (NHOKO).
+      if (K) K.drawKana(ctx, dm20JpWord(tabs[dm20AlbumTab]), fx(1), fy(4), ITEM);
+      else I.drawText(ctx, tabs[dm20AlbumTab], fx(2), fy(5), ITEM);
+      I.drawNumber(ctx, dm20AlbumTab + 1, fx(27), fy(4), ITEM, 0);
       return;
     }
     if (dm20AlbumTab === 0) {
       var list = dm20AlbumList();
-      if (!list.length) { I.drawText(ctx, 'NONE', fx(4), fy(5), ITEM); return; }
+      if (!list.length) { if (K) K.drawKana(ctx, 'なし', fx(10), fy(4), ITEM); else I.drawText(ctx, 'NONE', fx(4), fy(5), ITEM); return; }
       if (dm20AlbumSel >= list.length) dm20AlbumSel = 0;
       blitMon(list[dm20AlbumSel], fx(8), fy(0), MON, 'idle0', false);
       // Index (1-based) top-left, species count bottom-left.
@@ -4778,10 +4870,15 @@
       return;
     }
     if (dm20AlbumTab === 1) {
-      if (dm20CopySrc) { menuList(I, dm20CopySrc.map(function (o) { return o.label; }), dm20CopySrcSel); return; }
+      if (dm20CopySrc) {
+        var srcWords = dm20CopySrc.map(function (o) { return o.label; });
+        if (K) drawKanaList(srcWords, dm20CopySrcSel); else menuList(I, srcWords, dm20CopySrcSel);
+        return;
+      }
       var cm = state.copymon && state.copymon[dm20CopySel];
       I.drawNumber(ctx, dm20CopySel + 1, fx(0), fy(0), ITEM, 0);
       if (cm && cm.mon) blitMon(cm.mon, fx(12), fy(0), MON, 'idle0', false);
+      else if (K) K.drawKana(ctx, 'なし', fx(12), fy(4), ITEM);
       else I.drawText(ctx, 'NONE', fx(8), fy(5), ITEM);
       return;
     }
@@ -4789,9 +4886,11 @@
       var pages = dm20RecPages();
       var pg = pages[dm20RecPage % Math.max(1, pages.length)];
       if (!pg) return;
-      I.drawText(ctx, pg.label, fx(0), fy(5), ITEM);
-      var w = I.drawNumber(ctx, pg.n, fx(12), fy(4), ITEM, 0);
-      if (pg.pct) blitItem('percent', fx(12) + w + DOT, fy(4), ITEM);
+      // v228: NHOKO せんせき = wins / battles, Single and Tag on their own page.
+      if (K) K.drawKana(ctx, pg.kana, fx(1), fy(0), ITEM);
+      drawRightNumber(I, pg.wins, 13, 9);
+      drawSlashDots(15, 9);
+      drawRightNumber(I, pg.battles, 30, 9);
       return;
     }
     I.drawText(ctx, (C ? C.normalizeTamerName(state.tamerName) : (state.tamerName || 'DM20')), fx(4), fy(5), ITEM);
@@ -4931,14 +5030,13 @@
     }
     if (view === 'evo' || view === 'battle' || view === 'link' || view === 'dying') return;
     if (grave97Home()) {
+      if (flushAnim.on) return;
       if (sel < 0) { view = 'clock'; return; }
       var gid = selectable()[sel];
       if (GRAVE97_OFF[gid]) return;
       if (gid === 'STATUS') openStatus();
       else if (gid === 'LIGHT') doLights();
-      else if (gid === 'FLUSH') {
-        if ((state.poop || 0) > 0 && window.Engine.flush) { window.Engine.flush(state); persist(); }
-      }
+      else if (gid === 'FLUSH') startGraveFlush97();
       return;
     }
     if (view === 'grave') return;

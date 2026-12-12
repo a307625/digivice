@@ -48,6 +48,12 @@
       aspectW: LAYOUT_1997.aspectW,
       aspectH: LAYOUT_1997.aspectH,
       lcd: LAYOUT_1997.lcd,
+      /* v228 (Eric t334u item 4): the larger pre-v187 screen. 6f91833 (v187)
+         shrank the 1997 glass to the 31.784 x 45.788 % square (dots 31.034 x
+         22.354 %); DM20 keeps the earlier v185 size: dots in the LAYOUT_1997
+         LCD box above, one picture over the v185 open panel (shell px
+         140-632 x 244-712 of 1334 x 926). */
+      glass: { left: 10.495, top: 26.35, width: 36.882, height: 50.54 },
       buttons: LAYOUT_1997.buttons,
       icons_top: dm20Row(305),
       icons_bot: dm20Row(649),
