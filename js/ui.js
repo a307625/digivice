@@ -1419,6 +1419,13 @@
     if (!I || !I.drawText) return;
     var mx = fx(Math.floor((FW - 16) / 2));
     if (fam === 'dm1997') {
+      // v225 (Eric t330u): during the 1997 flush the Z is part of the frozen
+      // picture: it slides left with the wave by the same flush97Shift as the
+      // Digimon and the piles, and is gone once it has left the left edge.
+      var zFlush = !!flushAnim.on;
+      if (zFlush) mx -= flush97Shift() * DOT;
+      var zCol = Math.round((mx - fx(0)) / DOT) + 14;
+      if (zFlush && zCol <= -5) return;
       // 1997: one Z over the head. It swaps height on the 2 Hz clock (big / small).
       var big = (animTick() % 2) === 0;
       I.drawText(ctx, 'Z', mx + 14 * DOT, fy(big ? 0 : 1), ITEM);
@@ -1617,7 +1624,11 @@
       var col0 = Math.round((mx - fx(0)) / DOT);
       if (typeof flushAnim.trig !== 'number') {
         flushAnim.monCol = col0;
-        flushAnim.trig = flush97TriggerCol(col0, monVisibleRight(fr, flip, monW));
+        var monRight97 = monVisibleRight(fr, flip, monW);
+        // v225: a sleeping Digimon's Z (cols col0+14 .. col0+19) can reach past
+        // the sprite, so the picture starts sliding when the wave touches it.
+        if (state.sleeping && !state.injured) monRight97 = Math.max(monRight97, 14 + 5);
+        flushAnim.trig = flush97TriggerCol(col0, monRight97);
       }
       var colW = col0 - flush97Shift();
       mx = fx(colW);
@@ -1668,8 +1679,10 @@
       if (food && food.food) blitItem(food.food, fx(food.xDots), fy(food.yDots), ITEM, false);
     }
     drawPoop();
-    if (v1 && flushAnim.on) drawFlushSweep97();
+    // v225: the Z is drawn before the wave, so the wave covers it and the
+    // cleaned glass behind the wave stays clean (it used to be redrawn on top).
     drawSleepZ();
+    if (v1 && flushAnim.on) drawFlushSweep97();
     if (dm20DualOn()) drawDm20ViewMark();
   }
 
