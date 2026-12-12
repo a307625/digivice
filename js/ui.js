@@ -2251,10 +2251,8 @@
         var len = String(n).length;
         o.push({ kind: 'number', n: n, col: 24 - 5 * len, row: 9 });
         o.push({ kind: 'icon', name: 'percent', col: 24, row: 8 });
-      } else if (mode === 'meter' || mode === 'meter_slow') {
-        o.push({ kind: 'bar14', level: level, col: 0, row: 9 });
       } else {
-        o.push({ kind: 'bar', level: level, col: 0, row: 9 });
+        o.push({ kind: 'bar14', level: level, col: 0, row: 9 });
       }
       return o;
     }
@@ -2339,16 +2337,16 @@
     var x, y, top = row + 1, bot = row + 6;
     ctx.fillRect(fx(col), fy(row), DOT, DOT);
     ctx.fillRect(fx(col + 15), fy(row), DOT, DOT);
+    ctx.fillRect(fx(col + 31), fy(row), DOT, DOT);
     for (x = col; x < col + 32; x++) { ctx.fillRect(fx(x), fy(top), DOT, DOT); ctx.fillRect(fx(x), fy(bot), DOT, DOT); }
-    for (y = top; y <= bot; y++) { ctx.fillRect(fx(col), fy(y), DOT, DOT); ctx.fillRect(fx(col + 31), fy(y), DOT, DOT); }
+    for (y = top-1; y <= bot-1; y++) {
+      if (y !== top) {
+        ctx.fillRect(fx(col), fy(y), DOT, DOT);
+        ctx.fillRect(fx(col + 31), fy(y), DOT, DOT);
+      }
+    }
     var n = bar14Count(level);
     for (var i = 0; i < n; i++) ctx.fillRect(fx(col + 2 + 2 * i), fy(top + 2), DOT, 2 * DOT);
-  }
-  function drawV25Bar(level, col, row) {
-    ctx.fillStyle = INK;
-    for (var x = col; x < col + 32; x++) { ctx.fillRect(fx(x), fy(row), DOT, DOT); ctx.fillRect(fx(x), fy(row + 6), DOT, DOT); }
-    for (var y = row; y <= row + 6; y++) { ctx.fillRect(fx(col), fy(y), DOT, DOT); ctx.fillRect(fx(col + 31), fy(y), DOT, DOT); }
-    for (var i = 0; i < level; i++) ctx.fillRect(fx(col + 1 + i * 3), fy(row + 2), 2 * DOT, 3 * DOT);
   }
   function drawVer25Train() {
     var I = items();
@@ -2362,7 +2360,6 @@
       if (e.kind === 'text') { ctx.fillStyle = INK; I.drawText(ctx, e.s, fx(e.col), fy(e.row), ITEM); }
       else if (e.kind === 'number') I.drawNumber(ctx, e.n, fx(e.col), fy(e.row), ITEM, 0);
       else if (e.kind === 'icon') blitItem(e.name, fx(e.col), fy(e.row), ITEM);
-      else if (e.kind === 'bar') drawV25Bar(e.level, e.col, e.row);
       else if (e.kind === 'bar14') drawV25Bar14(e.level, e.col, e.row);
       else if (e.kind === 'power') drawDots(POWER97_ROWS, e.col, e.row);
       else if (e.kind === 'target') drawV25Target(ver, e.frame, e.col);
