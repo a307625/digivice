@@ -4,7 +4,8 @@
  * Sources: Wikimon Digital Monster ("Baby I / Baby II cannot battle");
  *          NHOKO writes 成長期以降 only on battle. 1997 Baby I and Baby II
  *          can train (strength exists from Baby I; ASCII.jp trains Koromon).
- *          DM20 training stays Stage III (Humulos). Egg cannot train.
+ *          v226: DM20 also trains from Baby I (Humulos manual, Bandai 841850
+ *          manual states no stage limit). Egg cannot train.
  *          Wikimon: injured Digimon must be healed before battling again.
  * Documented in /workspace/ui-research/stage-gates.md.
  */

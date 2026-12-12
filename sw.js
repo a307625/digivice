@@ -9,7 +9,7 @@
  * - Only same-origin, non-redirected, 200 'basic' responses are cached.
  * - Old caches are deleted only after the new one is complete.
  */
-var CACHE = 'digivice-v225'; // v225: 1997 sleep flush - the Z slides away with the wave like the Digimon and piles; v224: DM20 Phase 2C - Colosseum Single / Tag 100 rounds (Start / Continue), S / T record (cap 999), 4-tab Album (DIGI / COPY / REC / NAME), Tamer Name, Copymon stock of 2, Jogress after 5 Tag battles together.
+var CACHE = 'digivice-v226'; // v226: DM20 menu icons Colosseum / Album / Connect shown (CSS), Call icon = the 1997 one, DM20 trains from Baby I; v225: 1997 sleep flush - the Z slides away with the wave like the Digimon and piles; v224: DM20 Phase 2C - Colosseum Single / Tag 100 rounds (Start / Continue), S / T record (cap 999), 4-tab Album (DIGI / COPY / REC / NAME), Tamer Name, Copymon stock of 2, Jogress after 5 Tag battles together.
 // v222: v222: DM20 Phase 2A — 10-icon face (Colosseum / Album / Connect), per-need 10 min calls, WTW-S poop table +/-15 %, DP +10/h asleep, effort on win and loss
 var APP_SHELL = './index.html';
 var ASSETS = [

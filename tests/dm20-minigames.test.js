@@ -57,7 +57,7 @@ console.log('2) Single training: wall states (NHOKO table), 13 presses = destroy
   E.finishDm20Training(c, 9);
   ok(c.callAt == null, 'completed training with a strength heart answers the strength call');
   const b = draco({ mon: 'babydmon' });
-  eq(E.finishDm20Training(b, 13).ok, false, 'Baby II cannot train');
+  eq(E.finishDm20Training(b, 13).ok, true, 'v226: Baby II trains on the real DM20 (Humulos, Bandai manual); the egg cannot');
 }
 ok(/mode === 'wall'[\s\S]{0,200}btn === 'A' && H\.train\.phase === 'go'/.test(dm20ui), 'only A presses after "!" count (B and early presses ignored)');
 ok(/DM20_READY_MS[\s\S]{0,400}DM20_TRAIN_WINDOW_MS/.test(dm20ui) && /H\.train\.phase === 'go' && nowW >= H\.train\.endAt/.test(dm20ui), 'training window is real time (ms), not frame count');

@@ -373,6 +373,14 @@ html.booting #stage { visibility: hidden; }
 .device[data-model="pen20"] #icon-COLOSSEUM,
 .device[data-model="pen20"] #icon-ALBUM { display: block; }
 
+/* v226: DM20 also draws the 5+5 face (10 glyphs). The base rules above hide
+   CONNECT / COLOSSEUM / ALBUM, and only pen20 un-hid them, so on DM20 the
+   top-4, bottom-3 and bottom-4 icons were display:none. */
+.device[data-model="dm20"] #icon-BATTLE { display: none; }
+.device[data-model="dm20"] #icon-CONNECT,
+.device[data-model="dm20"] #icon-COLOSSEUM,
+.device[data-model="dm20"] #icon-ALBUM { display: block; }
+
 /* Overlays for extra functions only */
 .banner {
   position: fixed;

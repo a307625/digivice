@@ -283,7 +283,7 @@ console.log('6) menus follow activeView');
   const y = mk('zuba', 'zubamon'); Engine.migrateState(y); Engine.dm20HatchSecond(y, 1, null);
   run(y, 120);
   eq(y.activeView, 'both', 'egg hatched → both');
-  eq(Engine.dm20CanTagTrain(y), false, 'Baby I partner cannot tag train');
+  eq(Engine.dm20CanTagTrain(y), true, 'v226: a Baby I partner can tag train (only the egg cannot)');
 }
 
 console.log('7) shared blanket, CALL light, tag battle partner, pet death');

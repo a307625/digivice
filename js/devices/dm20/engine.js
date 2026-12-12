@@ -23,6 +23,11 @@
     var mon = host.mon;
     var markCount = host.markCount;
     var STAGE_TRAIN_BATTLE = host.stageTrainBattle();
+    // v226: the real DM20 trains from Baby I (Humulos, Bandai 841850 manual);
+    // only the egg cannot. Battle keeps STAGE_TRAIN_BATTLE (Child and up).
+    function dm20CanTrainStage(stage) {
+      return !!(STAGE_TRAIN_BATTLE[stage] || stage === 'baby1' || stage === 'baby2');
+    }
     var clearStrengthCall = host.clearStrengthCall;
     var setLights = host.setLights;
     var isSleepHours = host.isSleepHours;
@@ -72,7 +77,7 @@
     function finishDm20Training(state, presses) {
       if (!state || state.dead) return { ok: false };
       var m = mon(state);
-      if (!m || !STAGE_TRAIN_BATTLE[m.stage]) return { ok: false, reason: 'too-young' };
+      if (!m || !dm20CanTrainStage(m.stage)) return { ok: false, reason: 'too-young' };
       var tier = dm20TrainTier(presses);
       var minW = m.weight || 5;
       var loss = [1, 1, 2, 4][tier];
@@ -101,7 +106,7 @@
     function finishDm20TagTraining(state, hits) {
       if (!state || state.dead) return { ok: false };
       var m = mon(state);
-      if (!m || !STAGE_TRAIN_BATTLE[m.stage]) return { ok: false, reason: 'too-young' };
+      if (!m || !dm20CanTrainStage(m.stage)) return { ok: false, reason: 'too-young' };
       var pattern = dm20TagPattern(state.dm20TagRound || 0);
       state.dm20TagRound = ((state.dm20TagRound || 0) + 1) % DM20_TAG_PATTERNS.length;
       var nHits = hits || 0;

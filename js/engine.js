@@ -403,8 +403,12 @@
      DP and no injury).
      1997 training is not this gate. Strength exists from Baby I, and
      NHOKO writes 成長期以降 only on the battle command. A real Ver.1
-     session trains Koromon (ASCII.jp). Egg still cannot. DM20 training
-     stays on this gate (Humulos: Stage III). */
+     session trains Koromon (ASCII.jp). Egg still cannot. v226: the real
+     DM20 trains from Baby I too (Humulos manual: "Feed it, train it ..."
+     on the very first Baby I; the Bandai 841850 manual states no stage
+     limit for TRAIN, unlike sleep and battle; Wikimon, NHOKO and NamuWiki
+     list none; DM20 is the Ver.1 remake). The "Stage III" in Humulos is
+     the 2nd egg and the DP start, not training. */
   var STAGE_TRAIN_BATTLE = {
     rookie: 1, champion: 1, ultimate: 1, mega: 1, super: 1
   };
@@ -412,7 +416,8 @@
   function trainTooYoung(state) {
     var m = mon(state);
     if (!m || m.stage === 'egg') return true;
-    if (m.stage === 'baby1' || m.stage === 'baby2') return !is1997Brick(state);
+    // v226: Baby I / II train on the 1997 bricks and on the real DM20.
+    if (m.stage === 'baby1' || m.stage === 'baby2') return !(is1997Brick(state) || isDm20(state));
     return !STAGE_TRAIN_BATTLE[m.stage];
   }
 
