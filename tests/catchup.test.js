@@ -182,6 +182,10 @@ function deathTime(fam, s, spanSec) {
 // DM20 / Dracomon egg
 {
   const s = make('dm20'); s.hunger = 0; s.strength = 4;
+  // v222 Phase 2A: the WTW-S poop table (rookie ~60 min) fills the 4-pile cap
+  // in a few hours, and that untreated injury would kill first while closed.
+  // Pin the poop clock far ahead so this check isolates the 12 h starvation.
+  s.dm20PoopDue = 99 * 3600;
   const c = clone(s); D.tick(c, T0 + 13 * 3600 * 1000);
   ok(c.dead && c.deadReason === '飢餓過久', 'DM20: empty hunger 12 h → death (offline)');
   ok(c.calls >= 1, 'DM20: unanswered hunger call became a care mistake while closed');

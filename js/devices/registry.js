@@ -66,7 +66,7 @@
     return P97.dm1997Profile(ver);
   }
 
-  // DM20 keeps LAYOUT_1997 (v25 measurements), passed in from here.
+  // DM20 builds its 10-icon layout on LAYOUT_1997 (v25 LCD / buttons), passed in from here.
   function dm20Profile(shell, eggKind) {
     return P20.dm20Profile(shell, eggKind, LAYOUT_1997);
   }
@@ -88,6 +88,13 @@
     if (!state) return dm1997Profile(1);
     // Pendulum (and future lines) set family / deviceId on the save.
     if (state.deviceId && byId[state.deviceId]) return byId[state.deviceId];
+    // v222 Phase 2A: a Ver.1-5 egg raised on a DM20 device keeps the DM20
+    // face (10 icons) and the DM20 rules (Engine.isDm20 reads deviceFamily).
+    if (state.deviceFamily === 'dm20') {
+      var own = profileByEgg(state.eggKind || '');
+      if (own && own.family === 'dm20') return own;
+      return byId['dm20-zuba'] || own;
+    }
     if (state.family && state.family !== 'dm1997' && state.family !== 'dm20') {
       var found = null;
       Object.keys(byId).some(function (id) {
@@ -327,7 +334,8 @@
     },
     // Public identical-to-v25 snapshot used by tests.
     SELECTABLE_1997: ['STATUS', 'FEED', 'TRAIN', 'BATTLE', 'FLUSH', 'LIGHT', 'MEDIC'],
-    SELECTABLE_DM20: ['STATUS', 'FEED', 'TRAIN', 'BATTLE', 'FLUSH', 'LIGHT', 'MEDIC'],
+    // v222 Phase 2A: DM20 10-icon face, 9 selectable (Call is alert-only).
+    SELECTABLE_DM20: ['STATUS', 'FEED', 'TRAIN', 'COLOSSEUM', 'FLUSH', 'LIGHT', 'MEDIC', 'ALBUM', 'CONNECT'],
     STATUS_1997: ['age', 'hunger', 'strength', 'dp', 'win'],
     STATUS_DM20: ['name', 'age', 'hunger', 'strength', 'effort', 'dp', 'win']
   };

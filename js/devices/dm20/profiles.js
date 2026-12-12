@@ -19,7 +19,50 @@
     anime_agumon: 'dm20-brown', anime_gabumon: 'dm20-brown'
   };
 
+  /* v222 Phase 2A: the DM20 10-icon face (Bandai 841850 manual, Humulos,
+     NamuWiki). Top row L->R: Status, Feed, Train, Colosseum, Flush. Bottom
+     row L->R: Lights, Medical, Album, Connect, Call (alert only). The shell
+     art's printed 8-icon bands were painted out (v222) and the app draws
+     these 10 glyphs (icons/shell/dm20-icons/<id>.png), 5 per row on an even
+     94 px pitch across the 470 px glass (shell px 150-620 of 1334; rows
+     centred at y 305 / 649 of 926). LCD, buttons and aspect stay LAYOUT_1997. */
+  var DM20_ICON_CX = [197, 291, 385, 479, 573];
+  var DM20_SLOT_W = 72, DM20_SLOT_H = 60, DM20_ART_W = 1334, DM20_ART_H = 926;
+  function dm20Row(cy) {
+    return DM20_ICON_CX.map(function (cx) {
+      return {
+        left: Math.round((cx - DM20_SLOT_W / 2) / DM20_ART_W * 100000) / 1000,
+        top: Math.round((cy - DM20_SLOT_H / 2) / DM20_ART_H * 100000) / 1000,
+        width: Math.round(DM20_SLOT_W / DM20_ART_W * 100000) / 1000,
+        height: Math.round(DM20_SLOT_H / DM20_ART_H * 100000) / 1000
+      };
+    });
+  }
+  var DM20_NAMES_TOP = ['STATUS', 'FEED', 'TRAIN', 'COLOSSEUM', 'FLUSH'];
+  var DM20_NAMES_BOT = ['LIGHT', 'MEDIC', 'ALBUM', 'CONNECT', 'CALL'];
+  var DM20_SELECTABLE = ['STATUS', 'FEED', 'TRAIN', 'COLOSSEUM', 'FLUSH', 'LIGHT', 'MEDIC', 'ALBUM', 'CONNECT'];
+  var layoutCache = null;
+  function dm20Layout(LAYOUT_1997) {
+    if (layoutCache && layoutCache.base === LAYOUT_1997) return layoutCache.layout;
+    var L = {
+      aspectW: LAYOUT_1997.aspectW,
+      aspectH: LAYOUT_1997.aspectH,
+      lcd: LAYOUT_1997.lcd,
+      buttons: LAYOUT_1997.buttons,
+      icons_top: dm20Row(305),
+      icons_bot: dm20Row(649),
+      names_top: DM20_NAMES_TOP,
+      names_bot: DM20_NAMES_BOT,
+      glyphDir: 'dm20-icons',
+      glyphFull: true,
+      chamber: null
+    };
+    layoutCache = { base: LAYOUT_1997, layout: L };
+    return L;
+  }
+
   function dm20Profile(shell, eggKind, LAYOUT_1997) {
+    var LAYOUT_DM20 = dm20Layout(LAYOUT_1997);
     return {
       id: 'dm20-' + (eggKind || 'zuba'),
       family: 'dm20',
@@ -27,10 +70,10 @@
       shell: shell,
       orient: 'landscape',
       version: 20,
-      layout: LAYOUT_1997,
-      iconsTop: LAYOUT_1997.names_top,
-      iconsBot: LAYOUT_1997.names_bot,
-      selectable: ['STATUS', 'FEED', 'TRAIN', 'BATTLE', 'FLUSH', 'LIGHT', 'MEDIC'],
+      layout: LAYOUT_DM20,
+      iconsTop: LAYOUT_DM20.names_top,
+      iconsBot: LAYOUT_DM20.names_bot,
+      selectable: DM20_SELECTABLE.slice(),
       statusPages: ['name', 'age', 'hunger', 'strength', 'effort', 'dp', 'win'],
       buttonStyle: 'dm20-gold',
       lightsOff: 'visible-z',
@@ -44,6 +87,10 @@
 
   var api = {
     DM20_EGGS: DM20_EGGS,
+    DM20_NAMES_TOP: DM20_NAMES_TOP,
+    DM20_NAMES_BOT: DM20_NAMES_BOT,
+    DM20_SELECTABLE: DM20_SELECTABLE,
+    dm20Layout: dm20Layout,
     dm20Profile: dm20Profile
   };
   root.Dm20Profiles = api;

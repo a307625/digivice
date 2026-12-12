@@ -9,7 +9,7 @@
  * - Only same-origin, non-redirected, 200 'basic' responses are cached.
  * - Old caches are deleted only after the new one is complete.
  */
-var CACHE = 'digivice-v221'; // v220: tiered link battle HP scaling, post-KO damage lock, defMash from current round, C-key vs desperate dodge
+var CACHE = 'digivice-v222'; // v222: DM20 Phase 2A — 10-icon face (Colosseum / Album / Connect), per-need 10 min calls, WTW-S poop table +/-15 %, DP +10/h asleep, effort on win and loss
 var APP_SHELL = './index.html';
 var ASSETS = [
   './',
@@ -45,6 +45,16 @@ var ASSETS = [
   './icons/bezel/light.png',
   './icons/bezel/medic.png',
   './icons/bezel/call.png',
+  './icons/shell/dm20-icons/status.png',
+  './icons/shell/dm20-icons/feed.png',
+  './icons/shell/dm20-icons/train.png',
+  './icons/shell/dm20-icons/colosseum.png',
+  './icons/shell/dm20-icons/flush.png',
+  './icons/shell/dm20-icons/light.png',
+  './icons/shell/dm20-icons/medic.png',
+  './icons/shell/dm20-icons/album.png',
+  './icons/shell/dm20-icons/connect.png',
+  './icons/shell/dm20-icons/call.png',
   './icons/shell/dm1997-icons/status.png',
   './icons/shell/dm1997-icons/feed.png',
   './icons/shell/dm1997-icons/train.png',

@@ -31,6 +31,27 @@
   };
   var DM20_NAP_SEC = 3 * 3600;       // Humulos DM20: nap lasts 3 hours
   var DM20_POOP_CAP = 4;             // DM20: injury at 4 piles, then no more poop (Humulos / community)
+  /* v222 Phase 2A (Eric Q4): With the Will 20th-brick table (WTW-S), base
+     minutes between piles per stage, plus a +/-15 % random jitter on every
+     pile so two pets of one stage do not poop on the same second. */
+  var DM20_POOP_MIN = { baby1: 3, baby2: 30, rookie: 60, champion: 70, ultimate: 80, mega: 100, super: 100 };
+  var DM20_POOP_JITTER = 0.15;
+  /* Pure helper: ms until the next pile for this stage. randFn() in [0, 1).
+     base * (0.85 + r * 0.30); Baby I never below 2 minutes. */
+  function dm20PoopIntervalMs(stage, randFn) {
+    var base = DM20_POOP_MIN[stage];
+    if (base == null) base = DM20_POOP_MIN.rookie;
+    var r = (typeof randFn === 'function') ? randFn() : Math.random();
+    if (!(r >= 0)) r = 0;
+    if (r >= 1) r = 0.999999;
+    var ms = base * 60000 * (1 - DM20_POOP_JITTER + r * DM20_POOP_JITTER * 2);
+    if (stage === 'baby1' && ms < 2 * 60000) ms = 2 * 60000;
+    return Math.round(ms);
+  }
+  /* Evolution table incl. the egg (minutes, awake time only). The egg itself
+     still hatches through the engine's 1-minute post-SET hatch. */
+  var DM20_EVO_MIN = { egg: 1, baby1: 10, baby2: 6 * 60, rookie: 24 * 60, champion: 36 * 60, ultimate: 48 * 60 };
+  var DM20_DP_PER_HOUR = 10;         // v222 Phase 2A: +10 DP per hour asleep, full after 3 h
 
   /* Single-training wall cut-offs (see Dm20Engine.dm20TrainTier). */
   var DM20_TRAIN_CUTS = { half: 4, wreck: 9, destroy: 13, source: 'destroy=Humulos; half/wreck=PLACEHOLDER' };
@@ -51,6 +72,11 @@
     DM20_DP_BY_STAGE: DM20_DP_BY_STAGE,
     DM20_NAP_SEC: DM20_NAP_SEC,
     DM20_POOP_CAP: DM20_POOP_CAP,
+    DM20_POOP_MIN: DM20_POOP_MIN,
+    DM20_POOP_JITTER: DM20_POOP_JITTER,
+    dm20PoopIntervalMs: dm20PoopIntervalMs,
+    DM20_EVO_MIN: DM20_EVO_MIN,
+    DM20_DP_PER_HOUR: DM20_DP_PER_HOUR,
     DM20_TRAIN_CUTS: DM20_TRAIN_CUTS,
     DM20_TAG_PATTERNS: DM20_TAG_PATTERNS
   };

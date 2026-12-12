@@ -35,7 +35,8 @@ console.log('1) Which device: the Dracomon eggs are DM20 (Ver.20th) special eggs
 }
 
 console.log('2) Single training: wall states (NHOKO table), 13 presses = destroyed (Humulos)');
-[[0, 0, 1, 0, 0, false], [3, 0, 1, 0, 0, false], [4, 1, 1, 0, 1, false], [8, 1, 1, 0, 1, false],
+// v222 Phase 2A (Eric Q1, Humulos / NHOKO): every finished training counts effort, even an untouched wall.
+[[0, 0, 1, 0, 1, false], [3, 0, 1, 0, 1, false], [4, 1, 1, 0, 1, false], [8, 1, 1, 0, 1, false],
   [9, 2, 2, 1, 1, true], [12, 2, 2, 1, 1, true], [13, 3, 4, 2, 1, true], [40, 3, 4, 2, 1, true]].forEach(([n, tier, loss, gain, effort, succ]) => {
   const s = draco();
   const r = E.finishDm20Training(s, n);

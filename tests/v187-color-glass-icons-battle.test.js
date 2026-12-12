@@ -113,7 +113,7 @@ console.log('3) the COLOR glass: square, exactly the 96x96 picture');
   // v218: dm20Profile moved to js/devices/dm20/profiles.js; registry passes its LAYOUT_1997 in.
   const dm20Prof = read('js/devices/dm20/profiles.js');
   ok(/function dm1997Profile\(ver\) \{[\s\S]*?layout: LAYOUT_1997C,/.test(prof97) && /var LAYOUT_1997C = P97\.LAYOUT_1997C;/.test(reg) && /function dm20Profile[\s\S]*?P20\.dm20Profile\(shell, eggKind, LAYOUT_1997\)/.test(reg) &&
-    /function dm20Profile\(shell, eggKind, LAYOUT_1997\)[\s\S]*?layout: LAYOUT_1997,/.test(dm20Prof), 'Ver.1-5 use the COLOR glass; DM20 keeps its layout');
+    /function dm20Profile\(shell, eggKind, LAYOUT_1997\)[\s\S]*?layout: LAYOUT_DM20,/.test(dm20Prof) && /lcd: LAYOUT_1997\.lcd/.test(dm20Prof), 'Ver.1-5 use the COLOR glass; DM20 keeps the 1997 LCD/buttons (v222: own 10-icon face)');
   // drawing: square picture on the dots; edge pixels cover the integer-fit gap
   const H = require('./tools/screen97-harness.js');
   for (const c of [
@@ -166,7 +166,7 @@ console.log('4) build: one number everywhere');
 {
   const cache = (sw.match(/var CACHE = '([^']+)'/) || [])[1];
   const v = (html.match(/window\.__ASSET_V = '(\d+)'/) || [])[1];
-  eq(cache, 'digivice-v221', 'cache bumped to digivice-v221');
+  eq(cache, 'digivice-v222', 'cache bumped to digivice-v222');
   eq('digivice-v' + v, cache, 'image ?v= build == cache');
 }
 console.log('\n' + passed + ' passed, ' + failed + ' failed');

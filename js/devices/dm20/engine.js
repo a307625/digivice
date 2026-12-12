@@ -78,7 +78,10 @@
       var loss = [1, 1, 2, 4][tier];
       var gain = [0, 0, 1, 2][tier];
       state.weight = Math.max(minW, (state.weight || minW) - loss);
-      if (tier >= 1) state.train = (state.train || 0) + 1;
+      // v222 Phase 2A (Eric Q1, Humulos / NHOKO): every completed training
+      // counts toward effort, won or lost (4 trainings = 1 heart). A
+      // training cancelled with C never reaches here, so it does not count.
+      state.train = (state.train || 0) + 1;
       if (tier >= 2) state.stageTrainOk = (state.stageTrainOk || 0) + 1;
       if (gain) state.strength = Math.min(4, (state.strength || 0) + gain);
       state._trainSessionCounted = false;

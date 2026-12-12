@@ -102,6 +102,8 @@
 
   var lightSel = 0;
   var albumSel = 0;
+  var dm20BattleKind = '';
+  var dm20AlbumSel = 0;
   var connectSel = 0;
   var albumPose = 0;
 
@@ -203,9 +205,8 @@
     var d = currentDevice();
     if (d && d.selectable) return d.selectable;
     if (d && d.family === 'dm20') {
-      // Same printed icons as 1997. Album / Connect are not on this shell;
-      // leaving them in the A cycle lit the battle icon after 治療.
-      return ['STATUS', 'FEED', 'TRAIN', 'BATTLE', 'FLUSH', 'LIGHT', 'MEDIC'];
+      // v222 Phase 2A: DM20 10-icon face, 9 selectable (Call is alert-only).
+      return ['STATUS', 'FEED', 'TRAIN', 'COLOSSEUM', 'FLUSH', 'LIGHT', 'MEDIC', 'ALBUM', 'CONNECT'];
     }
     return ['STATUS', 'FEED', 'TRAIN', 'BATTLE', 'FLUSH', 'LIGHT', 'MEDIC'];
   }
@@ -305,11 +306,17 @@
     FLUSH: [11.4, 10.42, 78.25, 78.81], LIGHT: [-5.89, 10.03, 115.73, 79.6],
     MEDIC: [11.82, 11.09, 76.43, 77.33], CALL: [7.2, 13.3, 83.09, 71.87]
   };
-  function renderGlyph97(on, full) {
+  function renderGlyph97(on, full, dir, names) {
+    var gdir = dir || 'dm1997-icons';
     document.querySelectorAll('.face-icon').forEach(function (el) {
       var id = el.getAttribute('data-icon');
       var old = el.querySelector('.icon97');
-      var box = on && GLYPH97[id];
+      // v222: DM20 draws its own 10 glyphs (layout.glyphDir), one per slot.
+      var box = on && (dir ? (names && names[id] ? [0, 0, 100, 100] : null) : GLYPH97[id]);
+      if (old && (old._gdir || 'dm1997-icons') !== gdir) {
+        old.parentNode.removeChild(old);
+        old = null;
+      }
       // v187: the COLOR layout's slots are the ink boxes themselves.
       if (box && full) box = [0, 0, 100, 100];
       if (!box) {
@@ -322,7 +329,9 @@
         old.className = 'icon97';
         old.alt = '';
         old.draggable = false;
-        old.src = assetUrl('./icons/shell/dm1997-icons/' + id.toLowerCase() + '.png');
+        old._gdir = gdir;
+        old.src = dir ? assetUrl('./icons/shell/' + gdir + '/' + id.toLowerCase() + '.png')
+          : assetUrl('./icons/shell/dm1997-icons/' + id.toLowerCase() + '.png');
         el.appendChild(old);
       }
       old.style.left = box[0] + '%';
@@ -334,7 +343,14 @@
   }
   function renderIconArt(L) {
     var dev = currentDevice();
-    renderGlyph97(!!(dev && dev.family === 'dm1997'), !!(L && L.glyphFull));
+    var gdir = (dev && dev.family === 'dm20' && L && L.glyphDir) ? L.glyphDir : null;
+    if (gdir) {
+      var gnames = {};
+      (L.names_top || []).concat(L.names_bot || []).forEach(function (n) { gnames[n] = true; });
+      renderGlyph97(true, true, gdir, gnames);
+    } else {
+      renderGlyph97(!!(dev && dev.family === 'dm1997'), !!(L && L.glyphFull));
+    }
     var art = L && L.iconArt;
     var top = {};
     (L && L.names_top || []).forEach(function (n) { top[n] = true; });
@@ -1933,7 +1949,9 @@
   function battleMenuItems() {
     // 1997 has no battle list. DM20 is Single / Tag / Link.
     // Anything else that still shares this screen (should not) is not a 1997 menu.
-    if (currentDevice().family === 'dm20') return ['SINGLE', 'TAG', 'LINK'];
+    // v222 Phase 2A: on the 10-icon face Colosseum is the CPU fight (Single /
+    // Tag) and Connect is the link; the old 3-row list stays for any caller.
+    if (currentDevice().family === 'dm20') return dm20BattleKind === 'colo' ? ['SINGLE', 'TAG'] : ['SINGLE', 'TAG', 'LINK'];
     return ['1P', 'LINK'];
   }
 
@@ -3637,6 +3655,7 @@
     else if (view === 'food') drawFoodMenu();
     else if (view === 'battleMenu') drawBattleMenu();
     else if (view === 'lightMenu') drawLightMenu();
+    else if (view === 'dm20Album') drawDm20Album();
     else if (view === 'album' || view === 'albumView') drawAlbumMenu();
     else if (view === 'albumRecord') drawAlbumRecord();
     else if (view === 'connect') drawConnectMenu();
@@ -3665,6 +3684,14 @@
     );
     // The pendulum shell's battle mark is CONNECT. BATTLE is not on that bezel.
     if (isPendulum() && current === 'BATTLE') current = 'CONNECT';
+    // v222 DM20 10-icon face: no BATTLE icon. A link lights CONNECT, a CPU
+    // fight (and its menu / charge) lights COLOSSEUM; the album lights ALBUM.
+    var devIcons = (typeof currentDevice === 'function') ? currentDevice() : null;
+    if (devIcons && devIcons.family === 'dm20') {
+      if (view === 'dm20Album') current = 'ALBUM';
+      else if (view === 'charge') current = 'COLOSSEUM';
+      else if (current === 'BATTLE') current = (view === 'link' || view === 'linkWait') ? 'CONNECT' : 'COLOSSEUM';
+    }
     document.querySelectorAll('.face-icon').forEach(function (el) {
       var id = el.getAttribute('data-icon');
       var lit = (id === current && id !== 'CALL');
@@ -3851,7 +3878,8 @@
   function isMenuView() {
     return view === 'clock' || view === 'status' || view === 'food' ||
       view === 'battleMenu' || view === 'lightMenu' || view === 'album' ||
-      view === 'albumView' || view === 'albumRecord' || view === 'connect';
+      view === 'albumView' || view === 'albumRecord' || view === 'connect' ||
+      view === 'dm20Album';
   }
 
   function cycleSel() {
@@ -3873,6 +3901,7 @@
       else if (view === 'album') albumSel = (albumSel + 1) % 4;
       else if (view === 'albumView') albumPose = (albumPose + 1) % 4;
       else if (view === 'connect') connectSel = (connectSel + 1) % 3;
+      else if (view === 'dm20Album') dm20AlbumStep(1);
       return;
     }
     var list = selectable();
@@ -4189,7 +4218,66 @@
       return;
     }
     battleSel = 0;
+    dm20BattleKind = '';
     view = 'battleMenu';
+  }
+
+  /* v222 DM20 Phase 2A, Colosseum (trophy): the existing DM20 CPU fight
+     (Single / Tag with the "!" charge). Phase 2C replaces this with the
+     100-round Colosseum. */
+  function openDm20Colosseum() {
+    if (!state || state.dead) return;
+    if (dm20Asleep()) return;
+    disturb('battle');
+    if (!window.Engine.canBattle(state)) { playPose('refuse', 2000); return; }
+    battleSel = 0;
+    dm20BattleKind = 'colo';
+    view = 'battleMenu';
+  }
+
+  /* v222 DM20 Phase 2A, Connect (two figures): the link battle room. */
+  function openDm20Connect() {
+    if (!state || state.dead) return;
+    dm20BattleKind = 'link';
+    // startLinkWait checks sleep, DP / injury / stage and the link config.
+    startLinkWait();
+  }
+
+  /* v222 DM20 Phase 2A, Album (book): a light list of the species this save
+     has raised (state.album, oldest first, current form included). A / B
+     step through it, C exits. Phase 2C adds the full 4-tab Album + unlocks. */
+  function dm20AlbumList() {
+    var out = [];
+    var src = (state && state.album) || [];
+    var M = (window.EvolutionData && window.EvolutionData.MONSTERS) || {};
+    for (var i = 0; i < src.length; i++) {
+      if (src[i] && M[src[i]] && M[src[i]].stage !== 'egg' && out.indexOf(src[i]) < 0) out.push(src[i]);
+    }
+    if (state && state.mon && M[state.mon] && M[state.mon].stage !== 'egg' && out.indexOf(state.mon) < 0) out.push(state.mon);
+    return out;
+  }
+  function openDm20Album() {
+    if (!state) return;
+    var list = dm20AlbumList();
+    var cur = list.indexOf(state.mon);
+    dm20AlbumSel = cur >= 0 ? cur : 0;
+    view = 'dm20Album';
+  }
+  function dm20AlbumStep(d) {
+    var n = dm20AlbumList().length;
+    if (!n) { dm20AlbumSel = 0; return; }
+    dm20AlbumSel = ((dm20AlbumSel + d) % n + n) % n;
+  }
+  function drawDm20Album() {
+    lcdBg();
+    if (!state) return;
+    var I = items();
+    var list = dm20AlbumList();
+    if (!list.length) { I.drawText(ctx, 'NONE', fx(4), fy(5), ITEM); return; }
+    if (dm20AlbumSel >= list.length) dm20AlbumSel = 0;
+    blitMon(list[dm20AlbumSel], fx(8), fy(0), MON, 'idle0', false);
+    // Index (1-based) in the corner so the player knows where they are.
+    I.drawNumber(ctx, dm20AlbumSel + 1, fx(0), fy(0), ITEM, 0);
   }
 
   function fillJogress() {
@@ -4297,6 +4385,7 @@
     if (view === 'album') { confirmAlbum(); return; }
     if (view === 'albumView' || view === 'albumRecord') { view = 'album'; return; }
     if (view === 'connect') { confirmConnect(); return; }
+    if (view === 'dm20Album') { dm20AlbumStep(1); return; }
     if (view === 'battleMenu') {
       if (is1997Brick()) {
         startLinkWait();
@@ -4318,6 +4407,9 @@
     else if (id === 'FEED') openFood();
     else if (id === 'TRAIN') startTrain();
     else if (id === 'BATTLE') openBattleMenu();
+    else if (id === 'COLOSSEUM' && currentDevice().family === 'dm20') openDm20Colosseum();
+    else if (id === 'CONNECT' && currentDevice().family === 'dm20') openDm20Connect();
+    else if (id === 'ALBUM' && currentDevice().family === 'dm20') openDm20Album();
     else if (id === 'FLUSH') doFlush();
     else if (id === 'LIGHT') doLights();
     else if (id === 'MEDIC') doHeal();
@@ -4838,7 +4930,7 @@
         }
       }
     }
-    if (state && (view === 'play' || view === 'train' || view === 'charge' || view === 'clock' || view === 'status' || view === 'food' || view === 'battleMenu' || view === 'linkWait' || view === 'lightMenu' || view === 'album' || view === 'albumView' || view === 'albumRecord' || view === 'connect' || view === 'healMenu' || view === 'soundMenu')) {
+    if (state && (view === 'play' || view === 'train' || view === 'charge' || view === 'clock' || view === 'status' || view === 'food' || view === 'battleMenu' || view === 'linkWait' || view === 'lightMenu' || view === 'album' || view === 'albumView' || view === 'albumRecord' || view === 'connect' || view === 'dm20Album' || view === 'healMenu' || view === 'soundMenu')) {
       var prevMon = state.mon;
       var r = simTickNow();
       if (state && state.injured && state.sleeping) {

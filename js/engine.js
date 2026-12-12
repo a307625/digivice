@@ -75,6 +75,20 @@
   var DM20_DP_BY_STAGE = D20.DM20_DP_BY_STAGE;
   var DM20_NAP_SEC = D20.DM20_NAP_SEC;
   var DM20_POOP_CAP = D20.DM20_POOP_CAP;
+  var DM20_DP_PER_HOUR = D20.DM20_DP_PER_HOUR || 10;
+  function dm20PoopIntervalMs(stage, randFn) { return D20.dm20PoopIntervalMs(stage, randFn); }
+  /* Deterministic per-pile jitter: the same grid time and save always draw
+     the same number, so one long catch-up equals many short ticks. */
+  function dm20PoopRand(state) {
+    var x = (Math.floor(state.lastPoopAt || 0) ^ ((state.dm20PoopSeed || 0) * 2654435761)) >>> 0;
+    x = (x + 0x6D2B79F5) >>> 0;
+    var t = Math.imul(x ^ (x >>> 15), x | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  }
+  function dm20NextPoopSec(state, stage) {
+    return dm20PoopIntervalMs(stage, function () { return dm20PoopRand(state); }) / 1000;
+  }
   var DP_REFILL_SEC = D97.DP_REFILL_SEC;
   var POOP_CAP = D97.POOP_CAP;
   var CALLS_CAP = D97.CALLS_CAP;
@@ -341,7 +355,12 @@
   }
 
   function isDm20(state) {
-    if (!state || !data.SPECIAL_EGGS) return false;
+    if (!state) return false;
+    // v222 Phase 2A: any egg raised on a DM20 device (Ver.1-5 eggs included)
+    // runs the DM20 rules. 1997 saves carry none of these, so stay 1997.
+    if (state.deviceFamily === 'dm20' || state.family === 'dm20') return true;
+    if (state.deviceId && String(state.deviceId).indexOf('dm20-') === 0) return true;
+    if (!data.SPECIAL_EGGS) return false;
     if (state.eggKind && data.SPECIAL_EGGS[state.eggKind]) return true;
     // A special-line pet keeps the brick ladder even if the save lost eggKind.
     var m = mon(state);
@@ -574,6 +593,8 @@
     var m = mon(state);
     if (m) state.weight = m.weight || state.weight;
     resetStageCounters(state);
+    // v222 Phase 2A: the next DM20 pile is drawn from the new stage's table.
+    if (isDm20(state)) state.dm20PoopDue = 0;
     applySpeciesCare(state, { setWeight: true });
     // A form that can battle starts with a full たいりょく bar. Baby stages
     // stay empty. The 20th brick already refilled; 1997 Ver.1–5 do the same.
@@ -763,7 +784,9 @@
 
   function isCallLit(state) {
     if (!state || state.dead) return false;
-    if (state.callAt != null && !state.callResolved && (state.hunger <= 0 || state.strength <= 0) &&
+    if (isDm20(state)) {
+      if (dm20NeedCallLit(state)) return true;
+    } else if (state.callAt != null && !state.callResolved && (state.hunger <= 0 || state.strength <= 0) &&
         state.gameTime - state.callAt < callTimeout(state)) {
       return true;
     }
@@ -789,14 +812,57 @@
     }
   }
 
+  /* v222 Phase 2A (Eric Q2): DM20 tracks the hunger call and the strength
+     call separately. Each empty meter left 10 min is its own care mistake,
+     so both empty together and unattended = 2 mistakes; filling one meter
+     clears only that meter's pending call. */
+  function dm20SyncNeedCalls(state) {
+    if (state.hunger <= 0) {
+      if (state.dm20HungerCallAt == null && !state.dm20HungerCallDone) state.dm20HungerCallAt = state.gameTime;
+    } else {
+      state.dm20HungerCallAt = null;
+      state.dm20HungerCallDone = false;
+    }
+    if (state.strength <= 0) {
+      if (state.dm20StrCallAt == null && !state.dm20StrCallDone) state.dm20StrCallAt = state.gameTime;
+    } else {
+      state.dm20StrCallAt = null;
+      state.dm20StrCallDone = false;
+    }
+  }
+  function dm20NeedCallLit(state) {
+    var t = callTimeout(state);
+    if (state.hunger <= 0 && state.dm20HungerCallAt != null && !state.dm20HungerCallDone &&
+        state.gameTime - state.dm20HungerCallAt < t) return true;
+    if (state.strength <= 0 && state.dm20StrCallAt != null && !state.dm20StrCallDone &&
+        state.gameTime - state.dm20StrCallAt < t) return true;
+    return false;
+  }
+  function dm20ResolveNeedCalls(state) {
+    dm20SyncNeedCalls(state);
+    var t = callTimeout(state);
+    if (state.dm20HungerCallAt != null && !state.dm20HungerCallDone &&
+        state.gameTime - state.dm20HungerCallAt >= t) {
+      addCareMistake(state, '空腹呼叫逾時，育成失誤 +1');
+      state.dm20HungerCallDone = true;
+    }
+    if (state.dm20StrCallAt != null && !state.dm20StrCallDone &&
+        state.gameTime - state.dm20StrCallAt >= t) {
+      addCareMistake(state, '力量呼叫逾時，育成失誤 +1');
+      state.dm20StrCallDone = true;
+    }
+    if ((state.hunger > 0 || state.dm20HungerCallDone) && (state.strength > 0 || state.dm20StrCallDone) &&
+        (state.hunger <= 0 || state.strength <= 0)) state.callResolved = true;
+  }
+
   function resolveCalls(state) {
     syncCallMeters(state);
-    if (state.callAt != null && !state.callResolved &&
+    if (isDm20(state)) {
+      dm20ResolveNeedCalls(state);
+    } else if (state.callAt != null && !state.callResolved &&
         (state.hunger <= 0 || state.strength <= 0) &&
         state.gameTime - state.callAt >= callTimeout(state)) {
       addCareMistake(state, '育成失誤 +1');
-      // DM20: hunger AND strength empty together = 2 mistakes (Wikimon Ver.20th).
-      if (isDm20(state) && state.hunger <= 0 && state.strength <= 0) addCareMistake(state, '育成失誤 +1');
       state.callResolved = true;
       // Do not restart the call.
     }
@@ -881,7 +947,19 @@
         // so waking does not dump piles that "accrued" during sleep.
         // No reset-on-wake and no random jitter.
         state.lastPoopAt = (state.lastPoopAt || 0) + step;
+        if (isDm20(state)) {
+          // v222 Phase 2A: DM20 recovers +10 DP per hour asleep (night or
+          // nap), and is full after 3 hours asleep.
+          var slept0 = state.dm20SleepSec || 0;
+          var slept1 = slept0 + step;
+          state.dm20SleepSec = slept1;
+          var gainH = Math.floor(slept1 / 3600) - Math.floor(slept0 / 3600);
+          var dpCap = state.dpMax || 0;
+          if (gainH > 0) state.dp = Math.min(dpCap, (state.dp || 0) + DM20_DP_PER_HOUR * gainH);
+          if (slept1 >= DM20_DP_REFILL_SEC) state.dp = Math.max(state.dp || 0, dpCap);
+        }
       } else {
+        if (isDm20(state)) state.dm20SleepSec = 0;
         state.awakeInStage = (state.awakeInStage || 0) + step;
         // Hunger and strength share this species cycle at every stage.
         // NHOKO: a refused meal freezes hunger hearts for about 1 hour.
@@ -909,7 +987,18 @@
         // left alone so the due pile is not dropped; once idle, every elapsed
         // interval is applied so the count and the 3 h grid stay faithful.
         // Catch-up and tests omit the flag and behave as before.
-        if (!(opts && opts.deferPoop) && poopInt > 0) {
+        if (isDm20(state) && !(opts && opts.deferPoop)) {
+          // v222 Phase 2A (Eric Q4): WTW-S stage table +/-15 % per pile.
+          if (!(state.dm20PoopDue > 0)) state.dm20PoopDue = dm20NextPoopSec(state, m.stage);
+          while (state.gameTime - (state.lastPoopAt || 0) >= state.dm20PoopDue) {
+            state.lastPoopAt = (state.lastPoopAt || 0) + state.dm20PoopDue;
+            if ((state.poop || 0) < poopCap) {
+              state.poop = (state.poop || 0) + 1;
+              if (state.poop >= poopCap) injure(state, 'poop');
+            }
+            state.dm20PoopDue = dm20NextPoopSec(state, m.stage);
+          }
+        } else if (!(opts && opts.deferPoop) && poopInt > 0) {
           while (state.gameTime - (state.lastPoopAt || 0) >= poopInt) {
             state.lastPoopAt = (state.lastPoopAt || 0) + poopInt;
             // DM20 at 4 piles: will not poop (or injure) again (Humulos / community).
@@ -1086,7 +1175,10 @@
   }
 
   function clearHungerCall(state) {
-    if (state.hunger > 0) state.callHungerAt = null;
+    if (state.hunger > 0) {
+      state.callHungerAt = null;
+      if (isDm20(state)) { state.dm20HungerCallAt = null; state.dm20HungerCallDone = false; }
+    }
     if (state.hunger > 0 && state.strength > 0) {
       state.callAt = null;
       state.callResolved = false;
@@ -1096,7 +1188,10 @@
     }
   }
   function clearStrengthCall(state) {
-    if (state.strength > 0) state.callStrengthAt = null;
+    if (state.strength > 0) {
+      state.callStrengthAt = null;
+      if (isDm20(state)) { state.dm20StrCallAt = null; state.dm20StrCallDone = false; }
+    }
     if (state.hunger > 0 && state.strength > 0) {
       state.callAt = null;
       state.callResolved = false;
@@ -1187,6 +1282,9 @@
     if (injuredRefuses(state)) return { ok: false, reason: 'injured' };
     var m = mon(state);
     var countsAny = m.trainCounts === 'any' || Number(m.version) === 1;
+    // v222 Phase 2A: DM20 counts effort when a training finishes (win or
+    // loss), never on open, so a C-cancelled training does not count.
+    if (isDm20(state)) countsAny = false;
     if (countsAny && !state._trainSessionCounted) {
       state.train = (state.train || 0) + 1;
       state._trainSessionCounted = true;
@@ -1520,6 +1618,11 @@
     finishDm20TagTraining: finishDm20TagTraining,
     DM20_TAG_PATTERNS: DM20_TAG_PATTERNS,
     isDm20: isDm20,
+    dm20PoopIntervalMs: dm20PoopIntervalMs,
+    DM20_POOP_MIN: D20.DM20_POOP_MIN,
+    DM20_EVO_MIN: D20.DM20_EVO_MIN,
+    DM20_CALL_TIMEOUT: DM20_CALL_TIMEOUT,
+    DM20_POOP_CAP: DM20_POOP_CAP,
     advanceGrid: advanceGrid,
     SIM_GRID: SIM_GRID,
     noteTrainingOpened: noteTrainingOpened,
@@ -1529,6 +1632,11 @@
     setLights: setLights,
     confirmDm20Light: confirmDm20Light,
     isDm20: isDm20,
+    dm20PoopIntervalMs: dm20PoopIntervalMs,
+    DM20_POOP_MIN: D20.DM20_POOP_MIN,
+    DM20_EVO_MIN: D20.DM20_EVO_MIN,
+    DM20_CALL_TIMEOUT: DM20_CALL_TIMEOUT,
+    DM20_POOP_CAP: DM20_POOP_CAP,
     heal: heal,
     recordBattle: recordBattle,
     canBattle: canBattle,
