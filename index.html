@@ -53,7 +53,7 @@
        Devices.profileFor for the 1997 / DM20 bricks; other lines are set by
        ui.js. Image URLs carry the build (?v=) so an update can't mix files. */
     (function () {
-      var V = window.__ASSET_V = '222';
+      var V = window.__ASSET_V = '223';
       var de = document.documentElement;
       de.classList.add('booting');
       var DM20 = { zuba: 'dm20-zuba', meicoo: 'dm20-zuba', corona: 'dm20-omega', luna: 'dm20-alpha', doru: 'dm20-alpha',
@@ -61,6 +61,7 @@
       var s = null, shell = null, ver = 0;
       try { s = JSON.parse(localStorage.getItem('digivice-save-v1') || 'null'); } catch (e) { s = null; }
       if (!s || typeof s !== 'object') { shell = 'dm1997-v1'; ver = 1; }
+      else if (s.dm20Shell && /^dm20-[a-z]+$/.test(String(s.dm20Shell))) { shell = s.dm20Shell; }
       else if (s.deviceId && /^dm1997-v[1-5]$/.test(s.deviceId)) { ver = +s.deviceId.charAt(8); shell = s.deviceId; }
       else if (s.deviceId || (s.family && s.family !== 'dm1997' && s.family !== 'dm20')) { shell = null; }
       else if (s.eggKind && DM20[s.eggKind]) { shell = DM20[s.eggKind]; }
@@ -316,6 +317,7 @@
   <script src="./js/devices/dm20/profiles.js"></script>
   <script src="./js/devices/dm20/engine.js"></script>
   <script src="./js/devices/dm20/battle.js"></script>
+  <script src="./js/devices/dm20/slots.js"></script>
   <script src="./js/battle.js"></script>
   <script src="./js/link-config.js"></script>
   <script src="./js/link-stats.js"></script>

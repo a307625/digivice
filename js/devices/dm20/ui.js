@@ -444,7 +444,10 @@
 
   function finishDm20Tag() {
     if (H.train.done) return;
-    var r = root.Engine.finishDm20TagTraining(H.state, H.train.hits || 0);
+    // v223 Phase 2B: two pets on screen → both get effort / strength / weight.
+    var r = (H.train.both && root.Engine.dm20TagTrainBoth)
+      ? root.Engine.dm20TagTrainBoth(H.state, H.train.hits || 0)
+      : root.Engine.finishDm20TagTraining(H.state, H.train.hits || 0);
     H.train.done = true;
     H.train.success = !!(r && r.success);
     persist();
@@ -467,7 +470,8 @@
     var presses = H.charge.presses || 0;
     var meter = H.charge.meter || ((H.charge.meterIdx || 0) + 1);
     var shots = (tag && root.Battle.dm20TagShots) ? root.Battle.dm20TagShots(meter, presses) : null;
-    var bonus = root.Battle.dm20ShotBonus ? root.Battle.dm20ShotBonus(H.state.strength || 0, tag, 0) : 0;
+    var partner = tag ? tagPartner() : null;
+    var bonus = root.Battle.dm20ShotBonus ? root.Battle.dm20ShotBonus(H.state.strength || 0, tag, partner ? (partner.strength || 0) : 0) : 0;
     if (shots && bonus && root.Battle.applyDm20ShotBonus) shots = root.Battle.applyDm20ShotBonus(shots, bonus);
     H.charge.on = false;
     H.charge.shots = shots;
@@ -526,14 +530,24 @@
   }
 
   // cpuBattle(): resolve the fight with Battle.resolveDm20 and start the replay.
+  /* v223 Phase 2B: with both pets on screen, Tag uses the real right-hand
+     pet as the partner (slots[1]); otherwise Tag keeps the old solo maths. */
+  function tagPartner() {
+    var E = root.Engine;
+    if (!E || !E.dm20HasTwo || !E.dm20HasTwo(H.state) || H.state.activeView !== 'both') return null;
+    return E.dm20Pet(H.state, 1);
+  }
+
   function fightCpu(host, foe, isTag) {
     H = host;
+    var partner = isTag ? tagPartner() : null;
     var fought = root.Battle.resolveDm20(H.state.mon, foe, Date.now() >>> 0, {
       strength: H.state.strength || 0,
       weight: H.state.weight || 0,
       hunger: H.state.hunger || 0,
       presses: H.charge.presses || 0,
       tag: !!isTag,
+      partnerStrength: partner ? (partner.strength || 0) : 0,
       shots: (isTag && H.charge.shots) ? H.charge.shots : null
     }, { strength: 0, hunger: 4, weight: 30, presses: 8 });
     H.hideAllOverlays();
@@ -541,6 +555,12 @@
     H.setView('battle');
     root.Engine.recordBattle(H.state, fought.result);
     if (isTag && fought.result === 'win') root.Engine.addTagWin(H.state);
+    if (partner && root.Engine.dm20WithPet) {
+      root.Engine.dm20WithPet(H.state, 1, function (s) {
+        root.Engine.recordBattle(s, fought.result);
+        if (fought.result === 'win') root.Engine.addTagWin(s);
+      });
+    }
     H.persist();
   }
 

@@ -104,6 +104,9 @@
   var albumSel = 0;
   var dm20BattleKind = '';
   var dm20AlbumSel = 0;
+  // v223 DM20 Phase 2B: second-egg picker mode and which pet Status shows.
+  var secondEggMode = false;
+  var statusPet = 0;
   var connectSel = 0;
   var albumPose = 0;
 
@@ -516,6 +519,7 @@
     else el.classList.remove('show');
   }
   function hideAllOverlays() {
+    secondEggMode = false;
     document.querySelectorAll('.overlay').forEach(function (el) { el.classList.remove('show'); });
     stopScan();
   }
@@ -1534,6 +1538,7 @@
       drawGrave();
       return;
     }
+    if (dm20DualOn() && drawDm20Dual()) return;
     var fr = monFrame();
     var monW = 16;
     var my = fy(0);
@@ -1661,6 +1666,87 @@
     drawPoop();
     if (v1 && flushAnim.on) drawFlushSweep97();
     drawSleepZ();
+    if (dm20DualOn()) drawDm20ViewMark();
+  }
+
+  /* ---- v223 DM20 Phase 2B: two pets on the 32x16 glass -------------- */
+  function dm20DualOn() {
+    var E = window.Engine;
+    return !!(state && E && E.isDm20Dual && currentDevice().family === 'dm20' && E.isDm20Dual(state));
+  }
+  function dm20Both() {
+    return dm20DualOn() && state.activeView === 'both' && window.Engine.dm20HasTwo(state);
+  }
+  // The right-hand view with no living second pet: "? EGG" or its grave.
+  function dm20EggSlotShown() {
+    return dm20DualOn() && view === 'play' && !!state.secondEggUnlocked &&
+      state.activeView === 'right' && window.Engine.dm20SecondSlotFree(state);
+  }
+  function openSecondEggPicker() {
+    hideAllOverlays();
+    fillEggGrid();
+    secondEggMode = true;
+    showOverlay('overlay-egg', true);
+    toast('選擇第二顆蛋');
+  }
+  // A one-dot marker in the bottom corner shows which pet the view is on.
+  function drawDm20ViewMark() {
+    if (!state.secondEggUnlocked) return;
+    var v = state.activeView;
+    if (v !== 'left' && v !== 'right') return;
+    ctx.fillStyle = INK;
+    ctx.fillRect(fx(v === 'left' ? 0 : 31), fy(15), DOT, DOT);
+  }
+  var DM20_BLANKET_ROWS = ['################', '#.#.#.#.#.#.#.#.', '.#.#.#.#.#.#.#.#', '#.#.#.#.#.#.#.#.', '.#.#.#.#.#.#.#.#', '################'];
+  function drawDm20Blanket(col, width) {
+    var rows = [], i;
+    for (i = 0; i < DM20_BLANKET_ROWS.length; i++) {
+      var r = '';
+      while (r.length < width) r += DM20_BLANKET_ROWS[i];
+      rows.push(r.slice(0, width));
+    }
+    drawDots(rows, col, 16 - rows.length);
+  }
+  function dm20PetFrame(p) {
+    if (p.sleeping) return (animTick() % 2) ? 'sleep1' : 'sleep0';
+    if (p.injured) return (animTick() % 2) ? 'hurt' : 'sick';
+    return (animTick() % 2) ? 'idle1' : 'idle0';
+  }
+  /* Returns true when it drew the whole play screen. Eating, flushing and
+     reaction poses fall back to the normal single-pet screen (left pet). */
+  function drawDm20Dual() {
+    var E = window.Engine;
+    var v = state.activeView;
+    if (v === 'right' && E.dm20SecondSlotFree(state)) {
+      if (!state.secondEggUnlocked) return false;
+      var s1 = state.slots && state.slots[1];
+      if (s1 && s1.dead) {
+        blitItem('grave', fx(8), fy(0), ITEM);
+      } else {
+        var I = items();
+        I.drawText(ctx, '?', fx(2), fy(5), ITEM);
+        I.drawText(ctx, 'EGG', fx(10), fy(5), ITEM);
+      }
+      drawDm20ViewMark();
+      return true;
+    }
+    if (v !== 'both' || !E.dm20HasTwo(state)) return false;
+    if (eatAnim.on || flushAnim.on || (poseFx.name && performance.now() < poseFx.until)) return false;
+    var p0 = E.dm20Pet(state, 0), p1 = E.dm20Pet(state, 1);
+    var hop = (animTick() % 2) === 1;
+    var y0 = (!p0.sleeping && !p0.injured && hop) ? -DOT : 0;
+    var y1 = (!p1.sleeping && !p1.injured && !hop) ? -DOT : 0;
+    blitMon(p0.mon, fx(0), fy(0) + y0, MON, dm20PetFrame(p0), false);
+    blitMon(p1.mon, fx(16), fy(0) + y1, MON, dm20PetFrame(p1), true);
+    var bl = E.dm20BlanketMode(state);
+    if (bl === 'shared') drawDm20Blanket(0, 32);
+    else if (bl === 'individual') {
+      if (p0.sleeping) drawDm20Blanket(0, 16);
+      if (p1.sleeping) drawDm20Blanket(16, 16);
+    }
+    drawPoop();
+    drawSleepZ();
+    return true;
   }
 
   /* v96: 1997 flush (real-device video, about 1.2 s): one upright wave
@@ -3705,6 +3791,7 @@
   function persist() {
     if (!state || shotMode) return;
     try {
+      if (window.Engine && window.Engine.dm20Sync) window.Engine.dm20Sync(state);
       window.SaveIO.saveLocal(state);
       if (window.Steps) window.Steps.syncLedger(state);
       lastSave = Date.now();
@@ -3824,6 +3911,7 @@
   function goHome() {
     if (view === 'evo' || view === 'battle' || view === 'link' || view === 'dying') return;
     if (view === 'grave') return;
+    if (dm20DualOn()) { window.Engine.dm20ApplyView(state); statusPet = 0; }
     view = 'play';
     sel = -1;
     eatAnim.on = false;
@@ -3928,6 +4016,8 @@
   function openStatus() {
     if (!state) return;
     statusPage = 0;
+    statusPet = 0;
+    if (dm20DualOn()) window.Engine.dm20ApplyView(state);
     view = 'status';
   }
 
@@ -3948,7 +4038,8 @@
   function doFeed() {
     if (!state) return;
     var kind = foodSel === 1 ? 'protein' : 'meat';
-    var r = kind === 'protein' ? window.Engine.feedProtein(state) : window.Engine.feedMeat(state);
+    var r = dm20DualOn() ? window.Engine.dm20Feed(state, kind)
+      : (kind === 'protein' ? window.Engine.feedProtein(state) : window.Engine.feedMeat(state));
     persist();
     view = 'play';
     if (!r.ok || r.refused) {
@@ -3975,6 +4066,7 @@
     // DM20: a sleeping Digimon has to be woken with LIGHTS → ON first; then it
     // stays up 15 min for feeding / training (Bandai manual, NHOKO). Feed /
     // train / battle while asleep do nothing (no wake, no disturbance).
+    if (dm20DualOn()) return window.Engine.dm20AllAsleep(state);
     if (currentDevice().family === 'dm20' && state && state.sleeping) return true;
     // v36, 1997: a sleep disturbance needs the lights ON (NHOKO 初代 「電気を
     // つけながら寝ている時」, CUBE blog). With the lights off it sleeps on:
@@ -4000,7 +4092,15 @@
     var mode = 'meter';
     if (d.family === 'dm20') {
       // Bandai: one Digimon on screen is the wall. Two on screen is tag.
-      // This save has one, so training is the wall.
+      // v223 Phase 2B: both pets shown → 2-pet tag training credited to both.
+      if (dm20Both()) {
+        if (!window.Engine.dm20CanTagTrain(state)) { playPose('refuse', 2000); view = 'play'; return; }
+        if (dm20Ui()) {
+          dm20Ui().startTag(dm20Host(), state.mon, window.Engine.dm20Pet(state, 1).mon);
+          if (train) train.both = true;
+        }
+        return;
+      }
       if (dm20Ui()) dm20Ui().startWall(dm20Host());
       return;
     }
@@ -4171,7 +4271,10 @@
     }
     // Humulos DM20: On (sel 0) / Off (sel 1). Engine always turns the lamp
     // on for On, so lights can never get stuck off. 1997 uses doLights toggle.
-    if (window.Engine && window.Engine.confirmDm20Light) {
+    if (dm20DualOn()) {
+      window.Engine.dm20Light(state, lightSel);
+      persist();
+    } else if (window.Engine && window.Engine.confirmDm20Light) {
       window.Engine.confirmDm20Light(state, lightSel);
       persist();
     }
@@ -4194,7 +4297,7 @@
 
   function doHeal() {
     if (!state) return;
-    var r = window.Engine.heal(state);
+    var r = dm20DualOn() ? window.Engine.dm20Heal(state) : window.Engine.heal(state);
     persist();
     // 1997: both animations play exactly 4 times (8 beats, 4000 ms). The
     // other devices keep their old windows.
@@ -4379,7 +4482,19 @@
     }
     if (view === 'train') { trainInput('B'); return; }
     if (view === 'clock') { view = 'play'; return; }
-    if (view === 'status') { statusPage = (statusPage + 1) % statusPages().length; return; }
+    if (view === 'status') {
+      statusPage = statusPage + 1;
+      if (statusPage >= statusPages().length) {
+        statusPage = 0;
+        // v223 DM20 Phase 2B: with both pets on screen, the left pet's pages
+        // come first, then the right pet's.
+        if (dm20Both()) {
+          statusPet = statusPet ? 0 : 1;
+          window.Engine.dm20Focus(state, statusPet);
+        }
+      }
+      return;
+    }
     if (view === 'food') { doFeed(); return; }
     if (view === 'lightMenu') { confirmLight(); return; }
     if (view === 'album') { confirmAlbum(); return; }
@@ -4401,8 +4516,11 @@
     if (view === 'evo' || view === 'battle' || view === 'link' || view === 'dying') return;
     if (view === 'grave') return;
     if (!state || view !== 'play') return;
+    if (sel < 0 && dm20EggSlotShown()) { openSecondEggPicker(); return; }
     if (sel < 0) { view = 'clock'; return; }
     var id = selectable()[sel];
+    // v223: on the empty right-hand view only flush / album / connect act.
+    if (dm20EggSlotShown() && id !== 'FLUSH' && id !== 'ALBUM' && id !== 'CONNECT') { playPose('refuse', 900); return; }
     if (id === 'STATUS') openStatus();
     else if (id === 'FEED') openFood();
     else if (id === 'TRAIN') startTrain();
@@ -4418,6 +4536,12 @@
   }
 
   function maybeNewEggCombo() {
+    // v223 DM20 Phase 2B: A+B on "? EGG" / the right-hand grave picks the 2nd egg.
+    if (keyA && keyB && dm20EggSlotShown()) {
+      openSecondEggPicker();
+      chordAt = Date.now();
+      return true;
+    }
     if (view !== 'grave' && !(state && state.dead)) return false;
     // 1997 ROM (0x0CEF): only A+C on the grave. DMC / DM20 use A+B.
     if ((keyA && keyC) || (keyA && keyB && !is1997Brick())) {
@@ -4703,6 +4827,12 @@
     }
     if (isMenuView()) {
       goHome();
+      return;
+    }
+    // v223 DM20 Phase 2B: C on the idle screen (no icon) switches the view
+    // both → left → right (or left ↔ ? EGG before the 2nd pet hatches).
+    if (view === 'play' && sel < 0 && dm20DualOn() && window.Engine.dm20CycleView(state)) {
+      persist();
       return;
     }
     if (view === 'play') sel = -1;
@@ -5325,6 +5455,14 @@
       btn.addEventListener('click', function () {
         var v = btn.getAttribute('data-egg');
         if (!eggAllowed(v)) return;
+        if (secondEggMode && state && window.Engine.dm20HatchSecond) {
+          var isVer = /^[1-5]$/.test(v);
+          var r2 = window.Engine.dm20HatchSecond(state, isVer ? parseInt(v, 10) : 1, isVer ? null : v);
+          hideAllOverlays();
+          if (r2 && r2.ok) { view = 'play'; sel = -1; persist(); }
+          else toast('現在不能孵第二顆蛋');
+          return;
+        }
         confirmOverwrite('將覆蓋目前的育成進度，確定嗎？', function () {
           if (/^[1-5]$/.test(v)) newEgg(parseInt(v, 10), null, false);
           else newEgg(1, v, false);

@@ -893,7 +893,16 @@
     state.lastReal = realNow;
     var dt = dtReal * (state.speed || 1);
     if (!(dt > 0)) return { died: false, evolved: false };
-    return advanceGrid(state, dt, function (s, step) { return simStep(s, step, opts); });
+    // v223 DM20 Phase 2B: two pets on one device tick together.
+    if (dm20HasTwo(state)) {
+      var rr = advanceGrid(state, dt, function (s, step) { return dm20DualStep(s, step, opts); });
+      dm20UpdateUnlock(state);
+      DS.sync(state);
+      return rr;
+    }
+    var res1 = advanceGrid(state, dt, function (s, step) { return simStep(s, step, opts); });
+    if (isDm20Dual(state)) { dm20UpdateUnlock(state); DS.sync(state); }
+    return res1;
   }
 
   /**
@@ -1603,7 +1612,296 @@
         rollEvoDueAt(state);
       }
     }
+    if (isDm20(state)) dm20MigrateSchema2(state);
     return state;
+  }
+
+  /* ---- v223 DM20 Phase 2B: two pets on one device (schema 2) ----------
+     js/devices/dm20/slots.js keeps one pet "in focus" on the top level so
+     the single-pet code runs on it; slots[0] / slots[1] are the left and
+     right pets. Shared on the device: clock, poop (cap 4), album, steps.
+     1997 saves never reach this code (isDm20 is false for them). */
+  var DS = deviceModule('Dm20Slots', './devices/dm20/slots.js');
+  var DM20_STAGE_RANK = { egg: 0, baby1: 1, baby2: 2, rookie: 3, champion: 4, ultimate: 5, mega: 6, super: 7 };
+  var DM20_VIEWS = { both: 1, left: 1, right: 1 };
+
+  function isDm20Dual(state) {
+    return !!(DS && state && state.schema >= 2 && state.slots && isDm20(state));
+  }
+  function slotAlive(s) { return !!(s && s.mon && !s.dead); }
+  function slotRank(s) {
+    var m = s && data.MONSTERS[s.mon];
+    return m ? (DM20_STAGE_RANK[m.stage] || 0) : 0;
+  }
+  function dm20Pet(state, idx) {
+    if (!isDm20Dual(state)) return idx === 0 ? state : null;
+    return DS.petView(state, idx);
+  }
+  function dm20HasTwo(state) {
+    return isDm20Dual(state) && slotAlive(DS.slot(state, 0)) && slotAlive(DS.slot(state, 1));
+  }
+  function dm20SecondSlotFree(state) {
+    return isDm20Dual(state) && !slotAlive(DS.slot(state, 1));
+  }
+  function dm20Sync(state) { if (isDm20Dual(state)) DS.sync(state); return state; }
+  function dm20Focus(state, idx) {
+    if (isDm20Dual(state) && slotAlive(DS.slot(state, idx))) DS.focus(state, idx);
+    return state;
+  }
+  /* Focus the pet the current view shows ('right' → slot 1 when it lives). */
+  function dm20ApplyView(state) {
+    if (!isDm20Dual(state)) return state;
+    var idx = (state.activeView === 'right' && slotAlive(DS.slot(state, 1))) ? 1 : 0;
+    if (!slotAlive(DS.slot(state, idx))) idx = 1 - idx;
+    if (slotAlive(DS.slot(state, idx))) DS.focus(state, idx);
+    DS.sync(state);
+    return state;
+  }
+  function dm20UpdateUnlock(state) {
+    if (!isDm20Dual(state) || state.secondEggUnlocked) return;
+    if (slotRank(DS.slot(state, 0)) >= DM20_STAGE_RANK.rookie) state.secondEggUnlocked = true;
+  }
+
+  /* Idempotent v1 → v2 upgrade of a DM20 save. The single pet becomes
+     slots[0], slots[1] = null, view 'left'. The top level always wins for
+     the focused slot, so a v2 save loaded twice gives the same state. */
+  function dm20MigrateSchema2(state) {
+    if (!DS || !state) return state;
+    if (!(state.schema >= 2) || !state.slots) {
+      if (!state.dm20Shell && root.Devices && root.Devices.profileFor) {
+        try {
+          var p = root.Devices.profileFor(state);
+          if (p && p.family === 'dm20' && p.id) state.dm20Shell = p.id;
+        } catch (eP) {}
+      }
+      state.deviceFamily = 'dm20';
+      state.schema = 2;
+      state.dm20Focus = 0;
+      state.slots = [null, null];
+      state.activeView = 'left';
+      state.secondEggUnlocked = false;
+    }
+    while (state.slots.length < 2) state.slots.push(null);
+    if (state.slots.length > 2) state.slots.length = 2;
+    if (state.dm20Focus !== 0 && state.dm20Focus !== 1) state.dm20Focus = 0;
+    state.deviceFamily = 'dm20';
+    DS.sync(state);
+    if (!DM20_VIEWS[state.activeView]) state.activeView = 'left';
+    if (state.activeView === 'both' && !dm20HasTwo(state)) state.activeView = 'left';
+    if (typeof state.secondEggUnlocked !== 'boolean') state.secondEggUnlocked = false;
+    dm20UpdateUnlock(state);
+    return state;
+  }
+
+  /* One 60 s grid step for both pets. Each pet runs the normal DM20 simStep
+     (own evolution timer, hunger / strength, calls, sleep, DP, poop timer);
+     the piles go into the shared counter. The pile that reaches the cap of 4
+     injures every awake pet once; then no more piles until a flush. */
+  function dm20DualStep(state, step, opts) {
+    var r = { evolved: false, died: false };
+    var f0 = DS.focusIdx(state);
+    var cap = poopCapOf(state);
+    var capBy = -1, ran = [], i;
+    for (i = 0; i < 2; i++) {
+      if (!slotAlive(DS.slot(state, i))) continue;
+      DS.focus(state, i);
+      var before = state.poop || 0;
+      var ri = simStep(state, step, opts);
+      ran.push(i);
+      if (before < cap && (state.poop || 0) >= cap) capBy = i;
+      if (ri && ri.evolved) r.evolved = true;
+    }
+    if (capBy >= 0) {
+      for (i = 0; i < ran.length; i++) {
+        if (ran[i] === capBy) continue;
+        DS.focus(state, ran[i]);
+        if (!state.dead && !state.sleeping) injure(state, 'poop');
+      }
+    }
+    var a0 = slotAlive(DS.slot(state, 0)), a1 = slotAlive(DS.slot(state, 1));
+    if (!a0 && a1) {
+      // The left pet died: the survivor moves to the left (focus 0) and the
+      // dead one becomes the right-hand grave.
+      DS.focus(state, 1);
+      DS.swapSlots(state);
+      state.activeView = 'left';
+      r.petDied = 0;
+      DS.sync(state);
+      return r;
+    }
+    if (a0 && !a1) {
+      DS.focus(state, 0);
+      if (state.activeView !== 'left') state.activeView = 'left';
+      r.petDied = 1;
+      DS.sync(state);
+      return r;
+    }
+    if (!a0 && !a1) {
+      DS.focus(state, 0);
+      r.died = true;
+      DS.sync(state);
+      return r;
+    }
+    DS.focus(state, f0);
+    return r;
+  }
+
+  /* C on the idle screen: both → left → right → both with two pets;
+     left → right (? EGG / grave) → left with one. Locked before Rookie. */
+  function dm20CycleView(state) {
+    if (!isDm20Dual(state) || !state.secondEggUnlocked) return null;
+    var v = state.activeView || 'left';
+    if (dm20HasTwo(state)) v = v === 'both' ? 'left' : (v === 'left' ? 'right' : 'both');
+    else v = v === 'right' ? 'left' : 'right';
+    state.activeView = v;
+    dm20ApplyView(state);
+    return v;
+  }
+
+  /* Pets on screen: indexes the menus act on. */
+  function dm20OnScreen(state) {
+    if (!isDm20Dual(state)) return [0];
+    var v = state.activeView, out = [];
+    if (v === 'both') {
+      if (slotAlive(DS.slot(state, 0))) out.push(0);
+      if (slotAlive(DS.slot(state, 1))) out.push(1);
+      return out;
+    }
+    if (v === 'right') return slotAlive(DS.slot(state, 1)) ? [1] : [];
+    return slotAlive(DS.slot(state, 0)) ? [0] : [];
+  }
+  function dm20WithPet(state, idx, fn) {
+    if (!isDm20Dual(state)) return idx === 0 ? fn(state, 0) : null;
+    if (!slotAlive(DS.slot(state, idx))) return null;
+    var f0 = DS.focusIdx(state);
+    DS.focus(state, idx);
+    var out = fn(state, idx);
+    DS.focus(state, f0);
+    DS.sync(state);
+    return out;
+  }
+  function dm20ForEachOnScreen(state, fn) {
+    var out = [];
+    if (!isDm20Dual(state)) { out.push(fn(state, 0)); return out; }
+    var idxs = dm20OnScreen(state);
+    var f0 = DS.focusIdx(state);
+    for (var i = 0; i < idxs.length; i++) {
+      DS.focus(state, idxs[i]);
+      var r = fn(state, idxs[i]);
+      if (r && typeof r === 'object') r.slot = idxs[i];
+      out.push(r);
+    }
+    DS.focus(state, f0);
+    DS.sync(state);
+    return out;
+  }
+  function dm20Pick(list) {
+    var i;
+    for (i = 0; i < list.length; i++) if (list[i] && list[i].ok && !list[i].refused && !list[i].needMore) return list[i];
+    for (i = 0; i < list.length; i++) if (list[i] && list[i].ok) return list[i];
+    return list[0] || { ok: false, reason: 'none' };
+  }
+  function dm20Wrap(list) {
+    var p = dm20Pick(list), o = {};
+    for (var k in p) if (Object.prototype.hasOwnProperty.call(p, k)) o[k] = p[k];
+    o.results = list;
+    return o;
+  }
+  /* Feed whichever pet(s) are on screen ('both' feeds both at once). */
+  function dm20Feed(state, kind) {
+    return dm20Wrap(dm20ForEachOnScreen(state, function (s) {
+      var m = mon(s);
+      if (!m || m.stage === 'egg') return { ok: false, reason: 'egg' };
+      if (s.dead) return { ok: false, reason: 'dead' };
+      if (s.sleeping) return { ok: false, reason: 'asleep' };
+      return kind === 'protein' ? feedProtein(s) : feedMeat(s);
+    }));
+  }
+  /* LIGHTS On / Off for the pet(s) on screen. */
+  function dm20Light(state, sel) {
+    return dm20Wrap(dm20ForEachOnScreen(state, function (s) { return confirmDm20Light(s, sel); }));
+  }
+  /* Medical: heals whichever on-screen pet is injured. */
+  function dm20Heal(state) {
+    return dm20Wrap(dm20ForEachOnScreen(state, function (s) {
+      if (!s.injured) return { ok: false, reason: 'healthy' };
+      return heal(s);
+    }));
+  }
+  function dm20AllAsleep(state) {
+    var idxs = dm20OnScreen(state);
+    if (!idxs.length) return false;
+    for (var i = 0; i < idxs.length; i++) {
+      var p = DS ? DS.slot(state, idxs[i]) : state;
+      if (!p || !p.sleeping) return false;
+    }
+    return true;
+  }
+  /* Tag training needs both pets on screen and both old enough. */
+  function dm20CanTagTrain(state) {
+    if (!dm20HasTwo(state) || state.activeView !== 'both') return false;
+    return canTrain(DS.petView(state, 0)) && canTrain(DS.petView(state, 1));
+  }
+  /* 2-pet tag training result: BOTH pets get effort (+1 training, win or
+     lose), strength on a win and the weight loss. A cancel never gets here. */
+  function dm20TagTrainBoth(state, hits) {
+    if (!dm20HasTwo(state)) return finishDm20TagTraining(state, hits);
+    var round = DS.slot(state, 0).dm20TagRound || 0;
+    var f0 = DS.focusIdx(state), list = [];
+    for (var i = 0; i < 2; i++) {
+      DS.focus(state, i);
+      state.dm20TagRound = round;
+      var r = finishDm20TagTraining(state, hits);
+      if (r) r.slot = i;
+      list.push(r);
+    }
+    DS.focus(state, f0);
+    DS.sync(state);
+    var o = dm20Wrap(list);
+    o.success = !!(list[0] && list[0].success);
+    o.both = true;
+    return o;
+  }
+  /* Shared blanket: both asleep and no poop on the glass. */
+  function dm20BlanketMode(state) {
+    if (!isDm20Dual(state)) return (state && state.sleeping) ? 'individual' : 'none';
+    var a = DS.slot(state, 0), b = DS.slot(state, 1);
+    var sa = slotAlive(a) && a.sleeping, sb = slotAlive(b) && b.sleeping;
+    if (sa && sb && !(state.poop > 0)) return 'shared';
+    if (sa || sb) return 'individual';
+    return 'none';
+  }
+  /* CALL lights when either pet has a live call. */
+  function dm20AnyCallLit(state) {
+    if (!isDm20Dual(state)) return isCallLit(state);
+    for (var i = 0; i < 2; i++) {
+      var p = DS.slot(state, i);
+      if (!slotAlive(p)) continue;
+      if (isCallLit(p === state ? state : DS.petView(state, i))) return true;
+    }
+    return false;
+  }
+  /* A+B on the "? EGG" / grave screen: hatch the second egg into slots[1]
+     (1-minute hatch, DM20 rules for Ver.1-5 and DM20 eggs alike). */
+  function dm20HatchSecond(state, version, special) {
+    if (!isDm20Dual(state)) return { ok: false, reason: 'not-dm20' };
+    if (!state.secondEggUnlocked) return { ok: false, reason: 'locked' };
+    if (slotAlive(DS.slot(state, 1))) return { ok: false, reason: 'occupied' };
+    if (DS.focusIdx(state) !== 0) DS.focus(state, 0);
+    var s = defaultState(version || 1, special || null);
+    var pet = {}, k;
+    for (k in s) if (Object.prototype.hasOwnProperty.call(s, k) && !DS.isShared(k)) pet[k] = s[k];
+    var g = state.gameTime || 0;
+    pet.stageEnteredGame = g;
+    pet.lastHungerTick = g;
+    pet.lastStrTick = g;
+    pet.lastPoopAt = g;
+    pet.awakeInStage = 0;
+    state.slots[1] = pet;
+    albumAdd(state, pet.mon);
+    state.activeView = 'both';
+    DS.sync(state);
+    return { ok: true, mon: pet.mon };
   }
 
   root.Engine = {
@@ -1689,12 +1987,33 @@
     dpRefillSec: dpRefillSec,
     cycleSec: cycleSec,
     MAX_INJURIES: MAX_INJURIES,
-    isCallLit: isCallLit,
+    isCallLit: dm20AnyCallLit,
     enhancement: enhancement,
     rollPerfect: rollPerfect,
     rollBattleInjury: rollBattleInjury,
     rollEvoDueAt: rollEvoDueAt,
     migrateState: migrateState,
+    // v223 DM20 Phase 2B (two pets, schema 2)
+    isDm20Dual: isDm20Dual,
+    dm20Pet: dm20Pet,
+    dm20HasTwo: dm20HasTwo,
+    dm20SecondSlotFree: dm20SecondSlotFree,
+    dm20Sync: dm20Sync,
+    dm20Focus: dm20Focus,
+    dm20ApplyView: dm20ApplyView,
+    dm20CycleView: dm20CycleView,
+    dm20OnScreen: dm20OnScreen,
+    dm20WithPet: dm20WithPet,
+    dm20ForEachOnScreen: dm20ForEachOnScreen,
+    dm20Feed: dm20Feed,
+    dm20Light: dm20Light,
+    dm20Heal: dm20Heal,
+    dm20AllAsleep: dm20AllAsleep,
+    dm20CanTagTrain: dm20CanTagTrain,
+    dm20TagTrainBoth: dm20TagTrainBoth,
+    dm20BlanketMode: dm20BlanketMode,
+    dm20HatchSecond: dm20HatchSecond,
+    dm20MigrateSchema2: dm20MigrateSchema2,
     applySpeciesCare: applySpeciesCare,
     nextCpuInitiator: nextCpuInitiator,
     evolveTo: evolveTo

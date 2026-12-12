@@ -86,6 +86,9 @@
 
   function profileFor(state) {
     if (!state) return dm1997Profile(1);
+    // v223 DM20 Phase 2B: a two-pet DM20 save pins its shell, so focusing a
+    // Ver.1-5 egg raised on it does not change the device face.
+    if (state.dm20Shell && byId[state.dm20Shell]) return byId[state.dm20Shell];
     // Pendulum (and future lines) set family / deviceId on the save.
     if (state.deviceId && byId[state.deviceId]) return byId[state.deviceId];
     // v222 Phase 2A: a Ver.1-5 egg raised on a DM20 device keeps the DM20
