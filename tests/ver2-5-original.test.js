@@ -233,7 +233,7 @@ for (const v of [2, 3, 4, 5]) {
       eq(t.mash, 0, `Ver.3 ${stage}: A does nothing (B only)`);
       for (let i = 0; i < need - 1; i++) A.input('B');
       ok(!t.done, `Ver.3 ${stage}: ${need - 1} B is not full yet`);
-      ok(A.scene(mode, null, 0, Math.floor((need - 1) * 10 / need)).find((e) => e.kind === 'bar').level === 9, `Ver.3 ${stage}: bar at 9 of 10 one press short`);
+      ok(A.scene(mode, null, 0, Math.floor((need - 1) * 10 / need)).find((e) => e.kind === 'bar' || e.kind === 'bar14').level === 9, `Ver.3 ${stage}: bar at 9 of 10 one press short`);
       A.input('B');
       eq([t.done, t.success, t.phase], [true, true, 'shot'], `Ver.3 ${stage}: B #${need} fills the bar → success scene`);
     }

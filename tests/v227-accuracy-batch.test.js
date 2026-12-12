@@ -73,7 +73,8 @@ ok(rows.every(function (r) { return r.length <= 32; }), 'Power fits 32 cols');
 eq(rows[0].slice(5).indexOf('#'), -1, 'only the P reaches the top row (lowercase ower)');
 
 // 9. Ver.2 / Ver.5 meter
-ok(/mode === 'meter' \|\| mode === 'meter_slow'\) \{\s*o\.push\(\{ kind: 'bar14'/.test(ui), 'Ver.2 / Ver.5 use the new meter');
+// Eric 59b35c7 (修正訓練條): every Ver.2-5 meter screen now uses the 14-bar meter.
+ok(/\} else \{\s*o\.push\(\{ kind: 'bar14', level: level, col: 0, row: 9 \}\);/.test(ui), 'Ver.2-5 use the new 14-bar meter (Eric 59b35c7)');
 ok(/ctx\.fillRect\(fx\(col \+ 15\), fy\(row\), DOT, DOT\);/.test(ui), 'middle mark above the frame');
 ok(/fx\(col \+ 2 \+ 2 \* i\), fy\(top \+ 2\), DOT, 2 \* DOT/.test(ui), '1-dot bars with 1-dot gaps');
 ok(/var BAR14_MAX = 14;/.test(ui), '14 bars full');
