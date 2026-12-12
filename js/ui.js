@@ -2421,7 +2421,12 @@
     ctx.fillRect(fx(col), fy(row), DOT, DOT);
     ctx.fillRect(fx(col + 15), fy(row), DOT, DOT);
     ctx.fillRect(fx(col + 31), fy(row), DOT, DOT);
-    for (x = col; x < col + 32; x++) { ctx.fillRect(fx(x), fy(top), DOT, DOT); ctx.fillRect(fx(x), fy(bot), DOT, DOT); }
+    for (x = col; x < col + 32; x++) {
+      if (x !== col && x !== col + 31) {
+        ctx.fillRect(fx(x), fy(top), DOT, DOT); 
+        ctx.fillRect(fx(x), fy(bot), DOT, DOT);
+      }
+    }
     for (y = top-1; y <= bot-1; y++) {
       if (y !== top) {
         ctx.fillRect(fx(col), fy(y), DOT, DOT);
