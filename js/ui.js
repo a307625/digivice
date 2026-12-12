@@ -1392,6 +1392,53 @@
     for (y = 0; y < LCD_H; y += 2) ctx.fillRect(0, y, LCD_W, 1);
   }
 
+  /* v227 (Eric t333u item 2): each DM20 egg in egg-picker order from Zuba
+     shows one of Eric's COLOR pictures behind the dots: Zuba, Hack, Dracomon
+     blue, Dracomon green, Doru -> dm1997_v1..v5_dusk; Anime Agumon, Anime
+     Gabumon, Corona, Luna, Meicoo -> dm1997_v1..v5_night. The 96x96 picture's
+     middle 96x48 band lands on the 32x16 dots (like the 1997 glass). */
+  var DM20_EGG_BG = {
+    zuba: 'dm1997_v1_dusk.png', hack: 'dm1997_v2_dusk.png', dra_blue: 'dm1997_v3_dusk.png',
+    dra_green: 'dm1997_v4_dusk.png', doru: 'dm1997_v5_dusk.png',
+    anime_agumon: 'dm1997_v1_night.png', anime_gabumon: 'dm1997_v2_night.png', corona: 'dm1997_v3_night.png',
+    luna: 'dm1997_v4_night.png', meicoo: 'dm1997_v5_night.png'
+  };
+  var DM20_BG_IMG = {};
+  function dm20EggKindForBg() {
+    if (!state) return null;
+    var sh = String(state.dm20Shell || '').replace(/^dm20-/, '');
+    if (DM20_EGG_BG[sh]) return sh;
+    if (DM20_EGG_BG[state.eggKind]) return state.eggKind;
+    return null;
+  }
+  function dm20BgImage() {
+    var k = dm20EggKindForBg();
+    var f = k && DM20_EGG_BG[k];
+    if (!f || typeof Image === 'undefined') return null;
+    var e = DM20_BG_IMG[f];
+    if (!e) {
+      e = DM20_BG_IMG[f] = { img: new Image(), ok: false };
+      e.img.onload = function () { e.ok = e.img.naturalWidth > 0; try { if (state && canvas) draw(); } catch (eD) {} };
+      e.img.src = assetUrl('./assets/user-sprites/backgrounds/' + f);
+    }
+    return e.ok ? e.img : null;
+  }
+  function drawDm20Backdrop() {
+    var im = dm20BgImage();
+    if (!im) return false;
+    var W = im.naturalWidth, H = im.naturalHeight;
+    var bx = fx(0), by = fy(0), bw = 32 * DOT, bh = 16 * DOT;
+    ctx.save();
+    ctx.imageSmoothingEnabled = true;
+    // edges first (the canvas margins), then the 1:1 band over the dots
+    ctx.drawImage(im, 0, H * 0.25, 1, H * 0.5, 0, by, Math.max(1, bx), bh);
+    ctx.drawImage(im, W - 1, H * 0.25, 1, H * 0.5, bx + bw, by, Math.max(1, LCD_W - bx - bw), bh);
+    ctx.drawImage(im, 0, 0, W, H * 0.25, 0, by - bh / 2, LCD_W, bh / 2);
+    ctx.drawImage(im, 0, H * 0.75, W, H * 0.25, 0, by + bh, LCD_W, bh / 2);
+    ctx.drawImage(im, 0, H * 0.25, W, H * 0.5, bx, by, bw, bh);
+    ctx.restore();
+    return true;
+  }
   function lcdBg() {
     var blank = is1997PlayDark();
     var fam = currentDevice() && currentDevice().family;
@@ -1404,6 +1451,7 @@
       draw1997Backdrop();
       return;
     }
+    if (fam === 'dm20' && drawDm20Backdrop()) return;
     ctx.fillStyle = PAPER;
     ctx.fillRect(0, 0, LCD_W, LCD_H);
     ctx.fillStyle = 'rgba(80, 86, 70, 0.07)';
@@ -1731,6 +1779,7 @@
   }
   /* Returns true when it drew the whole play screen. Eating, flushing and
      reaction poses fall back to the normal single-pet screen (left pet). */
+  function isEggId(id) { id = String(id || ''); return id === 'pen_egg' || id.indexOf('egg_') === 0; }
   function drawDm20Dual() {
     var E = window.Engine;
     var v = state.activeView;
@@ -1751,8 +1800,8 @@
     if (eatAnim.on || flushAnim.on || (poseFx.name && performance.now() < poseFx.until)) return false;
     var p0 = E.dm20Pet(state, 0), p1 = E.dm20Pet(state, 1);
     var hop = (animTick() % 2) === 1;
-    var y0 = (!p0.sleeping && !p0.injured && hop) ? -DOT : 0;
-    var y1 = (!p1.sleeping && !p1.injured && !hop) ? -DOT : 0;
+    var y0 = (!p0.sleeping && !p0.injured && hop && !isEggId(p0.mon)) ? -DOT : 0;
+    var y1 = (!p1.sleeping && !p1.injured && !hop && !isEggId(p1.mon)) ? -DOT : 0;
     blitMon(p0.mon, fx(0), fy(0) + y0, MON, dm20PetFrame(p0), false);
     blitMon(p1.mon, fx(16), fy(0) + y1, MON, dm20PetFrame(p1), true);
     var bl = E.dm20BlanketMode(state);
@@ -2019,6 +2068,8 @@
 
   // v36: 1997 two-word menus from the Bandai Ver.1 manual: an arrow on
   // the chosen line, words in kana (→エサ / プロテイン, →おん / おふ).
+  // v227 (Eric t333u item 7): the DM20 is the Japanese Ver.20th.
+  function dm20Jp() { var d = currentDevice(); return !!(d && d.family === 'dm20'); }
   function drawKanaMenu(words, selIdx) {
     var K = kanaApi();
     for (var i = 0; i < words.length; i++) {
@@ -2030,7 +2081,7 @@
 
   function drawFoodMenu() {
     lcdBg();
-    if (is1997Brick() && kanaApi()) { drawKanaMenu(['エサ', 'プロテイン'], foodSel); return; }
+    if ((is1997Brick() || dm20Jp()) && kanaApi()) { drawKanaMenu(['エサ', 'プロテイン'], foodSel); return; }
     blitItem(foodSel === 0 ? 'triangle' : 'empty_triangle', fx(1), fy(2), ITEM);
     blitItem('meat', fx(10), fy(0), ITEM);   // v33: 8-row icons on rows 0-7 / 8-15
     blitItem(foodSel === 1 ? 'triangle' : 'empty_triangle', fx(1), fy(10), ITEM);
@@ -2070,6 +2121,8 @@
     // Humulos DM20 manual: "you are given an option for On and Off".
     // Bandai English: "LIGHTS (wake up/put to sleep)". LCD labels are ON / OFF.
     if (is1997Brick() && kanaApi()) { drawKanaMenu(['おん', 'おふ'], lightSel); return; }
+    // v227: Japanese Ver.20th 電気 menu = おこす (wake) / ねかす (put to sleep), NHOKO.
+    if (dm20Jp() && kanaApi()) { drawKanaMenu(['おこす', 'ねかす'], lightSel); return; }
     menuItem(I, lightSel === 0, fy(2), 'ON');
     menuItem(I, lightSel === 1, fy(10), 'OFF');
   }
@@ -2192,12 +2245,14 @@
   function ver25TrainScene(mode, phase, ms, level, success) {
     var o = [];
     if (!phase) {
-      o.push({ kind: 'text', s: 'POWER', col: 3, row: 1 });
+      o.push({ kind: 'power', col: 0, row: 1 });
       if (mode === 'number') {
         var n = level * 10;
         var len = String(n).length;
         o.push({ kind: 'number', n: n, col: 24 - 5 * len, row: 9 });
         o.push({ kind: 'icon', name: 'percent', col: 24, row: 8 });
+      } else if (mode === 'meter' || mode === 'meter_slow') {
+        o.push({ kind: 'bar14', level: level, col: 0, row: 9 });
       } else {
         o.push({ kind: 'bar', level: level, col: 0, row: 9 });
       }
@@ -2259,6 +2314,36 @@
     // Fallback outline only if item renderer is absent.
     drawDots(frame === 'broken' ? V25_BAG.slice(11) : V25_BAG, col, frame === 'broken' ? 11 : 0);
   }
+  /* v227 (Eric t333u items 8 / 9, photo of the COLOR Ver.2 screen): the
+     header is "Power" (tall P, lowercase ower), 7 rows, cols 0-21. */
+  var POWER97_ROWS = [
+    '###....................',
+    '#..#...................',
+    '#..#.###.#.#.#.###.#.#.',
+    '###..#.#.#.#.#.#.#.##..',
+    '#....#.#.#.#.#.###.#...',
+    '#....#.#.#.#.#.#...#...',
+    '#....###..#.#..###.#...'
+  ];
+  /* Ver.2 / Ver.5 meter (same photo): two 1-dot marks above the frame (left
+     edge col 0 and the middle col 15), a 32 x 6 frame (rows +1..+6 from the
+     marks' row), and 1-dot-wide bars two rows tall on cols 2, 4, .. 28 with a
+     1-dot gap. 14 bars = full; the 10-step meter logic is unchanged and only
+     scaled to the 14 bars. */
+  var BAR14_MAX = 14;
+  function bar14Count(level) {
+    return Math.max(0, Math.min(BAR14_MAX, Math.round((level || 0) * BAR14_MAX / V25.segs)));
+  }
+  function drawV25Bar14(level, col, row) {
+    ctx.fillStyle = INK;
+    var x, y, top = row + 1, bot = row + 6;
+    ctx.fillRect(fx(col), fy(row), DOT, DOT);
+    ctx.fillRect(fx(col + 15), fy(row), DOT, DOT);
+    for (x = col; x < col + 32; x++) { ctx.fillRect(fx(x), fy(top), DOT, DOT); ctx.fillRect(fx(x), fy(bot), DOT, DOT); }
+    for (y = top; y <= bot; y++) { ctx.fillRect(fx(col), fy(y), DOT, DOT); ctx.fillRect(fx(col + 31), fy(y), DOT, DOT); }
+    var n = bar14Count(level);
+    for (var i = 0; i < n; i++) ctx.fillRect(fx(col + 2 + 2 * i), fy(top + 2), DOT, 2 * DOT);
+  }
   function drawV25Bar(level, col, row) {
     ctx.fillStyle = INK;
     for (var x = col; x < col + 32; x++) { ctx.fillRect(fx(x), fy(row), DOT, DOT); ctx.fillRect(fx(x), fy(row + 6), DOT, DOT); }
@@ -2278,6 +2363,8 @@
       else if (e.kind === 'number') I.drawNumber(ctx, e.n, fx(e.col), fy(e.row), ITEM, 0);
       else if (e.kind === 'icon') blitItem(e.name, fx(e.col), fy(e.row), ITEM);
       else if (e.kind === 'bar') drawV25Bar(e.level, e.col, e.row);
+      else if (e.kind === 'bar14') drawV25Bar14(e.level, e.col, e.row);
+      else if (e.kind === 'power') drawDots(POWER97_ROWS, e.col, e.row);
       else if (e.kind === 'target') drawV25Target(ver, e.frame, e.col);
       else if (e.kind === 'mon') blitMon(state.mon, fx(e.x), fy(0), MON, e.frame, e.flip);
       else if (e.kind === 'shot') blitItem(attackItem(state.mon), fx(e.col), fy(e.row), ITEM, false);
@@ -2795,9 +2882,70 @@
     }
     return { id: to, fr: idleFrame() };
   }
+  /* v227 (Eric t333u item 1, real-device hatch video): on the 2 Hz evo
+     clock: t 0-1 the egg rocks as usual; t 2-7 a crack, the egg shakes fast
+     side to side, and at t 4-5 the whole LCD flashes dark; t 8-10 the shell
+     splits, the top half pops up with a gap and the baby sits in the bottom
+     half; t 11-12 the baby alone; then home. The crack and the split are
+     drawn from the egg's own idle cell (no new monster art). */
+  var HATCH_END_T = 12;
+  function hatchPhase(t) {
+    if (t < 2) return 'rock';
+    if (t < 8) return (t === 4 || t === 5) ? 'flash' : 'crack';
+    if (t < 11) return 'split';
+    return 'baby';
+  }
+  function evoIsHatch() {
+    var f = evoFx && evoFx.from;
+    return !!(f && f.indexOf && f.indexOf('egg_') === 0);
+  }
+  function hatchShakeDots() {
+    return (Math.floor(performance.now() / 90) % 2) ? 1 : -1;
+  }
+  function drawHatchCrack(x) {
+    // jagged dark crack across the egg's middle (cols 3-12, rows 9-11)
+    var zig = [10, 9, 10, 11, 10, 9, 10, 11, 10, 9];
+    ctx.fillStyle = INK;
+    for (var i = 0; i < zig.length; i++) ctx.fillRect(x + (3 + i) * DOT, fy(zig[i]), DOT, DOT);
+  }
+  function drawHatchSplit(from, to) {
+    var x = fx(8), y = fy(0);
+    var c = spriteCanvas(from, 'idle0', MON, false);
+    blitMon(to, x, y, MON, 'idle0', false);
+    if (!c) return;
+    var cut = Math.round(c.height * 10 / 16); // shell splits on row 10
+    ctx.drawImage(c, 0, cut, c.width, c.height - cut, x, y + cut, c.width, c.height - cut);
+    ctx.drawImage(c, 0, 0, c.width, cut, x, y - 3 * DOT, c.width, cut);
+  }
+  function drawHatch() {
+    var t = evoFx.t, from = evoFx.from, to = evoFx.to;
+    var ph = hatchPhase(t);
+    if (ph === 'rock') { blitMon(from, fx(8), fy(0), MON, idleFrame(), false); return; }
+    if (ph === 'crack' || ph === 'flash') {
+      if (ph === 'flash' && (Math.floor(performance.now() / 160) % 2) === 0) {
+        ctx.fillStyle = INK;
+        ctx.fillRect(0, 0, LCD_W, LCD_H);
+        return;
+      }
+      var x = fx(8) + hatchShakeDots() * DOT;
+      blitMon(from, x, fy(0), MON, 'idle0', false);
+      drawHatchCrack(x);
+      return;
+    }
+    if (ph === 'split') {
+      // 1997 keeps Eric's official COLOR split-shell cell when the egg has one.
+      var sp = window.SpriteAtlas && window.SpriteAtlas.SPRITES[from];
+      if (is1997Brick() && sp && sp.frames.hatch && !framesEqual(sp.frames.hatch, sp.frames.idle0)) {
+        blitMon(from, fx(8), fy(0), MON, 'hatch', false);
+      } else drawHatchSplit(from, to);
+      return;
+    }
+    blitMon(to, fx(8), fy(0), MON, idleFrame(), false);
+  }
   function drawEvo() {
     lcdBg();
     var t = evoFx.t;
+    if (evoIsHatch()) { drawHatch(); return; }
     if (is1997Brick()) {
       var pk = evo97Pick(t);
       if (pk.id) blitMon(pk.id, fx(8), fy(0), MON, pk.fr, false);
@@ -3933,6 +4081,7 @@
   function goHome() {
     if (view === 'evo' || view === 'battle' || view === 'link' || view === 'dying') return;
     if (view === 'grave') return;
+    if (is1997Brick() && state && state.dead) { view = 'grave'; sel = -1; eatAnim.on = false; return; }
     if (dm20DualOn()) { window.Engine.dm20ApplyView(state); statusPet = 0; }
     view = 'play';
     sel = -1;
@@ -3960,7 +4109,10 @@
   // be able to access the Timer and Reset Button functions"). On the egg,
   // A and C do nothing and B shows the clock.
   function v1EggLocked() {
-    return is1997Brick() && view === 'play' && !!state && !state.dead && isEggStage();
+    // v227 (Eric t333u item 3): DM20 too. While the focused screen shows only
+    // an unhatched egg, the icons cannot be chosen; B shows the clock.
+    var fam = currentDevice() && currentDevice().family;
+    return (fam === 'dm1997' || fam === 'dm20') && view === 'play' && !!state && !state.dead && isEggStage();
   }
 
   function v1IdleHome() {
@@ -3992,7 +4144,19 @@
       view === 'dm20Album' || view === 'dm20Colo';
   }
 
+  // v227 (Eric t333u item 4): on the 1997 grave A still moves the icon
+  // cursor over every icon; Feed / Train / Battle / Medical do nothing.
+  var GRAVE97_OFF = { FEED: 1, TRAIN: 1, BATTLE: 1, MEDIC: 1 };
+  function grave97Home() {
+    return is1997Brick() && !!state && !!state.dead && (view === 'grave' || view === 'play');
+  }
   function cycleSel() {
+    if (grave97Home()) {
+      var gl = selectable();
+      sel = sel + 1;
+      if (sel >= gl.length) sel = -1;
+      return;
+    }
     if (view === 'train' || view === 'clock') return;
     if (view === 'evo' || view === 'battle' || view === 'link' || view === 'dying' || view === 'grave') return;
     // The icon row moves only on the home screen. A second-level screen
@@ -4379,6 +4543,8 @@
   }
   function drawDm20Colo() {
     lcdBg();
+    // v227: Japanese Ver.20th バトル = シングル / タッグ (NHOKO).
+    if (dm20ColoStep === 'kind' && kanaApi()) { drawKanaMenu(['シングル', 'タッグ'], dm20ColoSel); return; }
     menuList(items(), dm20ColoItems(), dm20ColoSel);
   }
   function dm20ColoBack() {
@@ -4764,6 +4930,17 @@
       return;
     }
     if (view === 'evo' || view === 'battle' || view === 'link' || view === 'dying') return;
+    if (grave97Home()) {
+      if (sel < 0) { view = 'clock'; return; }
+      var gid = selectable()[sel];
+      if (GRAVE97_OFF[gid]) return;
+      if (gid === 'STATUS') openStatus();
+      else if (gid === 'LIGHT') doLights();
+      else if (gid === 'FLUSH') {
+        if ((state.poop || 0) > 0 && window.Engine.flush) { window.Engine.flush(state); persist(); }
+      }
+      return;
+    }
     if (view === 'grave') return;
     if (!state || view !== 'play') return;
     if (sel < 0 && dm20EggSlotShown()) { openSecondEggPicker(); return; }
@@ -5044,7 +5221,12 @@
     if (skipEatAnim97(false)) return;
     if (endEmotionByC97()) return;
     if (v1ActionBusy()) return;
-    if (v1EggLocked()) { sel = -1; return; }
+    if (v1EggLocked()) {
+      sel = -1;
+      // DM20: C still switches to the other (live) pet's screen.
+      if (dm20DualOn() && window.Engine.dm20CycleView && window.Engine.dm20CycleView(state)) persist();
+      return;
+    }
     if (isClockSetView()) {
       engine().confirmClockSet(state);
       persist();
@@ -5273,7 +5455,7 @@
       }
       if (view === 'evo') {
         evoFx.t++;
-        if (evoFx.t > 8) view = 'play';
+        if (evoFx.t > (evoIsHatch() ? HATCH_END_T : 8)) view = 'play';
       }
       if (view === 'link' && window.LinkRoom) window.LinkRoom.animTick();
       if (view === 'battle' && !is1997Brick()) {

@@ -9,7 +9,7 @@
  * - Only same-origin, non-redirected, 200 'basic' responses are cached.
  * - Old caches are deleted only after the new one is complete.
  */
-var CACHE = 'digivice-v226'; // v226: DM20 menu icons Colosseum / Album / Connect shown (CSS), Call icon = the 1997 one, DM20 trains from Baby I; v225: 1997 sleep flush - the Z slides away with the wave like the Digimon and piles; v224: DM20 Phase 2C - Colosseum Single / Tag 100 rounds (Start / Continue), S / T record (cap 999), 4-tab Album (DIGI / COPY / REC / NAME), Tamer Name, Copymon stock of 2, Jogress after 5 Tag battles together.
+var CACHE = 'digivice-v227'; // v227: hatch sequence (crack, shake, LCD flash, split shell) on 1997 + DM20, DM20 egg backgrounds (dusk / night), egg menu lock on DM20, 1997 grave menu, DM20 trophy / book icons, DM20 Japanese menus, 1997 Power header + Ver.2 / Ver.5 meter; v226: DM20 menu icons Colosseum / Album / Connect shown (CSS), Call icon = the 1997 one, DM20 trains from Baby I; v225: 1997 sleep flush - the Z slides away with the wave like the Digimon and piles; v224: DM20 Phase 2C - Colosseum Single / Tag 100 rounds (Start / Continue), S / T record (cap 999), 4-tab Album (DIGI / COPY / REC / NAME), Tamer Name, Copymon stock of 2, Jogress after 5 Tag battles together.
 // v222: v222: DM20 Phase 2A — 10-icon face (Colosseum / Album / Connect), per-need 10 min calls, WTW-S poop table +/-15 %, DP +10/h asleep, effort on win and loss
 var APP_SHELL = './index.html';
 var ASSETS = [
@@ -206,6 +206,8 @@ function precacheSpritePack(cache) {
   ];
   // v185: Eric's COLOR backgrounds (manifest "backgrounds"), day only for now.
   for (var v = 1; v <= 5; v++) urls.push(USER_SPRITES_DIR + 'backgrounds/dm1997_v' + v + '_day.png');
+  // v227: DM20 egg backgrounds (Zuba..Doru = v1-5 dusk, Anime Agumon..Meicoo = v1-5 night).
+  for (var v2 = 1; v2 <= 5; v2++) { urls.push(USER_SPRITES_DIR + 'backgrounds/dm1997_v' + v2 + '_dusk.png'); urls.push(USER_SPRITES_DIR + 'backgrounds/dm1997_v' + v2 + '_night.png'); }
   return fetch(new Request(USER_SPRITES_DIR + 'revision.json', { cache: 'reload' })).then(function (res) {
     return res.ok ? res.json() : {};
   }).then(function (rev) {

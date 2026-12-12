@@ -179,7 +179,7 @@ for (const v of [2, 3, 4, 5]) {
   const mode = MODE[v];
   // Running screen.
   const sc = A.scene(mode, null, 0, 6, false);
-  ok(sc.some((e) => e.kind === 'text' && e.s === 'POWER' && e.col === 3), `Ver.${v}: centered "POWER" on the meter screen`);
+  ok(sc.some((e) => e.kind === 'power' && e.row === 1), 'v227: Power header (Eric photo) on the meter screen');
   if (mode === 'number') {
     const numE = sc.find((e) => e.kind === 'number' && e.n === 60);
     const pctE = sc.find((e) => e.kind === 'icon' && e.name === 'percent');
@@ -187,7 +187,7 @@ for (const v of [2, 3, 4, 5]) {
     const full = A.scene(mode, null, 0, 10, false);
     ok(full.some((e) => e.kind === 'number' && e.n === 100 && e.col === 9), 'Ver.4: "100%" fits the 32-dot glass (digits from col 9, % at col 24)');
   } else {
-    ok(sc.some((e) => e.kind === 'bar' && e.level === 6), `Ver.${v}: segmented Power bar at level 6`);
+    ok(sc.some((e) => (e.kind === 'bar' || e.kind === 'bar14') && e.level === 6), `Ver.${v}: segmented Power bar at level 6 (v227: Ver.2 / Ver.5 bar14)`);
   }
   // Scene layout.
   const shot = A.scene(mode, 'shot', 600, 10, true);
@@ -253,7 +253,7 @@ for (const v of [2, 3, 4, 5]) {
 console.log('4) the rest of Ver.1\'s rules are family-wide');
 {
   ok(/function v1ActionBusy\(\) \{\s*if \(!is1997Brick\(\)/.test(ui), 'action key lock keyed on the 1997 family');
-  ok(/function v1EggLocked\(\) \{\s*return is1997Brick\(\)/.test(ui), 'egg key lock keyed on the 1997 family');
+  ok(/function v1EggLocked\(\) \{[\s\S]{0,300}?fam === 'dm1997'/.test(ui), 'egg key lock keyed on the 1997 family (v227: and DM20)');
   ok(/function v1IdleHome\(\) \{\s*if \(!is1997Brick\(\)/.test(ui), '60 s menu idle keyed on the 1997 family');
   ok(/d\.version === 1\) mode = 'highlow'/.test(ui) && /d\.version === 3\) mode = 'mash'/.test(ui) &&
     /d\.version === 4\) mode = 'number'/.test(ui) && /d\.version === 5\) mode = 'meter_slow'/.test(ui), 'training mode per version');
