@@ -524,7 +524,7 @@
     var c0 = Date.now();
     H.setCharge({ on: true, tag: !!isTag, phase: 'ready', goAt: c0 + DM20_READY_MS,
       endAt: c0 + DM20_READY_MS + DM20_CHARGE_MS, presses: 0,
-      foe: root.Battle.pickCpuFoe(H.state.mon), meterIdx: 0, meterDir: 1,
+      foe: (H.colo && H.colo.foe) ? H.colo.foe : root.Battle.pickCpuFoe(H.state.mon), meterIdx: 0, meterDir: 1,
       shots: null, shotBonus: 0 });
     H.setView('charge');
   }
@@ -534,13 +534,24 @@
      pet as the partner (slots[1]); otherwise Tag keeps the old solo maths. */
   function tagPartner() {
     var E = root.Engine;
+    // v224 Phase 2C: a Colosseum Tag fight uses the chosen partner (the other
+    // pet or a Copymon from the stock).
+    if (H.colo && H.colo.kind === 'tag' && H.colo.partner) {
+      var cp = H.colo.partner;
+      if (cp.type === 'pet' && E && E.dm20Pet) return E.dm20Pet(H.state, cp.idx);
+      return { mon: cp.mon, strength: cp.strength || 0, copymon: true };
+    }
     if (!E || !E.dm20HasTwo || !E.dm20HasTwo(H.state) || H.state.activeView !== 'both') return null;
     return E.dm20Pet(H.state, 1);
   }
 
   function fightCpu(host, foe, isTag) {
     H = host;
+    var colo = H.colo || null;
     var partner = isTag ? tagPartner() : null;
+    var partnerIdx = (colo && colo.partner && colo.partner.type === 'pet') ? colo.partner.idx : 1;
+    if (colo && colo.foe) foe = colo.foe;
+    var foeX = (colo && colo.foeExtra) ? colo.foeExtra : { strength: 0, hunger: 4, weight: 30, presses: 8 };
     var fought = root.Battle.resolveDm20(H.state.mon, foe, Date.now() >>> 0, {
       strength: H.state.strength || 0,
       weight: H.state.weight || 0,
@@ -549,18 +560,19 @@
       tag: !!isTag,
       partnerStrength: partner ? (partner.strength || 0) : 0,
       shots: (isTag && H.charge.shots) ? H.charge.shots : null
-    }, { strength: 0, hunger: 4, weight: 30, presses: 8 });
+    }, foeX);
     H.hideAllOverlays();
     H.setBattleFx({ t: 0, foe: foe, result: fought.result, active: true, log: fought.log, hpMax: fought.hpMax });
     H.setView('battle');
     root.Engine.recordBattle(H.state, fought.result);
     if (isTag && fought.result === 'win') root.Engine.addTagWin(H.state);
-    if (partner && root.Engine.dm20WithPet) {
-      root.Engine.dm20WithPet(H.state, 1, function (s) {
+    if (partner && !partner.copymon && root.Engine.dm20WithPet) {
+      root.Engine.dm20WithPet(H.state, partnerIdx, function (s) {
         root.Engine.recordBattle(s, fought.result);
         if (fought.result === 'win') root.Engine.addTagWin(s);
       });
     }
+    if (colo && H.coloDone) H.coloDone(fought.result);
     H.persist();
   }
 

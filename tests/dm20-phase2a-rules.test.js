@@ -94,7 +94,8 @@ console.log('1) 10-icon DM20 face vs 8-icon 1997 face');
   ok(/id === 'ALBUM' && currentDevice\(\)\.family === 'dm20'\) openDm20Album\(\)/.test(ui), 'B on ALBUM opens the DM20 album');
   ok(/function openDm20Connect\(\)[\s\S]*?startLinkWait\(\);/.test(ui), 'Connect starts the link room');
   ok(/dm20BattleKind === 'colo' \? \['SINGLE', 'TAG'\]/.test(ui), 'Colosseum lists Single / Tag');
-  ok(/view === 'dm20Album'\) dm20AlbumStep\(1\)/.test(ui) && /view === 'dm20Album';/.test(ui), 'Album: A/B step, C (menu view) exits');
+  // v224 Phase 2C: the Album became 4 tabs (A cycles / browses, B enters, C backs out).
+  ok(/view === 'dm20Album'\) dm20AlbumA\(\)/.test(ui) && /view === 'dm20Album' && dm20AlbumBack\(\)/.test(ui) && /view === 'dm20Album' \|\| view === 'dm20Colo';/.test(ui), 'Album: A/B step, C (menu view) exits');
 }
 
 console.log('2) isDm20: DM20 device, any egg; 1997 stays 1997');

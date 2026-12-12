@@ -1537,6 +1537,9 @@
       root.Steps.carryLedger(state, s);
     }
     albumAdd(s, s.mon);
+    // v224 DM20 Phase 2C: a new DM20 egg on a DM20 device keeps the device's
+    // Album, Colosseum rounds, S / T record, Copymon stock and Tamer Name.
+    if (DC && state && isDm20(state) && isDm20(s)) DC.carryDevice(state, s);
     return s;
   }
 
@@ -1622,6 +1625,8 @@
      right pets. Shared on the device: clock, poop (cap 4), album, steps.
      1997 saves never reach this code (isDm20 is false for them). */
   var DS = deviceModule('Dm20Slots', './devices/dm20/slots.js');
+  // v224 DM20 Phase 2C: Colosseum / Album / Copymon / Jogress (device-level).
+  var DC = deviceModule('Dm20Colosseum', './devices/dm20/colosseum.js');
   var DM20_STAGE_RANK = { egg: 0, baby1: 1, baby2: 2, rookie: 3, champion: 4, ultimate: 5, mega: 6, super: 7 };
   var DM20_VIEWS = { both: 1, left: 1, right: 1 };
 
@@ -1690,6 +1695,7 @@
     if (state.activeView === 'both' && !dm20HasTwo(state)) state.activeView = 'left';
     if (typeof state.secondEggUnlocked !== 'boolean') state.secondEggUnlocked = false;
     dm20UpdateUnlock(state);
+    if (DC) DC.ensureDevice(state);
     return state;
   }
 
@@ -1904,6 +1910,99 @@
     return { ok: true, mon: pet.mon };
   }
 
+  /* ---- v224 DM20 Phase 2C: Colosseum, Copymon, Jogress -------------
+     Pure rules live in js/devices/dm20/colosseum.js (Dm20Colosseum); these
+     wrappers bind them to the two-pet save. 1997 never reaches them. */
+  function dm20PetCanFight(state, idx) {
+    var p = dm20Pet(state, idx);
+    return !!(p && slotAlive(p) && canBattle(p));
+  }
+  /* Tag partners for the pet in focus: the other live pet (Rookie+), then
+     each stored Copymon. */
+  function dm20TagOptions(state) {
+    var out = [];
+    if (!DC) return out;
+    DC.ensureDevice(state);
+    var me = isDm20Dual(state) ? DS.focusIdx(state) : 0;
+    var other = 1 - me;
+    if (isDm20Dual(state) && dm20HasTwo(state) && slotRank(DS.slot(state, other)) >= DM20_STAGE_RANK.rookie) {
+      var op = dm20Pet(state, other);
+      out.push({ type: 'pet', idx: other, mon: op.mon, strength: op.strength || 0, label: 'PAIR' });
+    }
+    for (var i = 0; i < 2; i++) {
+      var c = state.copymon[i];
+      if (c && c.mon) out.push({ type: 'copymon', idx: i, mon: c.mon, strength: c.strength || 0, label: 'COPY' + (i + 1) });
+    }
+    return out;
+  }
+  /* After a Colosseum fight (the pet in focus fought). Updates rounds and the
+     S / T record; a Tag battle with a Jogress partner counts toward the 5.
+     Returns { round result, jogress: ready info or null }. The Jogress itself
+     is applied by dm20ApplyJogress (the UI waits for the fight replay). */
+  function dm20ColoFinish(state, kind, round, result, partner) {
+    if (!DC) return null;
+    var won = result === 'win';
+    var out = DC.applyResult(state, kind, round, won);
+    out.jogress = null;
+    if (kind === 'tag' && partner && partner.mon) {
+      var j = DC.recordTagBattleForJogress(state, state.mon, partner.mon);
+      out.jogressCount = j.count || 0;
+      if (j.ready) {
+        out.jogress = {
+          mode: partner.type === 'pet' ? 'pair' : 'copymon',
+          liveIdx: isDm20Dual(state) ? DS.focusIdx(state) : 0,
+          copyIdx: partner.type === 'copymon' ? partner.idx : null,
+          to: j.to, key: j.key, a: j.a, b: j.b
+        };
+      }
+    }
+    return out;
+  }
+  function dm20ApplyJogress(state, info) {
+    if (!DC || !info || !info.to) return { ok: false };
+    var res;
+    if (info.mode === 'pair') {
+      if (!dm20HasTwo(state)) return { ok: false, reason: 'pair-gone' };
+      res = DC.findJogressResult(DS.slot(state, 0).mon, DS.slot(state, 1).mon);
+    } else {
+      var live = dm20Pet(state, info.liveIdx === 1 ? 1 : 0);
+      DC.ensureDevice(state);
+      var cm = state.copymon[info.copyIdx === 1 ? 1 : 0];
+      res = (live && slotAlive(live) && cm) ? DC.findJogressResult(live.mon, cm.mon) : null;
+    }
+    if (!res || res.to !== info.to) return { ok: false, reason: 'not-pair' };
+    var from = (info.mode === 'pair') ? DS.slot(state, 0).mon : dm20Pet(state, info.liveIdx === 1 ? 1 : 0).mon;
+    var r = DC.applyJogress(state, info, {
+      evolve: function (idx, to, reason) {
+        if (isDm20Dual(state)) dm20WithPet(state, idx, function (s) { evolveTo(s, to, reason); });
+        else evolveTo(state, to, reason);
+      },
+      clearSlot: function (idx) {
+        if (!isDm20Dual(state)) return;
+        DS.focus(state, 0);
+        state.slots[idx === 0 ? 0 : 1] = null;
+        state.activeView = 'left';
+        DS.sync(state);
+      }
+    });
+    r.from = from;
+    if (isDm20Dual(state)) dm20ApplyView(state);
+    return r;
+  }
+  /* Album COPY tab: copy pet idx (Rookie+) into the stock. */
+  function dm20CopyPet(state, petIdx, slotIdx) {
+    if (!DC) return { ok: false };
+    var cm = DC.makeCopymonFromSlot(dm20Pet(state, petIdx));
+    if (!cm) return { ok: false, reason: 'too-young' };
+    return DC.addCopymon(state, cm, slotIdx);
+  }
+  function dm20CopyLink(state, slotIdx) {
+    if (!DC) return { ok: false };
+    var cm = DC.makeCopymonFromLink(state.lastLinkFoe);
+    if (!cm) return { ok: false, reason: 'no-link' };
+    return DC.addCopymon(state, cm, slotIdx);
+  }
+
   root.Engine = {
     defaultState: defaultState,
     tick: tick,
@@ -2014,6 +2113,13 @@
     dm20BlanketMode: dm20BlanketMode,
     dm20HatchSecond: dm20HatchSecond,
     dm20MigrateSchema2: dm20MigrateSchema2,
+    // v224 DM20 Phase 2C
+    dm20PetCanFight: dm20PetCanFight,
+    dm20TagOptions: dm20TagOptions,
+    dm20ColoFinish: dm20ColoFinish,
+    dm20ApplyJogress: dm20ApplyJogress,
+    dm20CopyPet: dm20CopyPet,
+    dm20CopyLink: dm20CopyLink,
     applySpeciesCare: applySpeciesCare,
     nextCpuInitiator: nextCpuInitiator,
     evolveTo: evolveTo

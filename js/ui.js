@@ -104,6 +104,10 @@
   var albumSel = 0;
   var dm20BattleKind = '';
   var dm20AlbumSel = 0;
+  // v224 DM20 Phase 2C: 4-tab Album, Colosseum flow, pending Jogress.
+  var dm20AlbumTab = 0, dm20AlbumIn = false, dm20CopySel = 0, dm20CopySrc = null, dm20CopySrcSel = 0, dm20RecPage = 0;
+  var dm20ColoStep = 'kind', dm20ColoSel = 0, dm20ColoKind = 'single', dm20ColoRound = null, dm20ColoOpts = [];
+  var dm20Colo = null, dm20ColoRestore = false, dm20JogressPending = null;
   // v223 DM20 Phase 2B: second-egg picker mode and which pet Status shows.
   var secondEggMode = false;
   var statusPet = 0;
@@ -3417,6 +3421,7 @@
     clearLinkEndTimer();
     var res = (won !== undefined && won !== null) ? !!won : !!linkResultWon;
     var targetState = state;
+    if (typeof dm20NoteLinkFoe === 'function') dm20NoteLinkFoe(targetState);
     resetLinkState();
     if (targetState && window.Engine && typeof window.Engine.recordBattle === 'function') {
       window.Engine.recordBattle(targetState, res ? 'win' : 'loss');
@@ -3641,6 +3646,8 @@
       get linkEnded() { return linkEnded; },
       get linkResultWon() { return linkResultWon; },
       get linkBattleDone() { return linkBattleDone; },
+      get colo() { return dm20Colo; },
+      coloDone: function (res) { return dm20ColoDone(res); },
       setTrain: function (v) { train = v; },
       setCharge: function (v) { charge = v; },
       setBattleFx: function (v) { battleFx = v; },
@@ -3742,6 +3749,7 @@
     else if (view === 'battleMenu') drawBattleMenu();
     else if (view === 'lightMenu') drawLightMenu();
     else if (view === 'dm20Album') drawDm20Album();
+    else if (view === 'dm20Colo') drawDm20Colo();
     else if (view === 'album' || view === 'albumView') drawAlbumMenu();
     else if (view === 'albumRecord') drawAlbumRecord();
     else if (view === 'connect') drawConnectMenu();
@@ -3775,6 +3783,7 @@
     var devIcons = (typeof currentDevice === 'function') ? currentDevice() : null;
     if (devIcons && devIcons.family === 'dm20') {
       if (view === 'dm20Album') current = 'ALBUM';
+      else if (view === 'dm20Colo') current = 'COLOSSEUM';
       else if (view === 'charge') current = 'COLOSSEUM';
       else if (current === 'BATTLE') current = (view === 'link' || view === 'linkWait') ? 'CONNECT' : 'COLOSSEUM';
     }
@@ -3967,7 +3976,7 @@
     return view === 'clock' || view === 'status' || view === 'food' ||
       view === 'battleMenu' || view === 'lightMenu' || view === 'album' ||
       view === 'albumView' || view === 'albumRecord' || view === 'connect' ||
-      view === 'dm20Album';
+      view === 'dm20Album' || view === 'dm20Colo';
   }
 
   function cycleSel() {
@@ -3989,7 +3998,8 @@
       else if (view === 'album') albumSel = (albumSel + 1) % 4;
       else if (view === 'albumView') albumPose = (albumPose + 1) % 4;
       else if (view === 'connect') connectSel = (connectSel + 1) % 3;
-      else if (view === 'dm20Album') dm20AlbumStep(1);
+      else if (view === 'dm20Album') dm20AlbumA();
+      else if (view === 'dm20Colo') dm20ColoSel = (dm20ColoSel + 1) % Math.max(1, dm20ColoItems().length);
       return;
     }
     var list = selectable();
@@ -4332,10 +4342,140 @@
     if (!state || state.dead) return;
     if (dm20Asleep()) return;
     disturb('battle');
-    if (!window.Engine.canBattle(state)) { playPose('refuse', 2000); return; }
-    battleSel = 0;
-    dm20BattleKind = 'colo';
-    view = 'battleMenu';
+    if (!window.Engine.canBattle(state) && !(dm20Both() && window.Engine.dm20PetCanFight && window.Engine.dm20PetCanFight(state, 1))) {
+      playPose('refuse', 2000); return;
+    }
+    dm20Colo = null;
+    dm20ColoStep = 'kind';
+    dm20ColoSel = 0;
+    dm20ColoOpts = [];
+    view = 'dm20Colo';
+  }
+
+  /* v224 DM20 Phase 2C, Colosseum: SINGLE / TAG → START / CONTINUE → (pick
+     the fighter or the Tag partner) → "!" charge → fight against the round's
+     foe (js/devices/dm20/colosseum.js). Win = next round (100 wraps to 1),
+     loss = stay on the round. C steps back. */
+  function dm20Col() { return window.Dm20Colosseum || null; }
+  function dm20ColoItems() {
+    if (dm20ColoStep === 'kind') return ['SINGLE', 'TAG'];
+    if (dm20ColoStep === 'mode') return ['START', 'CONT'];
+    var out = [];
+    for (var i = 0; i < dm20ColoOpts.length; i++) out.push(dm20ColoOpts[i].label);
+    return out;
+  }
+  function drawDm20Colo() {
+    lcdBg();
+    menuList(items(), dm20ColoItems(), dm20ColoSel);
+  }
+  function dm20ColoBack() {
+    if (dm20ColoStep === 'pick') { dm20ColoStep = 'mode'; dm20ColoSel = 0; return true; }
+    if (dm20ColoStep === 'mode') { dm20ColoStep = 'kind'; dm20ColoSel = dm20ColoKind === 'tag' ? 1 : 0; return true; }
+    return false;
+  }
+  function dm20ColoConfirm() {
+    var C = dm20Col(), E = window.Engine;
+    if (!C || !state) { view = 'play'; return; }
+    if (dm20ColoStep === 'kind') {
+      dm20ColoKind = dm20ColoSel === 1 ? 'tag' : 'single';
+      dm20ColoStep = 'mode';
+      dm20ColoSel = 0;
+      toast((dm20ColoKind === 'tag' ? 'TAG' : 'SINGLE') + ' CONTINUE：第 ' + C.savedRound(state, dm20ColoKind) + ' 輪');
+      return;
+    }
+    if (dm20ColoStep === 'mode') {
+      dm20ColoRound = C.startRound(state, dm20ColoKind, dm20ColoSel === 1 ? 'continue' : 'start');
+      persist();
+      dm20ColoOpts = [];
+      if (dm20ColoKind === 'single') {
+        if (dm20Both() && E.dm20PetCanFight(state, 0) && E.dm20PetCanFight(state, 1)) {
+          dm20ColoOpts = [{ type: 'fighter', idx: 0, label: 'LEFT' }, { type: 'fighter', idx: 1, label: 'RIGHT' }];
+        } else {
+          var only = (dm20Both() && !E.dm20PetCanFight(state, 0)) ? 1 : (dm20DualOn() ? window.Dm20Slots.focusIdx(state) : 0);
+          dm20ColoGo(only, null);
+          return;
+        }
+      } else {
+        if (dm20Both()) E.dm20Focus(state, 0);
+        var opts = E.dm20TagOptions ? E.dm20TagOptions(state) : [];
+        for (var i = 0; i < opts.length; i++) {
+          if (opts[i].type === 'pet' && !E.dm20PetCanFight(state, opts[i].idx)) continue;
+          dm20ColoOpts.push(opts[i]);
+        }
+        if (!dm20ColoOpts.length) { toast('TAG：需要第二隻或複製獸'); playPose('refuse', 1500); view = 'play'; return; }
+        if (dm20ColoOpts.length === 1) { dm20ColoGo(dm20DualOn() ? window.Dm20Slots.focusIdx(state) : 0, dm20ColoOpts[0]); return; }
+      }
+      dm20ColoStep = 'pick';
+      dm20ColoSel = 0;
+      return;
+    }
+    var o = dm20ColoOpts[dm20ColoSel];
+    if (!o) return;
+    if (o.type === 'fighter') dm20ColoGo(o.idx, null);
+    else dm20ColoGo(dm20DualOn() ? window.Dm20Slots.focusIdx(state) : 0, o);
+  }
+  function dm20ColoGo(fighterIdx, partner) {
+    var E = window.Engine;
+    if (dm20DualOn()) E.dm20Focus(state, fighterIdx);
+    if (!E.canBattle(state)) { playPose('refuse', 2000); if (dm20DualOn()) E.dm20ApplyView(state); view = 'play'; return; }
+    var info = dm20ColoRound;
+    dm20Colo = {
+      kind: dm20ColoKind, round: info.round, foe: info.foe, foeExtra: info.foeExtra,
+      partner: partner, fighterIdx: fighterIdx
+    };
+    dm20ColoRestore = true;
+    toast((dm20ColoKind === 'tag' ? 'TAG' : 'SINGLE') + ' 第 ' + info.round + ' 輪');
+    view = 'play';
+    cpuBattle(dm20ColoKind === 'tag');
+  }
+  /* C during the Colosseum charge: no fight, the shown pet goes back in focus. */
+  function dm20ColoCancel() {
+    if (!dm20Colo) return;
+    dm20Colo = null;
+    dm20ColoRestore = false;
+    if (dm20DualOn()) window.Engine.dm20ApplyView(state);
+  }
+  /* Called by Dm20UI.fightCpu with the fight result. */
+  function dm20ColoDone(result) {
+    var c = dm20Colo;
+    dm20Colo = null;
+    if (!c || !window.Engine.dm20ColoFinish) return null;
+    var out = window.Engine.dm20ColoFinish(state, c.kind, c.round, result, c.kind === 'tag' ? c.partner : null);
+    if (out && out.jogress) dm20JogressPending = out.jogress;
+    persist();
+    return out;
+  }
+  /* End of the fight replay: put the shown pet back in focus and run a
+     pending Jogress (evolution screen). Returns true when it took over. */
+  function dm20ColoAfterFight() {
+    if (!dm20ColoRestore && !dm20JogressPending) return false;
+    dm20ColoRestore = false;
+    var E = window.Engine;
+    if (dm20JogressPending && E.dm20ApplyJogress) {
+      var info = dm20JogressPending;
+      dm20JogressPending = null;
+      var jr = E.dm20ApplyJogress(state, info);
+      if (dm20DualOn()) E.dm20ApplyView(state);
+      persist();
+      if (jr && jr.ok) {
+        evoFx = { t: 0, from: jr.from, to: jr.to };
+        view = 'evo';
+        toast('合體進化！');
+        return true;
+      }
+    }
+    if (dm20DualOn()) E.dm20ApplyView(state);
+    return false;
+  }
+  /* Remember the last DM20 link opponent so the Album COPY tab can store it. */
+  function dm20NoteLinkFoe(target) {
+    try {
+      if (!target || currentDevice().family !== 'dm20' || !window.LinkRoom || !window.LinkRoom.view) return;
+      var lv = window.LinkRoom.view();
+      if (lv && lv.oppSpecies && window.EvolutionData.MONSTERS[lv.oppSpecies]) {
+        target.lastLinkFoe = { mon: lv.oppSpecies, name: lv.oppName || '', at: Date.now() };
+      }
+    } catch (eL) {}
   }
 
   /* v222 DM20 Phase 2A, Connect (two figures): the link battle room. */
@@ -4359,8 +4499,15 @@
     if (state && state.mon && M[state.mon] && M[state.mon].stage !== 'egg' && out.indexOf(state.mon) < 0) out.push(state.mon);
     return out;
   }
+  /* v224 DM20 Phase 2C, Album: 4 tabs DIGI (species raised) / COPY (2
+     Copymon) / REC (S and T record, rounds) / NAME (Tamer Name). A cycles
+     the tabs, B enters; inside, A / B browse; C backs out. */
   function openDm20Album() {
     if (!state) return;
+    if (dm20Col()) dm20Col().ensureDevice(state);
+    dm20AlbumTab = 0;
+    dm20AlbumIn = false;
+    dm20CopySrc = null;
     var list = dm20AlbumList();
     var cur = list.indexOf(state.mon);
     dm20AlbumSel = cur >= 0 ? cur : 0;
@@ -4371,16 +4518,104 @@
     if (!n) { dm20AlbumSel = 0; return; }
     dm20AlbumSel = ((dm20AlbumSel + d) % n + n) % n;
   }
+  function dm20RecPages() {
+    var C = dm20Col();
+    if (!C || !state) return [];
+    var r = C.recordSummary(state);
+    return [
+      { label: 'SB', n: r.S.battles }, { label: 'SW', n: r.S.wins }, { label: 'S', n: r.S.pct, pct: true }, { label: 'SR', n: r.S.round },
+      { label: 'TB', n: r.T.battles }, { label: 'TW', n: r.T.wins }, { label: 'T', n: r.T.pct, pct: true }, { label: 'TR', n: r.T.round }
+    ];
+  }
+  function dm20CopySources() {
+    var E = window.Engine, out = [];
+    if (dm20DualOn()) {
+      for (var i = 0; i < 2; i++) {
+        var p = E.dm20Pet(state, i);
+        if (p && !p.dead && dm20Col().makeCopymonFromSlot(p)) out.push({ type: 'pet', idx: i, label: i === 0 ? 'LEFT' : 'RIGHT' });
+      }
+    } else if (state && dm20Col().makeCopymonFromSlot(state)) out.push({ type: 'pet', idx: 0, label: 'PET' });
+    if (state && state.lastLinkFoe && dm20Col().makeCopymonFromLink(state.lastLinkFoe)) out.push({ type: 'link', label: 'LINK' });
+    return out;
+  }
+  function dm20AlbumA() {
+    if (!dm20AlbumIn) { dm20AlbumTab = (dm20AlbumTab + 1) % 4; return; }
+    if (dm20AlbumTab === 0) dm20AlbumStep(1);
+    else if (dm20AlbumTab === 1) {
+      if (dm20CopySrc) dm20CopySrcSel = (dm20CopySrcSel + 1) % Math.max(1, dm20CopySrc.length);
+      else dm20CopySel = 1 - dm20CopySel;
+    } else if (dm20AlbumTab === 2) dm20RecPage = (dm20RecPage + 1) % Math.max(1, dm20RecPages().length);
+  }
+  function dm20AlbumB() {
+    if (!dm20AlbumIn) {
+      dm20AlbumIn = true;
+      dm20CopySrc = null; dm20CopySel = 0; dm20RecPage = 0;
+      return;
+    }
+    if (dm20AlbumTab === 0) { dm20AlbumStep(-1); return; }
+    if (dm20AlbumTab === 1) {
+      if (!dm20CopySrc) {
+        var src = dm20CopySources();
+        if (!src.length) { playPose('refuse', 900); return; }
+        dm20CopySrc = src; dm20CopySrcSel = 0;
+        return;
+      }
+      var o = dm20CopySrc[dm20CopySrcSel];
+      var res = o && (o.type === 'link' ? window.Engine.dm20CopyLink(state, dm20CopySel) : window.Engine.dm20CopyPet(state, o.idx, dm20CopySel));
+      dm20CopySrc = null;
+      if (res && res.ok) { persist(); toast('COPYMON ' + (dm20CopySel + 1) + (res.overwrote ? ' 已覆蓋' : ' 已儲存')); }
+      return;
+    }
+    if (dm20AlbumTab === 2) { dm20RecPage = (dm20RecPage + 1) % Math.max(1, dm20RecPages().length); return; }
+    if (dm20AlbumTab === 3) {
+      var cur = state.tamerName || 'DM20';
+      var v = (typeof window.prompt === 'function') ? window.prompt('Tamer Name（1–4 個英數字）', cur) : null;
+      if (v != null) { state.tamerName = dm20Col().normalizeTamerName(v); persist(); }
+    }
+  }
+  function dm20AlbumBack() {
+    if (dm20CopySrc) { dm20CopySrc = null; return true; }
+    if (dm20AlbumIn) { dm20AlbumIn = false; return true; }
+    return false;
+  }
   function drawDm20Album() {
     lcdBg();
     if (!state) return;
-    var I = items();
-    var list = dm20AlbumList();
-    if (!list.length) { I.drawText(ctx, 'NONE', fx(4), fy(5), ITEM); return; }
-    if (dm20AlbumSel >= list.length) dm20AlbumSel = 0;
-    blitMon(list[dm20AlbumSel], fx(8), fy(0), MON, 'idle0', false);
-    // Index (1-based) in the corner so the player knows where they are.
-    I.drawNumber(ctx, dm20AlbumSel + 1, fx(0), fy(0), ITEM, 0);
+    var I = items(), C = dm20Col();
+    if (!dm20AlbumIn) {
+      var tabs = C ? C.ALBUM_TABS : ['DIGI', 'COPY', 'REC', 'NAME'];
+      I.drawText(ctx, tabs[dm20AlbumTab], fx(2), fy(5), ITEM);
+      I.drawNumber(ctx, dm20AlbumTab + 1, fx(26), fy(5), ITEM, 0);
+      return;
+    }
+    if (dm20AlbumTab === 0) {
+      var list = dm20AlbumList();
+      if (!list.length) { I.drawText(ctx, 'NONE', fx(4), fy(5), ITEM); return; }
+      if (dm20AlbumSel >= list.length) dm20AlbumSel = 0;
+      blitMon(list[dm20AlbumSel], fx(8), fy(0), MON, 'idle0', false);
+      // Index (1-based) top-left, species count bottom-left.
+      I.drawNumber(ctx, dm20AlbumSel + 1, fx(0), fy(0), ITEM, 0);
+      I.drawNumber(ctx, list.length, fx(0), fy(9), ITEM, 0);
+      return;
+    }
+    if (dm20AlbumTab === 1) {
+      if (dm20CopySrc) { menuList(I, dm20CopySrc.map(function (o) { return o.label; }), dm20CopySrcSel); return; }
+      var cm = state.copymon && state.copymon[dm20CopySel];
+      I.drawNumber(ctx, dm20CopySel + 1, fx(0), fy(0), ITEM, 0);
+      if (cm && cm.mon) blitMon(cm.mon, fx(12), fy(0), MON, 'idle0', false);
+      else I.drawText(ctx, 'NONE', fx(8), fy(5), ITEM);
+      return;
+    }
+    if (dm20AlbumTab === 2) {
+      var pages = dm20RecPages();
+      var pg = pages[dm20RecPage % Math.max(1, pages.length)];
+      if (!pg) return;
+      I.drawText(ctx, pg.label, fx(0), fy(5), ITEM);
+      var w = I.drawNumber(ctx, pg.n, fx(12), fy(4), ITEM, 0);
+      if (pg.pct) blitItem('percent', fx(12) + w + DOT, fy(4), ITEM);
+      return;
+    }
+    I.drawText(ctx, (C ? C.normalizeTamerName(state.tamerName) : (state.tamerName || 'DM20')), fx(4), fy(5), ITEM);
   }
 
   function fillJogress() {
@@ -4470,6 +4705,7 @@
     view = 'play';
     battleFx.active = false;
     battleOverToPlay();
+    if (typeof dm20ColoAfterFight === 'function' && dm20ColoAfterFight()) return;
     if (!is1997Brick()) {
       playPose(battleFx.result === 'win' ? 'happy' : 'angry', 2000, 'battle');
     }
@@ -4500,7 +4736,8 @@
     if (view === 'album') { confirmAlbum(); return; }
     if (view === 'albumView' || view === 'albumRecord') { view = 'album'; return; }
     if (view === 'connect') { confirmConnect(); return; }
-    if (view === 'dm20Album') { dm20AlbumStep(1); return; }
+    if (view === 'dm20Album') { dm20AlbumB(); return; }
+    if (view === 'dm20Colo') { dm20ColoConfirm(); return; }
     if (view === 'battleMenu') {
       if (is1997Brick()) {
         startLinkWait();
@@ -4815,7 +5052,7 @@
     if (isPendulum() && window.PendulumUI) {
       if (window.PendulumUI.pressC(penHost())) return;
     }
-    if (view === 'charge') { if (dm20Ui()) dm20Ui().chargeC(dm20Host()); return; }
+    if (view === 'charge') { if (dm20Ui()) dm20Ui().chargeC(dm20Host()); if (typeof dm20ColoCancel === 'function') dm20ColoCancel(); return; }
     if (view === 'train') {
       if (window.Engine && window.Engine.cancelTraining) {
         if (ver1CancelLocked()) return;
@@ -4825,6 +5062,8 @@
       view = 'play';
       return;
     }
+    if (view === 'dm20Album' && dm20AlbumBack()) return;
+    if (view === 'dm20Colo' && dm20ColoBack()) return;
     if (isMenuView()) {
       goHome();
       return;
@@ -5060,7 +5299,7 @@
         }
       }
     }
-    if (state && (view === 'play' || view === 'train' || view === 'charge' || view === 'clock' || view === 'status' || view === 'food' || view === 'battleMenu' || view === 'linkWait' || view === 'lightMenu' || view === 'album' || view === 'albumView' || view === 'albumRecord' || view === 'connect' || view === 'dm20Album' || view === 'healMenu' || view === 'soundMenu')) {
+    if (state && (view === 'play' || view === 'train' || view === 'charge' || view === 'clock' || view === 'status' || view === 'food' || view === 'battleMenu' || view === 'linkWait' || view === 'lightMenu' || view === 'album' || view === 'albumView' || view === 'albumRecord' || view === 'connect' || view === 'dm20Album' || view === 'dm20Colo' || view === 'healMenu' || view === 'soundMenu')) {
       var prevMon = state.mon;
       var r = simTickNow();
       if (state && state.injured && state.sleeping) {

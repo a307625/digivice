@@ -19,7 +19,9 @@
     'clockSet', 'clockInitialized', 'speed', 'speedMigrated',
     'poop', 'album', 'events', 'steps',
     'deviceFamily', 'deviceId', 'dm20Shell', 'family', 'sound', 'soundMuted', 'tamerName',
-    'schema', 'slots', 'activeView', 'secondEggUnlocked', 'dm20Focus'
+    'schema', 'slots', 'activeView', 'secondEggUnlocked', 'dm20Focus',
+    // v224 Phase 2C device-level fields
+    'colosseum', 'record', 'copymon', 'jogressPairs', 'lastLinkFoe'
   ];
   var SH = {};
   for (var i = 0; i < SHARED.length; i++) SH[SHARED[i]] = true;

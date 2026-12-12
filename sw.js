@@ -9,7 +9,7 @@
  * - Only same-origin, non-redirected, 200 'basic' responses are cached.
  * - Old caches are deleted only after the new one is complete.
  */
-var CACHE = 'digivice-v223'; // v223: DM20 Phase 2B - two pets (schema 2 save, slots / activeView, 2nd egg at Rookie, C view cycle, shared poop + blanket, 2-pet tag training).
+var CACHE = 'digivice-v224'; // v224: DM20 Phase 2C - Colosseum Single / Tag 100 rounds (Start / Continue), S / T record (cap 999), 4-tab Album (DIGI / COPY / REC / NAME), Tamer Name, Copymon stock of 2, Jogress after 5 Tag battles together.
 // v222: v222: DM20 Phase 2A — 10-icon face (Colosseum / Album / Connect), per-need 10 min calls, WTW-S poop table +/-15 %, DP +10/h asleep, effort on win and loss
 var APP_SHELL = './index.html';
 var ASSETS = [
@@ -38,6 +38,7 @@ var ASSETS = [
   './js/devices/dm20/engine.js',
   './js/devices/dm20/battle.js',
   './js/devices/dm20/slots.js',
+  './js/devices/dm20/colosseum.js',
   './icons/bezel/status.png',
   './icons/bezel/feed.png',
   './icons/bezel/train.png',

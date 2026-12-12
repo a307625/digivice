@@ -90,3 +90,20 @@ v220（`fab22bf`）和這版的畫面指令／狀態紀錄逐筆相同。
   競技場 Tag 對戰用真的右邊那隻當搭檔（力量加成、戰績兩隻都記）。
 - **畫面**：both 時左右各畫一隻（各 16 點）；兩隻都睡且沒有大便＝同蓋一條大棉被，有大便或只有一隻睡＝各蓋各的；left／right 時角落一個點標示。
 - 驗證：`tests/dm20-phase2b-dualpet.test.js`；`golden-1997.js` 與 v222 逐位元相同；`golden-dm20.js` 去掉新增的 schema 欄位後與 v222 逐位元相同（單隻 DM20 行為不變）。
+
+
+## 第二階段 2C（v224，main）：競技場、相簿 4 分頁、Copymon、合體進化
+
+- **js/devices/dm20/colosseum.js → Dm20Colosseum**（純函式，ES5，載入順序在 slots.js 之後、js/engine.js 之前）。
+- **競技場 Colosseum**：Single／Tag 各 100 輪（成長期 1–15、成熟期 16–45、完全體 46–75、究極體 76–95、超究極體 96–100，第 100 輪是奧米加獸），
+  對手全部是 EvolutionData + SpriteAtlas 裡真的有的種類，依 DM20 戰力表排序，對手力量／連打隨輪數增加。
+  SINGLE／TAG → START（從第 1 輪）／CONT（從存檔輪數）→（兩隻都能打時選 LEFT／RIGHT；Tag 選搭檔 PAIR／COPY1／COPY2）→「!」蓄力 → 對戰。
+  贏＝下一輪（第 100 輪贏了回到第 1 輪並記一次通關），輸＝停在原輪。整台記錄 record（S／T 場數、勝場，上限 999），每隻自己的 battles／wins 照舊記（進化用）。
+- **相簿 4 分頁**：DIGI（養過的種類，死掉、重開新蛋都保留）、COPY（2 格 Copymon，B 選來源：自己成長期以上的寵物或最近一次連線的對手，指定格子即覆蓋）、
+  REC（SB／SW／S%／SR、TB／TW／T%／TR）、NAME（Tamer Name，1–4 個英數字，預設 DM20，B 修改）。A 切分頁／瀏覽，B 進入，C 返回。
+- **Copymon**：state.copymon = [null, null]；addCopymon 沒指定格子時填空格，兩格都滿回傳 needsOverwrite。
+- **合體進化**：EvolutionData.JOGRESS 的 5 組（電光暴龍獸＋偃月加魯魯獸→奧米加獸 Alter-S、神盾龍獸＋無限龍獸→終極巨龍獸、戰鬥暴龍獸＋鋼鐵加魯魯獸→奧米加獸、
+  斬龍獸＋破壞龍獸→艾克薩獸、阿波羅獸＋狄安娜獸→優雅新星獸）。同一組一起打滿 5 場 Tag（輸贏都算）就合體：
+  兩隻活的 → slots[0] 變合體獸、slots[1] 清空可孵新蛋；活的＋Copymon → 活的那隻進化、Copymon 留在庫存。對戰動畫播完才進化。
+- 裝置層欄位 colosseum、record、copymon、jogressPairs、lastLinkFoe、tamerName、album 兩隻共用；同一台 DM20 開新蛋會沿用。所有蛋維持全部開放。
+- 驗證：tests/dm20-phase2c-colosseum-album.test.js；golden-1997.js 與 v223 逐位元相同。
