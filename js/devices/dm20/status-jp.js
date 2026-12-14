@@ -86,6 +86,40 @@
   var NAME_PAUSE_MS = 3500; /* empty box before the name starts again */
   var METER_BARS = 14;
 
+  /* v231 (Eric t341u): colours sampled from his close-up photos of the real
+     DM20 (hearts.png, age-weight.png). The silhouettes are the same dots as the
+     video; the eyes / mouth / window dots that were holes in the 1-bit video
+     are coloured. Palette keys are single characters. */
+  var COL = {
+    '#': '#234449', /* Botamon dark navy (shaded body and base) */
+    b: '#74aece',   /* Botamon light steel blue (ears, top body) */
+    m: '#638b97',   /* Botamon shade */
+    n: '#568ea8',   /* Botamon left shade, row 4 */
+    y: '#f6fd8a',   /* eyes */
+    o: '#e28c61',   /* mouth */
+    k: '#22464d',   /* scale outline / base */
+    w: '#f8ffff',   /* scale window */
+    d: '#ee8f70',   /* scale needle dot */
+    R: '#e24a78',   /* full heart (photo #ee85ad, overexposed) */
+    E: '#c63a66',   /* full heart shaded edge (photo #d98ba4) */
+    P: '#f47f9f',   /* full heart pink highlight (photo #f4bcdc) */
+    M: '#ec6389',   /* full heart mid pink (photo #f0a3c0) */
+    W: '#ffc4d6',   /* highlight (photo #ffffff); empty hearts use w2 */
+    c: '#2bbfd6',   /* empty heart outline (photo #94fcfd) */
+    C: '#1ca6bd',   /* empty heart lower outline (photo #8ef0f4) */
+    p: '#7fe3f1',   /* empty heart inside (photo #dffefe) */
+    q: '#5ad3e6',   /* empty heart inside shade (photo #b8fdfe) */
+    V: '#d2f8fc'    /* empty heart highlight (photo #ffffff) */
+  };
+  var ART = {
+    pet: ['..b..b..', '.bbbbbb.', '.bymmy#.', '.bm####.', '.n#oo##.', '########'],
+    scale: ['k.....k', 'kkkkkkk', '...k...', '.kkkkk.', '.kwwwk.', '.kwwwk.', '.kwdwk.', 'kkkkkkk'],
+    heartFull: ['.PM.RE.', 'PWPRRRE', 'PWPRRRE', 'EPRRRRE', '.RRRRE.', '..RRE..', '...E...'],
+    heartEmpty: ['.cc.cc.', 'cVpppqc', 'cVppqqc', 'cpppqqc', '.cpppc.', '..cpc..', '...C...']
+  };
+  /* The pet icon keeps the video silhouette (dots on the 1-bit page); the
+     colour page fills its eye and mouth holes too. */
+
   function artDots(a) {
     var out = [];
     for (var r = 0; r < a.rows.length; r++) {
@@ -93,6 +127,31 @@
       for (var c = 0; c < row.length; c++) if (row.charAt(c) === '#') out.push([a.x + c, a.y + r]);
     }
     return out;
+  }
+
+
+  /* Coloured dots of an 'item' (pet / scale) or one 'hearts' op:
+     [[col, row, '#rrggbb'], ...]; null for anything else. */
+  function artColour(rows, col, row) {
+    var out = [];
+    for (var r = 0; r < rows.length; r++) {
+      for (var c = 0; c < rows[r].length; c++) {
+        var ch = rows[r].charAt(c);
+        if (ch !== '.') out.push([col + c, row + r, COL[ch]]);
+      }
+    }
+    return out;
+  }
+  function colourDots(op) {
+    var out = [], j;
+    if (op.k === 'item' && ART[op.name]) return artColour(ART[op.name], op.col, op.row);
+    if (op.k === 'hearts') {
+      for (j = 0; j < 4; j++) {
+        out = out.concat(artColour(j < op.filled ? ART.heartFull : ART.heartEmpty, op.col + 8 * j, op.row + 1));
+      }
+      return out;
+    }
+    return null;
   }
 
   /* たいりょく meter: ticks, cut-corner frame, bars on cols 2,4,..,28 rows 11-14. */
@@ -211,7 +270,7 @@
     PAGES: PAGES, LABELS: LABELS, SAI: SAI, GRAM: GRAM, LETTER_S: LETTER_S, LETTER_T: LETTER_T,
     NAME_BOX: NAME_BOX, NAME_TEXT: NAME_TEXT, NAME_STEP_MS: NAME_STEP_MS, NAME_PAUSE_MS: NAME_PAUSE_MS,
     METER_BARS: METER_BARS, artDots: artDots, meterDots: meterDots, nameOffset: nameOffset,
-    ops: ops, grid: grid, textW: textW
+    ART: ART, COL: COL, colourDots: colourDots, ops: ops, grid: grid, textW: textW
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.Dm20StatusJp = api;

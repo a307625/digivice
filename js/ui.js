@@ -2013,8 +2013,10 @@
     var pages = statusPages();
     var page = pages[statusPage] || pages[0];
     // v230 (Eric t340u): the Japanese Ver.20th pages, dot for dot from his
-    // real-device video (js/devices/dm20/status-jp.js). 1997 never comes here.
-    if (dm20Jp() && dm20StatusJp()) { drawStatusDm20Jp(I, s, page); return; }
+    // real-device video (js/devices/dm20/status-jp.js).
+    // v231 (Eric t341u): the 1997 Ver.1-5 pages that show the same info
+    // (age / weight, hunger, strength, DP, win rate) draw the very same page.
+    if ((dm20Jp() || is1997Brick()) && dm20StatusJp()) { drawStatusDm20Jp(I, s, page); return; }
     if (page === 'name') {
       var nm = (s.nameEn || s.nameZh || '').toString();
       // One line at the native dot size; long names scroll sideways (v33).
@@ -2131,12 +2133,16 @@
       if (op.k === 'dots') {
         ctx.fillStyle = INK;
         for (j = 0; j < op.pts.length; j++) ctx.fillRect(fx(op.pts[j][0]), fy(op.pts[j][1]), DOT, DOT);
-      } else if (op.k === 'item') {
-        blitItem(op.name, fx(op.col), fy(op.row), ITEM);
+      } else if (op.k === 'item' || op.k === 'hearts') {
+        // v231: pet icon, scale and hearts in the real device's colours.
+        var cd = S.colourDots(op);
+        if (!cd) { blitItem(op.name, fx(op.col), fy(op.row), ITEM); continue; }
+        for (j = 0; j < cd.length; j++) {
+          ctx.fillStyle = cd[j][2];
+          ctx.fillRect(fx(cd[j][0]), fy(cd[j][1]), DOT, DOT);
+        }
       } else if (op.k === 'number') {
         drawRightNumber(I, op.n, op.endCol, op.row);
-      } else if (op.k === 'hearts') {
-        I.drawHearts(ctx, fx(op.col), fy(op.row), op.filled, 4, ITEM);
       } else if (op.k === 'box') {
         ctx.fillStyle = INK;
         ctx.fillRect(fx(op.col), fy(op.row), op.w * DOT, op.h * DOT);

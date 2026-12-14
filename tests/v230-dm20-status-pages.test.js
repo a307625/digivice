@@ -209,7 +209,8 @@ eq(rows('hunger')[0], '................................', 'おなか starts on r
   const full = rows('dp', Object.assign({}, VIDEO, { bars: 14 }));
   eq(full[12], '#.#.#.#.#.#.#.#.#.#.#.#.#.#.#.#.', '14 bars on cols 2..28 when full');
   const half = rows('dp', Object.assign({}, VIDEO, { bars: 7 }));
-  eq(half[11], '#.#.#.#.#.#.#.#...............#.', '7 bars');
+  eq(half[11], '#.............................#.', 'bars are 2 rows high (Eric 0a5e10b): row 11 sides only');
+  eq(half[12], '#.#.#.#.#.#.#.#...............#.', '7 bars on rows 12-13');
 }
 {
   const s = rows('win'), t = rows('winTag');
@@ -238,9 +239,7 @@ eq(rows('hunger')[0], '................................', 'おなか starts on r
 // ---- ui.js wiring, DM20 only
 const ui = read('js/ui.js');
 const ds = ui.match(/  function drawStatus\(\) \{[\s\S]*?\n  \}/)[0];
-ok(/if \(dm20Jp\(\) && dm20StatusJp\(\)\) \{ drawStatusDm20Jp\(I, s, page\); return; \}/.test(ds), 'drawStatus hands DM20 to the video layout');
-const ds1997 = ds.replace(/    \/\/ v230 \(Eric t340u\)[^\n]*\n    \/\/ [^\n]*\n    if \(dm20Jp\(\) && dm20StatusJp\(\)\) \{ drawStatusDm20Jp\(I, s, page\); return; \}\n/, '');
-eq(sha(ds1997), '40b47571c76d6bbfcd6dc19eccca444f6d501c2e93688914763b632b58fa8ffe', '1997 drawStatus body byte-for-byte as in v229');
+ok(/if \(\(dm20Jp\(\) \|\| is1997Brick\(\)\) && dm20StatusJp\(\)\) \{ drawStatusDm20Jp\(I, s, page\); return; \}/.test(ds), 'drawStatus hands DM20 (and, v231, the 1997 pages) to the video layout');
 eq(sha(read('js/lcd-kana.js')), 'f3c132f9f4426a16254a84c07ca783e513d2435672439afbb329915fbbb837b0', '1997 kana file unchanged');
 ok(/function dm20Jp\(\) \{ var d = currentDevice\(\); return !!\(d && d.family === 'dm20'\); \}/.test(ui), 'dm20Jp() is the DM20 family only');
 ok(read('index.html').indexOf('./js/devices/dm20/status-jp.js') > 0, 'index.html loads status-jp.js');
