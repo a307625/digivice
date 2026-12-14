@@ -102,7 +102,7 @@
     for (c = 1; c <= 29; c++) { out.push([c, 10]); out.push([c, 15]); }
     for (r = 11; r <= 14; r++) { out.push([0, r]); out.push([30, r]); }
     bars = Math.max(0, Math.min(METER_BARS, bars | 0));
-    for (var i = 0; i < bars; i++) for (r = 11; r <= 14; r++) out.push([2 + 2 * i, r]);
+    for (var i = 0; i < bars; i++) for (r = 12; r <= 13; r++) out.push([2 + 2 * i, r]);
     return out;
   }
 
