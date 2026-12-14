@@ -340,7 +340,7 @@
     // v222 Phase 2A: DM20 10-icon face, 9 selectable (Call is alert-only).
     SELECTABLE_DM20: ['STATUS', 'FEED', 'TRAIN', 'COLOSSEUM', 'FLUSH', 'LIGHT', 'MEDIC', 'ALBUM', 'CONNECT'],
     STATUS_1997: ['age', 'hunger', 'strength', 'dp', 'win'],
-    STATUS_DM20: ['name', 'age', 'hunger', 'strength', 'effort', 'dp', 'win']
+    STATUS_DM20: ['name', 'age', 'hunger', 'strength', 'effort', 'dp', 'win', 'winTag']
   };
 
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

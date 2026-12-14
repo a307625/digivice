@@ -2012,6 +2012,9 @@
     var s = window.Engine.status(state);
     var pages = statusPages();
     var page = pages[statusPage] || pages[0];
+    // v230 (Eric t340u): the Japanese Ver.20th pages, dot for dot from his
+    // real-device video (js/devices/dm20/status-jp.js). 1997 never comes here.
+    if (dm20Jp() && dm20StatusJp()) { drawStatusDm20Jp(I, s, page); return; }
     if (page === 'name') {
       var nm = (s.nameEn || s.nameZh || '').toString();
       // One line at the native dot size; long names scroll sideways (v33).
@@ -2087,6 +2090,80 @@
         var w = I.drawNumber(ctx, pct, fx(6), fy(4), ITEM, 0);
         blitItem('percent', fx(6) + w + DOT, fy(4), ITEM);
       }
+    }
+  }
+
+  /* v230 (Eric t340u): DM20 Japanese status, page layouts from his video. */
+  function dm20StatusJp() {
+    var S = (typeof window !== 'undefined' && window.Dm20StatusJp) || null;
+    return S && S.ops ? S : null;
+  }
+  var dm20NameT0 = 0, dm20NameLast = -1, dm20NameKey = '';
+  function dm20TagPct() {
+    var C = dm20Col();
+    if (!C || !C.recordSummary || !state) return 0;
+    var r = C.recordSummary(state);
+    return (r && r.T && r.T.pct) || 0;
+  }
+  function drawStatusDm20Jp(I, s, page) {
+    var S = dm20StatusJp();
+    var now = animNow();
+    var nm = String(s.nameEn || s.nameZh || '').toUpperCase();
+    var key = statusPet + ':' + statusPage + ':' + nm;
+    // The name starts in the box each time the page is opened.
+    if (key !== dm20NameKey || dm20NameLast < 0 || now - dm20NameLast > 400 || now < dm20NameLast) {
+      dm20NameT0 = now; dm20NameKey = key;
+    }
+    dm20NameLast = now;
+    var d = {
+      name: nm,
+      age: s.age, weight: s.weight,
+      hunger: s.hunger, strength: s.strength,
+      effort: Math.min(4, Math.floor((s.train || 0) / 4)),
+      bars: energyBars(s.dp, s.dpMax),
+      pct: Math.round((s.winRate || 0) * 100),
+      tagPct: dm20TagPct(),
+      nameOffset: S.nameOffset(S.textW(nm, I.ITEMS), now - dm20NameT0)
+    };
+    var list = S.ops(page, d);
+    for (var i = 0; i < list.length; i++) {
+      var op = list[i], j;
+      if (op.k === 'dots') {
+        ctx.fillStyle = INK;
+        for (j = 0; j < op.pts.length; j++) ctx.fillRect(fx(op.pts[j][0]), fy(op.pts[j][1]), DOT, DOT);
+      } else if (op.k === 'item') {
+        blitItem(op.name, fx(op.col), fy(op.row), ITEM);
+      } else if (op.k === 'number') {
+        drawRightNumber(I, op.n, op.endCol, op.row);
+      } else if (op.k === 'hearts') {
+        I.drawHearts(ctx, fx(op.col), fy(op.row), op.filled, 4, ITEM);
+      } else if (op.k === 'box') {
+        ctx.fillStyle = INK;
+        ctx.fillRect(fx(op.col), fy(op.row), op.w * DOT, op.h * DOT);
+      } else if (op.k === 'invText') {
+        drawDm20InvText(I, op);
+      }
+    }
+  }
+  // Light letters inside the black name box, clipped to the box columns.
+  function drawDm20InvText(I, op) {
+    var items = I.ITEMS || {};
+    var x = op.col, t = String(op.text || '');
+    ctx.fillStyle = PAPER;
+    for (var j = 0; j < t.length; j++) {
+      var ch = t.charAt(j);
+      if (ch === ' ') { x += 4; continue; }
+      var it = items['letter_' + ch] || items['digit_' + ch];
+      if (!it) continue;
+      var rows = it.frames.idle0;
+      for (var yy = 0; yy < rows.length; yy++) {
+        for (var xx = 0; xx < rows[yy].length; xx++) {
+          var cx = x + xx;
+          if (rows[yy].charAt(xx) === '0' || cx < op.clipCol || cx >= op.clipCol + op.clipW) continue;
+          ctx.fillRect(fx(cx), fy(op.row + yy), DOT, DOT);
+        }
+      }
+      x += it.w + 1;
     }
   }
 

@@ -80,7 +80,7 @@
       iconsTop: LAYOUT_DM20.names_top,
       iconsBot: LAYOUT_DM20.names_bot,
       selectable: DM20_SELECTABLE.slice(),
-      statusPages: ['name', 'age', 'hunger', 'strength', 'effort', 'dp', 'win'],
+      statusPages: ['name', 'age', 'hunger', 'strength', 'effort', 'dp', 'win', 'winTag'],
       buttonStyle: 'dm20-gold',
       lightsOff: 'visible-z',
       clockSet: '1997',

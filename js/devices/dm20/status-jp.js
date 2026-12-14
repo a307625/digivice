@@ -1,0 +1,218 @@
+/**
+ * v230 (Eric t340u): the Japanese Digital Monster Ver.20th status pages,
+ * rebuilt dot for dot from Eric's video of a real DM20 paging through the
+ * first pet's status. Page order on the device:
+ *   name     : small pet icon cols 4-11 rows 10-15, black box cols 16-31
+ *              rows 8-15 with the name scrolling through it in light dots
+ *   age      : pet icon cols 0-7 rows 0-5, age digits ending col 23 rows 0-6,
+ *              才 cols 25-30; scale icon cols 0-6 rows 8-15, weight digits
+ *              ending col 23 rows 8-14, g cols 25-30
+ *   hunger   : おなか rows 1-7, four hearts cols 0/8/16/24 rows 9-15
+ *   strength : きんりょく rows 1-7, four hearts
+ *   effort   : どりょく rows 0-7 (dakuten on row 0), four hearts
+ *   dp       : たいりょく rows 1-7, meter: ticks on row 9 (cols 0/15/30),
+ *              frame cols 0-30 rows 10-15 with cut corners
+ *   win      : しょうりつ rows 0-6, S cols 0-5 rows 9-15, % digits ending
+ *              col 22 rows 8-14, % sign cols 25-31 rows 9-15
+ *   winTag   : the same page with T (cols 0-6) for Tag battles
+ * Each art row is a 32-column LCD row ('#' = dot) unless it has its own x.
+ * Kept out of js/lcd-kana.js so the 1997 kana stay byte-for-byte the same.
+ * Classic script, ES5.
+ */
+(function (root) {
+  'use strict';
+
+  var PAGES = ['name', 'age', 'hunger', 'strength', 'effort', 'dp', 'win', 'winTag'];
+
+  var LABELS = {
+    hunger: { x: 0, y: 1, rows: [
+      '...#..#...#.......#..#..........',
+      '.#####.#.###.#....#...#.........',
+      '...#......#...#..####.#.........',
+      '..####...#...#....#.#...........',
+      '.#.#..#..#..###...#.#...........',
+      '.#.#..#....#.#...#..#...........',
+      '..#..#.....###...#..#...........'
+    ] },
+    strength: { x: 0, y: 1, rows: [
+      '...#....#......#...#..........#.',
+      '..####..#......#...#...#.....#..',
+      '....#...#......#...#...###..#...',
+      '..#####.#.......#..#...#...#....',
+      '.....#..#.#........#..###...#...',
+      '.#..##..##.#.#....#..#.#.#...#..',
+      '.##.....#..##....#....##.#....#.'
+    ] },
+    effort: { x: 0, y: 0, rows: [
+      '...#.#..........................',
+      '#......#...#..........#.........',
+      '#..##..#...#...#.....#..........',
+      '.##....#...#...###..#...........',
+      '.#......#..#...#...#............',
+      '#..........#..###...#...........',
+      '#.........#..#.#.#...#..........',
+      '.####....#....##.#....#.........'
+    ] },
+    dp: { x: 0, y: 1, rows: [
+      '.#..........#...#..........#....',
+      '####..#..#..#...#...#.....#.....',
+      '.#....#...#.#...#...###..#......',
+      '#.###.#...#..#..#...#...#.......',
+      '#.....#.........#..###...#......',
+      '#.....#........#..#.#.#...#.....',
+      '#.###..##.....#....##.#....#....'
+    ] },
+    win: { x: 0, y: 0, rows: [
+      '.#............###..#...#........',
+      '.#.......#.........#...#...###..',
+      '.#.......###..###..#...#.##...#.',
+      '.#.......#...#...#..#..#......#.',
+      '.#......###......#.....#......#.',
+      '.#...#.#.#.#....#.....#......#..',
+      '..###...##.#..##.....#.....##...'
+    ] }
+  };
+  LABELS.winTag = LABELS.win;
+
+  var SAI = { x: 25, y: 0, rows: ['....#.', '######', '....#.', '..####', '.#..#.', '#...#.', '...##.'] };
+  var GRAM = { x: 25, y: 8, rows: ['..###.', '.#..#.', '..###.', '....##', '.####.', '#...#.', '.###..'] };
+  var LETTER_S = { x: 0, y: 9, rows: ['.####.', '#....#', '#.....', '.####.', '.....#', '#....#', '.####.'] };
+  var LETTER_T = { x: 0, y: 9, rows: ['#######', '...#...', '...#...', '...#...', '...#...', '...#...', '...#...'] };
+
+  var HEART_ROW = 8;      /* heart art has an empty top row: dots on rows 9-15 */
+  var NAME_BOX = { col: 16, row: 8, w: 16, h: 8 };
+  var NAME_TEXT = { col: 17, row: 9 };
+  var NAME_STEP_MS = 80;  /* one column per step */
+  var NAME_PAUSE_MS = 3500; /* empty box before the name starts again */
+  var METER_BARS = 14;
+
+  function artDots(a) {
+    var out = [];
+    for (var r = 0; r < a.rows.length; r++) {
+      var row = a.rows[r];
+      for (var c = 0; c < row.length; c++) if (row.charAt(c) === '#') out.push([a.x + c, a.y + r]);
+    }
+    return out;
+  }
+
+  /* たいりょく meter: ticks, cut-corner frame, bars on cols 2,4,..,28 rows 11-14. */
+  function meterDots(bars) {
+    var out = [[0, 9], [15, 9], [30, 9]];
+    var c, r;
+    for (c = 1; c <= 29; c++) { out.push([c, 10]); out.push([c, 15]); }
+    for (r = 11; r <= 14; r++) { out.push([0, r]); out.push([30, r]); }
+    bars = Math.max(0, Math.min(METER_BARS, bars | 0));
+    for (var i = 0; i < bars; i++) for (r = 11; r <= 14; r++) out.push([2 + 2 * i, r]);
+    return out;
+  }
+
+  /* Columns the name has moved left at time t (ms since the page opened);
+     -1 = the box is empty (pause after the name has left). */
+  function nameOffset(textW, t) {
+    var travel = Math.max(1, (textW | 0) + 1);
+    var run = travel * NAME_STEP_MS;
+    var cyc = run + NAME_PAUSE_MS;
+    var p = Math.max(0, t || 0) % cyc;
+    if (p >= run) return -1;
+    return Math.floor(p / NAME_STEP_MS);
+  }
+
+  function clampN(n, hi) { n = Math.floor(Number(n) || 0); return Math.max(0, Math.min(hi, n)); }
+
+  /* Draw list for one page. d = { name, age, weight, hunger, strength,
+     effort, bars, pct, tagPct, nameOffset }. */
+  function ops(page, d) {
+    d = d || {};
+    var o = [];
+    if (page === 'name') {
+      o.push({ k: 'item', name: 'pet', col: 4, row: 10 });
+      o.push({ k: 'box', col: NAME_BOX.col, row: NAME_BOX.row, w: NAME_BOX.w, h: NAME_BOX.h });
+      if (d.nameOffset !== -1) {
+        o.push({ k: 'invText', text: String(d.name || ''), col: NAME_TEXT.col - (d.nameOffset | 0), row: NAME_TEXT.row,
+          clipCol: NAME_BOX.col, clipW: NAME_BOX.w });
+      }
+    } else if (page === 'age') {
+      o.push({ k: 'item', name: 'pet', col: 0, row: 0 });
+      o.push({ k: 'number', n: clampN(d.age, 999), endCol: 23, row: 0 });
+      o.push({ k: 'dots', pts: artDots(SAI) });
+      o.push({ k: 'item', name: 'scale', col: 0, row: 8 });
+      o.push({ k: 'number', n: clampN(d.weight, 999), endCol: 23, row: 8 });
+      o.push({ k: 'dots', pts: artDots(GRAM) });
+    } else if (page === 'hunger' || page === 'strength' || page === 'effort') {
+      o.push({ k: 'dots', pts: artDots(LABELS[page]) });
+      o.push({ k: 'hearts', filled: clampN(d[page], 4), col: 0, row: HEART_ROW });
+    } else if (page === 'dp') {
+      o.push({ k: 'dots', pts: artDots(LABELS.dp) });
+      o.push({ k: 'dots', pts: meterDots(d.bars) });
+    } else if (page === 'win' || page === 'winTag') {
+      o.push({ k: 'dots', pts: artDots(LABELS.win) });
+      o.push({ k: 'dots', pts: artDots(page === 'win' ? LETTER_S : LETTER_T) });
+      o.push({ k: 'number', n: clampN(page === 'win' ? d.pct : d.tagPct, 100), endCol: 22, row: 8 });
+      o.push({ k: 'item', name: 'percent', col: 24, row: 8 });
+    }
+    return o;
+  }
+
+  /* 32 x 16 dot grid of a page (tests and the reference sheets). items =
+     VpetItems.ITEMS; any non-zero palette index is a lit dot. */
+  function grid(page, d, items) {
+    var g = [], r, c;
+    for (r = 0; r < 16; r++) { g.push([]); for (c = 0; c < 32; c++) g[r].push(0); }
+    function set(x, y, v) { if (x >= 0 && x < 32 && y >= 0 && y < 16) g[y][x] = v; }
+    function blit(name, x, y, v, clip) {
+      var it = items[name]; if (!it) return 0;
+      var rows = it.frames.idle0;
+      for (var yy = 0; yy < rows.length; yy++) for (var xx = 0; xx < rows[yy].length; xx++) {
+        if (rows[yy].charAt(xx) === '0') continue;
+        if (clip && (x + xx < clip[0] || x + xx >= clip[0] + clip[1])) continue;
+        set(x + xx, y + yy, v);
+      }
+      return it.w;
+    }
+    function number(n, endCol, row) {
+      var s = String(n), x = endCol - (s.length * 5 - 1) + 1;
+      for (var i = 0; i < s.length; i++) blit('digit_' + s.charAt(i), x + i * 5, row, 1);
+    }
+    var list = ops(page, d);
+    for (var i = 0; i < list.length; i++) {
+      var op = list[i], j;
+      if (op.k === 'dots') for (j = 0; j < op.pts.length; j++) set(op.pts[j][0], op.pts[j][1], 1);
+      else if (op.k === 'item') blit(op.name, op.col, op.row, 1);
+      else if (op.k === 'number') number(op.n, op.endCol, op.row);
+      else if (op.k === 'hearts') for (j = 0; j < 4; j++) blit(j < op.filled ? 'heart' : 'heart_empty', op.col + 8 * j, op.row, 1);
+      else if (op.k === 'box') for (r = 0; r < op.h; r++) for (c = 0; c < op.w; c++) set(op.col + c, op.row + r, 1);
+      else if (op.k === 'invText') {
+        var x = op.col, t = String(op.text).toUpperCase();
+        for (j = 0; j < t.length; j++) {
+          var ch = t.charAt(j);
+          if (ch === ' ') { x += 4; continue; }
+          var nm = items['letter_' + ch] ? 'letter_' + ch : (items['digit_' + ch] ? 'digit_' + ch : null);
+          if (!nm) continue;
+          x += blit(nm, x, op.row, 0, [op.clipCol, op.clipW]) + 1;
+        }
+      }
+    }
+    return g;
+  }
+
+  /* Width of a name in the 6-row LCD letters (1 dot tracking). */
+  function textW(text, items) {
+    var t = String(text || '').toUpperCase(), w = 0, n = 0;
+    for (var i = 0; i < t.length; i++) {
+      var ch = t.charAt(i);
+      if (ch === ' ') { w += 4; continue; }
+      var it = items && (items['letter_' + ch] || items['digit_' + ch]);
+      if (it) { w += it.w + 1; n++; }
+    }
+    return n ? w - 1 : 0;
+  }
+
+  var api = {
+    PAGES: PAGES, LABELS: LABELS, SAI: SAI, GRAM: GRAM, LETTER_S: LETTER_S, LETTER_T: LETTER_T,
+    NAME_BOX: NAME_BOX, NAME_TEXT: NAME_TEXT, NAME_STEP_MS: NAME_STEP_MS, NAME_PAUSE_MS: NAME_PAUSE_MS,
+    METER_BARS: METER_BARS, artDots: artDots, meterDots: meterDots, nameOffset: nameOffset,
+    ops: ops, grid: grid, textW: textW
+  };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  root.Dm20StatusJp = api;
+})(typeof globalThis !== 'undefined' ? globalThis : this);

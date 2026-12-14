@@ -167,7 +167,7 @@ print(json.dumps(out))
 // ---- release
 {
   const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
-  ok(/var CACHE = 'digivice-v229'/.test(sw), 'cache digivice-v229 (v228 was taken by Eric 59b35c7)');
+  ok(+((sw.match(/var CACHE = 'digivice-v(\d+)'/) || [])[1]) >= 229, 'cache at least digivice-v229 (v228 was taken by Eric 59b35c7)');
 }
 console.log('v228 polish batch: ' + passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);
