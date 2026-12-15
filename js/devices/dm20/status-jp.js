@@ -114,8 +114,8 @@
   var ART = {
     pet: ['..b..b..', '.bbbbbb.', '.bymmy#.', '.bm####.', '.n#oo##.', '########'],
     scale: ['k.....k', 'kkkkkkk', '...k...', '.kkkkk.', '.kwwwk.', '.kwwwk.', '.kwdwk.', 'kkkkkkk'],
-    heartFull: ['.PM.RE.', 'PWPRRRE', 'PWPRRRE', 'EPRRRRE', '.RRRRE.', '..RRE..', '...E...'],
-    heartEmpty: ['.cc.cc.', 'cVpppqc', 'cVppqqc', 'cpppqqc', '.cpppc.', '..cpc..', '...C...']
+    heartFull: ['.PR.EE.', 'PWPRRRE', 'PWPRRRE', 'EPRRRRE', '.RRRRE.', '..RRE..', '...E...'],
+    heartEmpty: ['.cc.cc.', 'cVpcqqc', 'cVpppqc', 'cppppqc', '.cqpcC.', '..CcC..', '...C...']
   };
   /* The pet icon keeps the video silhouette (dots on the 1-bit page); the
      colour page fills its eye and mouth holes too. */
