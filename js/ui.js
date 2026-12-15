@@ -2142,7 +2142,13 @@
           ctx.fillRect(fx(cd[j][0]), fy(cd[j][1]), DOT, DOT);
         }
       } else if (op.k === 'number') {
-        drawRightNumber(I, op.n, op.endCol, op.row);
+        // v233 (Eric markup 3): status digits in one solid text black.
+        var nd = S.numberDots ? S.numberDots(op.n, op.endCol, op.row) : null;
+        if (!nd) { drawRightNumber(I, op.n, op.endCol, op.row); continue; }
+        for (j = 0; j < nd.length; j++) {
+          ctx.fillStyle = nd[j][2];
+          ctx.fillRect(fx(nd[j][0]), fy(nd[j][1]), DOT, DOT);
+        }
       } else if (op.k === 'box') {
         ctx.fillStyle = INK;
         ctx.fillRect(fx(op.col), fy(op.row), op.w * DOT, op.h * DOT);

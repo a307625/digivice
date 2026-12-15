@@ -34,14 +34,15 @@ function rowsOf(g, c0, c1, r0, r1) {
   for (let r = 0; r < 6; r++) for (let c = 0; c < 8; c++) {
     if (mono[r][c]) ok(!!pet[c + ',' + r], 'pet dot ' + c + ',' + r + ' of the video silhouette is coloured');
   }
-  const extra = Object.keys(pet).filter((k) => !mono[+k.split(',')[1]][+k.split(',')[0]]).sort();
-  eq(extra.join(' '), '2,2 3,4 4,4 5,2', 'only the eye and mouth holes are added');
+  const extra = Object.keys(pet).filter((k) => !(mono[+k.split(',')[1]] && mono[+k.split(',')[1]][+k.split(',')[0]])).sort();
+  eq(extra.join(' '), '0,6 1,6 2,2 2,6 3,4 3,6 4,4 4,6 5,2 5,6 6,6 7,6', 'eye and mouth holes plus the second base row (v233) are added');
   eq(pet['2,2'], '#f6fd8a', 'left eye yellow'); eq(pet['5,2'], '#f6fd8a', 'right eye yellow');
   eq(pet['3,4'], '#e28c61', 'mouth orange'); eq(pet['4,4'], '#e28c61', 'mouth orange 2');
-  eq(pet['2,0'], '#74aece', 'ear steel blue'); eq(pet['1,1'], '#74aece', 'head steel blue');
-  eq(pet['4,3'], '#234449', 'lower body dark navy'); eq(pet['0,5'], '#234449', 'base dark navy');
-  const pet2 = colourGrid({ k: 'item', name: 'pet', col: 4, row: 10 });
-  eq(pet2['6,12'], '#f6fd8a', 'name page icon (cols 4-11, rows 10-15) is the same coloured Botamon');
+  eq(pet['2,0'], '#3e9bce', 'ear blue (v233 more saturated)'); eq(pet['1,1'], '#3e9bce', 'head blue (v233 more saturated)');
+  eq(pet['4,3'], '#1a1c16', 'lower body = text black (v233)'); eq(pet['0,5'], '#1a1c16', 'base = text black (v233)');
+  eq(pet['0,6'], '#1a1c16', 'second base row = text black (v233)'); eq(pet['7,6'], '#1a1c16', 'second base row right end');
+  const pet2 = colourGrid({ k: 'item', name: 'pet', col: 4, row: 9 });
+  eq(pet2['6,11'], '#f6fd8a', 'name page icon (cols 4-11, rows 9-15) is the same coloured Botamon');
 }
 
 // ---- scale: black-teal outline and base, white window, orange needle dot
@@ -53,14 +54,14 @@ function rowsOf(g, c0, c1, r0, r1) {
   }
   const extra = Object.keys(sc).filter((k) => !mono[+k.split(',')[1]][+k.split(',')[0]]).sort();
   eq(extra.join(' '), '2,12 2,13 2,14 3,12 3,13 4,12 4,13 4,14', 'only the window holes are added');
-  eq(sc['0,9'], '#22464d', 'outline'); eq(sc['3,15'], '#22464d', 'base'); eq(sc['3,11'], '#22464d', 'frame top');
+  eq(sc['0,9'], '#1a1c16', 'outline = text black (v233)'); eq(sc['3,15'], '#1a1c16', 'base = text black (v233)'); eq(sc['3,11'], '#1a1c16', 'frame top = text black (v233)');
   eq(sc['3,12'], '#f8ffff', 'window white'); eq(sc['2,14'], '#f8ffff', 'window white bottom');
-  eq(sc['3,14'], '#ee8f70', 'needle dot orange');
+  eq(sc['3,14'], '#e28c61', 'needle dot = mouth colour (v233)'); eq(sc['3,14'], S.COL.o, 'needle dot exactly the mouth colour');
 }
 
 // ---- hearts: red full, cyan empty, hue of the photo, less washed out
-const FULL_ROWS = ['.PM.RE.', 'PWPRRRE', 'PWPRRRE', 'EPRRRRE', '.RRRRE.', '..RRE..', '...E...'];
-const EMPTY_ROWS = ['.cc.cc.', 'cVpppqc', 'cVppqqc', 'cpppqqc', '.cpppc.', '..cpc..', '...C...'];
+const FULL_ROWS = ['.PR.EE.', 'PWPRRRE', 'PWPRRRE', 'EPRRRRE', '.RRRRE.', '..RRE..', '...E...'];
+const EMPTY_ROWS = ['.cc.cc.', 'cVpcqqc', 'cVpppqc', 'cppppqc', '.cqpcC.', '..CcC..', '...C...'];
 for (const page of ['hunger', 'strength', 'effort']) {
   const op = S.ops(page, { hunger: 2, strength: 2, effort: 2 }).filter((o) => o.k === 'hearts')[0];
   ok(!!op, page + ': one hearts op'); eq(op.filled, 2, page + ': 2 full hearts');

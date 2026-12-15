@@ -91,15 +91,15 @@
      video; the eyes / mouth / window dots that were holes in the 1-bit video
      are coloured. Palette keys are single characters. */
   var COL = {
-    '#': '#234449', /* Botamon dark navy (shaded body and base) */
-    b: '#74aece',   /* Botamon light steel blue (ears, top body) */
-    m: '#638b97',   /* Botamon shade */
-    n: '#568ea8',   /* Botamon left shade, row 4 */
+    '#': '#1a1c16', /* v233: Botamon darkest = the LCD text black (Eric markup 1) */
+    b: '#3e9bce',   /* Botamon light blue (ears, top body); v233 more saturated than #74aece */
+    m: '#448497',   /* Botamon shade; v233 more saturated than #638b97 */
+    n: '#257ea8',   /* Botamon left shade, row 4; v233 more saturated than #568ea8 */
     y: '#f6fd8a',   /* eyes */
     o: '#e28c61',   /* mouth */
-    k: '#22464d',   /* scale outline / base */
+    k: '#1a1c16',   /* v233: scale outline / base = the LCD text black (Eric markup 2) */
     w: '#f8ffff',   /* scale window */
-    d: '#ee8f70',   /* scale needle dot */
+    d: '#e28c61',   /* v233: scale needle dot = the Botamon mouth colour (Eric markup 4) */
     R: '#e24a78',   /* full heart (photo #ee85ad, overexposed) */
     E: '#c63a66',   /* full heart shaded edge (photo #d98ba4) */
     P: '#f47f9f',   /* full heart pink highlight (photo #f4bcdc) */
@@ -112,7 +112,9 @@
     V: '#d2f8fc'    /* empty heart highlight (photo #ffffff) */
   };
   var ART = {
-    pet: ['..b..b..', '.bbbbbb.', '.bymmy#.', '.bm####.', '.n#oo##.', '########'],
+    /* v233 (Eric markup 1): the base / feet are 2 rows tall. */
+    pet: ['..b..b..', '.bbbbbb.', '.bymmy#.', '.bm####.', '.n#oo##.', '########', '########'],
+    percent: ['........', '..#....#', '.#.#..#.', '.#.#.#..', '..#.#.#.', '...#.#.#', '..#..#.#', '.#....#.'],
     scale: ['k.....k', 'kkkkkkk', '...k...', '.kkkkk.', '.kwwwk.', '.kwwwk.', '.kwdwk.', 'kkkkkkk'],
     heartFull: ['.PR.EE.', 'PWPRRRE', 'PWPRRRE', 'EPRRRRE', '.RRRRE.', '..RRE..', '...E...'],
     heartEmpty: ['.cc.cc.', 'cVpcqqc', 'cVpppqc', 'cppppqc', '.cqpcC.', '..CcC..', '...C...']
@@ -144,6 +146,8 @@
   }
   function colourDots(op) {
     var out = [], j;
+    // v233 (Eric markup 3): the % sign in one solid text black.
+    if (op.k === 'item' && op.name === 'percent') return artColour(ART.percent, op.col, op.row);
     if (op.k === 'item' && ART[op.name]) return artColour(ART[op.name], op.col, op.row);
     if (op.k === 'hearts') {
       for (j = 0; j < 4; j++) {
@@ -152,6 +156,32 @@
       return out;
     }
     return null;
+  }
+
+
+  /* v233 (Eric markup 3): digit dots, every lit pixel one solid text black
+     (the digit sprites carry lighter #32362a / #505644 pixels). */
+  var DIGITS = {
+    0: ['0110', '1001', '1001', '1001', '1001', '1001', '0110'],
+    1: ['0010', '0110', '0010', '0010', '0010', '0010', '0010'],
+    2: ['0110', '1001', '0001', '0010', '0100', '1000', '1111'],
+    3: ['0110', '1001', '0001', '0110', '0001', '1001', '0110'],
+    4: ['0010', '0110', '1010', '1010', '1010', '1111', '0010'],
+    5: ['1111', '1000', '1000', '1110', '0001', '0001', '1110'],
+    6: ['0110', '1001', '1000', '1110', '1001', '1001', '0110'],
+    7: ['1111', '1001', '0001', '0010', '0010', '0010', '0010'],
+    8: ['0110', '1001', '1001', '0110', '1001', '1001', '0110'],
+    9: ['0110', '1001', '1001', '0111', '0001', '1001', '0110']
+  };
+  function numberDots(n, endCol, row) {
+    var s = String(Math.max(0, n | 0)), x = endCol - (s.length * 5 - 1) + 1, out = [];
+    for (var i = 0; i < s.length; i++) {
+      var g = DIGITS[s.charAt(i)];
+      for (var r = 0; r < 7; r++) for (var c = 0; c < 4; c++) {
+        if (g[r].charAt(c) === '1') out.push([x + i * 5 + c, row + r, '#1a1c16']);
+      }
+    }
+    return out;
   }
 
   /* たいりょく meter: ticks, cut-corner frame, bars on cols 2,4,..,28 rows 11-14. */
@@ -184,7 +214,7 @@
     d = d || {};
     var o = [];
     if (page === 'name') {
-      o.push({ k: 'item', name: 'pet', col: 4, row: 10 });
+      o.push({ k: 'item', name: 'pet', col: 4, row: 9 });
       o.push({ k: 'box', col: NAME_BOX.col, row: NAME_BOX.row, w: NAME_BOX.w, h: NAME_BOX.h });
       if (d.nameOffset !== -1) {
         o.push({ k: 'invText', text: String(d.name || ''), col: NAME_TEXT.col - (d.nameOffset | 0), row: NAME_TEXT.row,
@@ -236,6 +266,11 @@
     for (var i = 0; i < list.length; i++) {
       var op = list[i], j;
       if (op.k === 'dots') for (j = 0; j < op.pts.length; j++) set(op.pts[j][0], op.pts[j][1], 1);
+      else if (op.k === 'item' && op.name === 'pet') {
+        // v233: the drawn pet icon is ART.pet (7 rows, 2-row base).
+        blit(op.name, op.col, op.row, 1);
+        for (j = 0; j < ART.pet[6].length; j++) if (ART.pet[6].charAt(j) !== '.') set(op.col + j, op.row + 6, 1);
+      }
       else if (op.k === 'item') blit(op.name, op.col, op.row, 1);
       else if (op.k === 'number') number(op.n, op.endCol, op.row);
       else if (op.k === 'hearts') for (j = 0; j < 4; j++) blit(j < op.filled ? 'heart' : 'heart_empty', op.col + 8 * j, op.row, 1);
@@ -270,7 +305,7 @@
     PAGES: PAGES, LABELS: LABELS, SAI: SAI, GRAM: GRAM, LETTER_S: LETTER_S, LETTER_T: LETTER_T,
     NAME_BOX: NAME_BOX, NAME_TEXT: NAME_TEXT, NAME_STEP_MS: NAME_STEP_MS, NAME_PAUSE_MS: NAME_PAUSE_MS,
     METER_BARS: METER_BARS, artDots: artDots, meterDots: meterDots, nameOffset: nameOffset,
-    ART: ART, COL: COL, colourDots: colourDots, ops: ops, grid: grid, textW: textW
+    ART: ART, COL: COL, colourDots: colourDots, numberDots: numberDots, DIGITS: DIGITS, ops: ops, grid: grid, textW: textW
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.Dm20StatusJp = api;
