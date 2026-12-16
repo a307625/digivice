@@ -91,33 +91,62 @@
      video; the eyes / mouth / window dots that were holes in the 1-bit video
      are coloured. Palette keys are single characters. */
   var COL = {
-    '#': '#1a1c16', /* v233: Botamon darkest = the LCD text black (Eric markup 1) */
-    b: '#3e9bce',   /* Botamon light blue (ears, top body); v233 more saturated than #74aece */
-    m: '#448497',   /* Botamon shade; v233 more saturated than #638b97 */
-    n: '#257ea8',   /* Botamon left shade, row 4; v233 more saturated than #568ea8 */
-    y: '#f6fd8a',   /* eyes */
-    o: '#e28c61',   /* mouth */
-    k: '#1a1c16',   /* v233: scale outline / base = the LCD text black (Eric markup 2) */
-    w: '#f8ffff',   /* scale window */
-    d: '#e28c61',   /* v233: scale needle dot = the Botamon mouth colour (Eric markup 4) */
-    R: '#e24a78',   /* full heart (photo #ee85ad, overexposed) */
-    E: '#c63a66',   /* full heart shaded edge (photo #d98ba4) */
-    P: '#f47f9f',   /* full heart pink highlight (photo #f4bcdc) */
-    M: '#ec6389',   /* full heart mid pink (photo #f0a3c0) */
-    W: '#ffc4d6',   /* highlight (photo #ffffff); empty hearts use w2 */
-    c: '#2bbfd6',   /* empty heart outline (photo #94fcfd) */
-    C: '#1ca6bd',   /* empty heart lower outline (photo #8ef0f4) */
-    p: '#7fe3f1',   /* empty heart inside (photo #dffefe) */
-    q: '#5ad3e6',   /* empty heart inside shade (photo #b8fdfe) */
-    V: '#d2f8fc'    /* empty heart highlight (photo #ffffff) */
+    '#': '#1a1c16',
+    'A': '#3a3d42',
+    'B': '#e6e708',
+    'C': '#212029',
+    'D': '#000000',
+    'E': '#ce1400',
+    'F': '#d6515a',
+    'G': '#ce0810',
+    'H': '#8c0c10',
+    'I': '#ffffff',
+    'J': '#520400',
+    'K': '#6bcae6',
+    'L': '#52b2ce',
+    'M': '#ade7f7',
+    'N': '#8471b5',
+    'O': '#7b7942',
+    'P': '#6351ad',
+    'Q': '#fffff7',
+    'R': '#b5b284',
+    'S': '#e6dfad',
+    'T': '#313131',
+    'U': '#524d31',
+    'V': '#a59608',
+    'W': '#8c8208',
+    'X': '#ad0000',
+    'Y': '#efeba5',
+    'Z': '#d6ca29',
+    'a': '#fff34a',
+    'b': '#f79a3a',
+    'c': '#e6f3ff',
+    'd': '#ff0c08',
+    'e': '#e63d63',
+    'f': '#f7083a',
+    'g': '#bd0831',
+    'h': '#efa2b5',
+    'i': '#d60c3a',
+    'j': '#639ede',
+    'k': '#528ec5',
+    'l': '#eff3f7',
+    'm': '#9cbede',
+    'n': '#84b2de',
+    'o': '#b5cee6'
+  };
+  var PET_BY_VER = {
+    '1': ['..A..A..', '.AAAAAA.', '.ABCCBD.', '.ACDDDD.', 'ACDEEDDD', 'ADDDDDDD', '........'],
+    '2': ['.F.G.G..', '.HFHGH..', 'FGIGIGH.', 'FGGGGHH.', 'JHHHHHJ.', '.JJJJJ..', '........'],
+    '3': ['..KKKL..', '.KMMMML.', '.KDIIDL.', '.KIIIML.', '.KMIIML.', '.KLIMLL.', '.K.KL.L.'],
+    '4': ['........', '.NOOPO..', 'NQRPQSO.', 'OTNTRO..', 'ONPPQQU.', 'UQRQSU..', '.UUUUUU.'],
+    '5': ['........', '........', '.VVWW...', 'VXYXZW..', 'VYaaaW..', 'VabaaZW.', '.VVVVVVW']
   };
   var ART = {
-    /* v233 (Eric markup 1): the base / feet are 2 rows tall. */
-    pet: ['..b..b..', '.bbbbbb.', '.bymmy#.', '.bm####.', '.n#oo##.', '########', '########'],
+    pet: PET_BY_VER['1'],
     percent: ['........', '..#....#', '.#.#..#.', '.#.#.#..', '..#.#.#.', '...#.#.#', '..#..#.#', '.#....#.'],
-    scale: ['k.....k', 'kkkkkkk', '...k...', '.kkkkk.', '.kwwwk.', '.kwwwk.', '.kwdwk.', 'kkkkkkk'],
-    heartFull: ['.PR.EE.', 'PWPRRRE', 'PWPRRRE', 'EPRRRRE', '.RRRRE.', '..RRE..', '...E...'],
-    heartEmpty: ['.cc.cc.', 'cVpcqqc', 'cVpppqc', 'cppppqc', '.cqpcC.', '..CcC..', '...C...']
+    scale: ['D.....D.', 'DDDDDDD.', '...D....', '.DDDDD..', '.DcccD..', '.DcccD..', '.DcdcD..', 'DDDDDDD.'],
+    heartFull: ['........', '.ef.gg..', 'ehegiig.', 'eheffig.', 'iefffig.', '.iiiig..', '..ggg...', '...g....'],
+    heartEmpty: ['........', '.jj.kk..', 'jlmknnk.', 'jlooonk.', 'jmooonk.', '.jnonk..', '..knk...', '...k....']
   };
   /* The pet icon keeps the video silhouette (dots on the 1-bit page); the
      colour page fills its eye and mouth holes too. */
@@ -144,18 +173,28 @@
     }
     return out;
   }
-  function colourDots(op) {
-    var out = [], j;
+  function colourDots(op, ver) {
+    var out = [], j, petArt;
     // v233 (Eric markup 3): the % sign in one solid text black.
     if (op.k === 'item' && op.name === 'percent') return artColour(ART.percent, op.col, op.row);
+    if (op.k === 'item' && op.name === 'pet') {
+      petArt = (ver && PET_BY_VER[String(ver)]) || ART.pet;
+      return artColour(petArt, op.col, op.row);
+    }
     if (op.k === 'item' && ART[op.name]) return artColour(ART[op.name], op.col, op.row);
     if (op.k === 'hearts') {
       for (j = 0; j < 4; j++) {
-        out = out.concat(artColour(j < op.filled ? ART.heartFull : ART.heartEmpty, op.col + 8 * j, op.row + 1));
+        out = out.concat(artColour(j < op.filled ? ART.heartFull : ART.heartEmpty, op.col + 8 * j, op.row));
       }
       return out;
     }
     return null;
+  }
+  // Official DMC energy bar colours (v1/562 low, v1/563 mid, v1/564 full).
+  function dpFillColor(bars) {
+    if (bars <= 4) return '#d64121';
+    if (bars <= 9) return '#e6c820';
+    return '#21d75a';
   }
 
 
@@ -305,7 +344,7 @@
     PAGES: PAGES, LABELS: LABELS, SAI: SAI, GRAM: GRAM, LETTER_S: LETTER_S, LETTER_T: LETTER_T,
     NAME_BOX: NAME_BOX, NAME_TEXT: NAME_TEXT, NAME_STEP_MS: NAME_STEP_MS, NAME_PAUSE_MS: NAME_PAUSE_MS,
     METER_BARS: METER_BARS, artDots: artDots, meterDots: meterDots, nameOffset: nameOffset,
-    ART: ART, COL: COL, colourDots: colourDots, numberDots: numberDots, DIGITS: DIGITS, ops: ops, grid: grid, textW: textW
+    ART: ART, PET_BY_VER: PET_BY_VER, COL: COL, colourDots: colourDots, dpFillColor: dpFillColor, numberDots: numberDots, DIGITS: DIGITS, ops: ops, grid: grid, textW: textW
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.Dm20StatusJp = api;

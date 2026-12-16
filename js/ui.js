@@ -719,7 +719,10 @@
       if (!piece) return null;
       // v36: Bandai Ver.1 manual mock-up: the food sits on the left and
       // the Digimon on the right faces it. DM20 keeps food at x=24.
-      if (is1997Brick()) return { food: piece, xDots: 3, yDots: 8 };
+      if (is1997Brick()) {
+        if (backdropVersion() === 2 && glyph97(piece + '_v2')) piece = piece + '_v2';
+        return { food: piece, xDots: 3, yDots: 8 };
+      }
       return { food: piece, xDots: 24, yDots: 8 };
     }
     var food = 'meat';
@@ -1499,9 +1502,11 @@
       if (zFlush) mx -= flush97Shift() * DOT;
       var zCol = Math.round((mx - fx(0)) / DOT) + 14;
       if (zFlush && zCol <= -5) return;
-      // 1997: one Z over the head. It swaps height on the 2 Hz clock (big / small).
+      // 1997: official DMC navy-blue sleep Z sprites (535/536) alternating at 2 Hz.
       var big = (animTick() % 2) === 0;
-      I.drawText(ctx, 'Z', mx + 14 * DOT, fy(big ? 0 : 1), ITEM);
+      var zGlyph = big ? 'sleepZ97_b' : 'sleepZ97_a';
+      if (glyph97(zGlyph)) blitItem(zGlyph, mx + 14 * DOT, fy(0), ITEM);
+      else I.drawText(ctx, 'Z', mx + 14 * DOT, fy(big ? 0 : 1), ITEM);
       return;
     }
     // DM20: "A big Z will appear over the Digimon's head" (WTW / Humulos Z's).
@@ -1925,6 +1930,11 @@
   function drawDarkSleepZ() {
     if (!state || !state.sleeping || state.dead || state.injured) return;
     var blink = shotMode ? 0 : (animTick() % 2);
+    var zDark = blink ? 'sleepZ97_dark_a' : 'sleepZ97_dark_b';
+    if (glyph97(zDark)) {
+      blitItem(zDark, fx(20), fy(4 + blink), ITEM);
+      return;
+    }
     ctx.fillStyle = '#e8eef0';
     function zz(rows, cx, cy) {
       for (var r = 0; r < rows.length; r++) {
@@ -2131,11 +2141,15 @@
     for (var i = 0; i < list.length; i++) {
       var op = list[i], j;
       if (op.k === 'dots') {
-        ctx.fillStyle = INK;
-        for (j = 0; j < op.pts.length; j++) ctx.fillRect(fx(op.pts[j][0]), fy(op.pts[j][1]), DOT, DOT);
+        var dpFill = (page === 'dp' && is1997Brick() && S.dpFillColor) ? S.dpFillColor(d.bars) : null;
+        for (j = 0; j < op.pts.length; j++) {
+          var px = op.pts[j][0], py = op.pts[j][1];
+          ctx.fillStyle = (dpFill && py >= 12 && py <= 13 && px >= 2 && px <= 28) ? dpFill : INK;
+          ctx.fillRect(fx(px), fy(py), DOT, DOT);
+        }
       } else if (op.k === 'item' || op.k === 'hearts') {
-        // v231: pet icon, scale and hearts in the real device's colours.
-        var cd = S.colourDots(op);
+        // Official DMC v1-v5 colours: version-specific baby1 pet icon, red-needle scale, red/blue hearts.
+        var cd = S.colourDots(op, is1997Brick() ? backdropVersion() : 1);
         if (!cd) { blitItem(op.name, fx(op.col), fy(op.row), ITEM); continue; }
         for (j = 0; j < cd.length; j++) {
           ctx.fillStyle = cd[j][2];
@@ -2254,9 +2268,9 @@
     lcdBg();
     if ((is1997Brick() || dm20Jp()) && kanaApi()) { drawKanaMenu(['エサ', 'プロテイン'], foodSel); return; }
     blitItem(foodSel === 0 ? 'triangle' : 'empty_triangle', fx(1), fy(2), ITEM);
-    blitItem('meat', fx(10), fy(0), ITEM);   // v33: 8-row icons on rows 0-7 / 8-15
+    blitItem((is1997Brick() && backdropVersion() === 2 && glyph97('meat_v2')) ? 'meat_v2' : 'meat', fx(10), fy(0), ITEM);   // v33: 8-row icons on rows 0-7 / 8-15
     blitItem(foodSel === 1 ? 'triangle' : 'empty_triangle', fx(1), fy(10), ITEM);
-    blitItem('pill', fx(10), fy(8), ITEM);
+    blitItem((is1997Brick() && backdropVersion() === 2 && glyph97('pill_v2')) ? 'pill_v2' : 'pill', fx(10), fy(8), ITEM);
   }
 
   function is1997Brick() {
@@ -3291,99 +3305,27 @@
     // (frame A / B at 2 Hz). The pile itself does not mirror.
     // v181 (Eric t230u): the v179 base was left-right reversed; both frames
     // are now mirrored (tip right of centre, long slope to the left).
-    poop97: { w: 8, h: 8, pal: ['#00000000', '#6e4a34ff', '#4e3222ff', '#f6efeaff', '#bfa078ff'],
-      frames: { idle0: [
-        '40000000', 
-        '04000040', 
-        '40000004', 
-        '00010040', 
-        '00011000', 
-        '00113100', 
-        '01311110', 
-        '01111110'
-      ] }, src: 'v181-poop-color-a' },
-    poop97b: { w: 8, h: 8, pal: ['#00000000', '#6e4a34ff', '#4e3222ff', '#f6efeaff', '#bfa078ff'],
-      frames: { idle0: [
-        '00000004', 
-        '04000040', 
-        '40000004', 
-        '04010000', 
-        '00011000', 
-        '00113100', 
-        '01111310', 
-        '01111110'
-      ] }, src: 'v181-poop-color-b' },
-    // Ver.2-5 1997 training targets (8x16, left slot cols 0-7), v179 redrawn
-    // from the Digital Monster COLOR photos: Ver.2 red sandbag (knob on top,
-    // pink highlight, dark-red right side), Ver.3 khaki brick wall (dark
-    // mortar, 5 courses), Ver.4 yellow / olive rock (flat left, rounded top
-    // right), Ver.5 tree (green crown, olive trunk on a wider foot).
-    // A user PNG assets/user-sprites/dm1997/train_v<N>_<frame>.png still wins.
-    train_v2: { w: 8, h: 16, pal: ['#00000000', '#20071fff', '#d32955ff', '#fe4078ff', '#ff98c1ff', '#ffddfeff'],
-      // v183 (Eric t235u): the v181 bag (same height and width) hung one row
-      // higher so the knob touches row 0; its highlight mirrored left-right
-      // so it reads as a "7" (stroke along the top, then down the right).
-      frames: { idle0: [
-        '00001000', '00223320', '02233322', '02234552',
-        '02233452', '02233342', '02233352', '02233342',
-        '02233342', '02233332', '02233332', '02233332',
-        '02233332', '02223322', '00222220', '00000000'
-      ] }, src: 'v183-v2-sandbag-hung' },
-    // v183: the top piece of the hung bag, same "7" highlight, torn fringe.
-    train_v2_broken: { w: 8, h: 16, pal: ['#00000000', '#20071fff', '#d32955ff', '#fe4078ff', '#ff98c1ff', '#ffddfeff'],
-      frames: { idle0: [
-        '00001000', '00223320', '02233322', '02234552',
-        '02233452', '02233342', '02233352', '04243442',
-        '00000000', '00000000', '00000000', '00000000',
-        '00000000', '00000000', '00000000', '00000000'
-      ] }, src: 'v183-v2-sandbag-broken-hung' },
-    train_v3: { w: 8, h: 16, pal: ['#00000000', '#4d522aff', '#9d9f63ff', '#bbbd84ff'],
-      frames: { idle0: [
-        '11111111', '13221321', '12221221', '11111111',
-        '13132221', '12122221', '11111111', '13221321',
-        '12221221', '11111111', '13132221', '12122221',
-        '11111111', '13221321', '12221221', '11111111'
-      ] }, src: 'v179-v3-brick-wall-color' },
-    train_v3_broken: { w: 8, h: 16, pal: ['#00000000', '#4d522aff', '#9d9f63ff', '#bbbd84ff'],
-      frames: { idle0: [
-        '00000000', '00000000', '00000000', '00000000',
-        '00000000', '00000000', '00000000', '00000000',
-        '00000000', '00000000', '01000000', '12100000',
-        '11110110', '13221311', '12211221', '11111111'
-      ] }, src: 'v179-v3-brick-wall-broken' },
-    train_v4: { w: 8, h: 16, pal: ['#00000000', '#b3b276ff', '#d5cf8fff', '#eaeaa5ff', '#f6f4daff'],
-      // v182 (photo B + v179 COLOR photo, sampled dot by dot): pale butter
-      // yellow, cream highlight, soft khaki shading; flat left side, rounded
-      // top-right shoulder, ragged outline, right edge on col 7.
-      frames: { idle0: [
-        '11100000', '33310000', '33111000', '21334100',
-        '11333100', '21333100', '41233110', '44222141',
-        '33321131', '33312131', '33134331', '33133331',
-        '22223321', '22212211', '11123331', '11111111'
-      ] }, src: 'v182-v4-rock-color' },
-    train_v4_broken: { w: 8, h: 16, pal: ['#00000000', '#b3b276ff', '#d5cf8fff', '#eaeaa5ff', '#f6f4daff'],
-      // v182 (photo F + v180 photo): a low flat slab, 3 rows, lighter top edge.
-      frames: { idle0: [
-        '00000000', '00000000', '00000000', '00000000',
-        '00000000', '00000000', '00000000', '00000000',
-        '00000000', '00000000', '00000000', '00000000',
-        '11110110', '23311331', '12112231', '11111111'
-      ] }, src: 'v182-v4-rock-broken' },
-    train_v5: { w: 8, h: 16, pal: ['#00000000', '#018648ff', '#1d9f23ff', '#4ddb48ff', '#99ab57ff', '#274624ff', '#687e3dff'],
-      frames: { idle0: [
-        '00011000', '00123100', '01222310', '01223210',
-        '11222321', '11222231', '11222221', '11222221',
-        '11122221', '11122221', '11122221', '01112210',
-        '00564500', '00564500', '05644450', '00555500'
-      ] }, src: 'v179-v5-tree-color' },
-    // v180 (COLOR photo, green shell): a near-black brown stump, rows 11-15, stepped top.
-    train_v5_broken: { w: 8, h: 16, pal: ['#00000000', '#018648ff', '#1d9f23ff', '#4ddb48ff', '#99ab57ff', '#274624ff', '#687e3dff'],
-      frames: { idle0: [
-        '00000000', '00000000', '00000000', '00000000',
-        '00000000', '00000000', '00000000', '00000000',
-        '00000000', '00000000', '00000000', '00550000',
-        '00565500', '00564500', '05644450', '00555500'
-      ] }, src: 'v180-v5-tree-broken-photo' }
+    poop97: { w: 8, h: 8, pal: ['#00000000', '#6b5931ff', '#211408ff', '#312010ff', '#ded7ceff'], frames: { idle0: ['00000001', '01000010', '10000001', '01020000', '00023000', '00224300', '02233430', '02333330'] }, src: 'dmc-color-533' },
+    poop97b: { w: 8, h: 8, pal: ['#00000000', '#6b5931ff', '#211408ff', '#312010ff', '#ded7ceff'], frames: { idle0: ['10000000', '01000010', '10000001', '00020010', '00022000', '00334200', '03433220', '03333320'] }, src: 'dmc-color-578' },
+    sleepZ97_a: { w: 8, h: 8, pal: ['#00000000', '#081c5aff'], frames: { idle0: ['00000000', '00000000', '00001111', '00000010', '00000100', '01101111', '00100000', '10000000'] }, src: 'dmc-color-535' },
+    sleepZ97_b: { w: 8, h: 8, pal: ['#00000000', '#081c5aff'], frames: { idle0: ['00000000', '00000000', '01111100', '00001000', '00010000', '00100000', '01000000', '11111000'] }, src: 'dmc-color-536' },
+    sleepZ97_dark_a: { w: 8, h: 8, pal: ['#00000000', '#3155adff'], frames: { idle0: ['00000000', '00000000', '00001111', '00000010', '00000100', '01101111', '00100000', '10000000'] }, src: 'dmc-color-537' },
+    sleepZ97_dark_b: { w: 8, h: 8, pal: ['#00000000', '#3155adff'], frames: { idle0: ['00000000', '00000000', '01111100', '00001000', '00010000', '00100000', '01000000', '11111000'] }, src: 'dmc-color-538' },
+    skull97_v2: { w: 8, h: 8, pal: ['#00000000', '#101042ff', '#3a358cff', '#9c96e6ff', '#e6ebadff'], frames: { idle0: ['00000000', '01011202', '01133122', '01311112', '01441442', '01111122', '00122220', '00200020'] }, src: 'dmc-color-v2-543' },
+    skull97_v2_light: { w: 8, h: 8, pal: ['#00000000', '#cecaefff', '#c5c2deff', '#7b7dc5ff', '#9492c5ff', '#9c9eb5ff', '#f7f7ffff', '#525573ff'], frames: { idle0: ['00000000', '01022304', '02566134', '05611113', '02771773', '04111143', '00133330', '00400040'] }, src: 'dmc-color-v2-544' },
+    meat_v2: { w: 8, h: 8, pal: ['#00000000', '#b54908ff', '#944510ff', '#bd5510ff', '#e69a6bff', '#ad4d10ff', '#733910ff', '#cec6bdff', '#7b716bff'], frames: { idle0: ['01110000', '12341000', '25334100', '62533500', '06254200', '00666788', '00000878', '00000880'] }, src: 'dmc-color-v2-526' },
+    half_meat_v2: { w: 8, h: 8, pal: ['#00000000', '#b54908ff', '#e69a6bff', '#944510ff', '#ad4d10ff', '#bd5510ff', '#733910ff', '#cec6bdff', '#7b716bff'], frames: { idle0: ['01000000', '12100000', '34510000', '63455400', '06342300', '00666788', '00000878', '00000880'] }, src: 'dmc-color-v2-527' },
+    empty_meat_v2: { w: 8, h: 8, pal: ['#00000000', '#7b716bff', '#cec6bdff'], frames: { idle0: ['00000000', '01100000', '01210000', '00121000', '00012100', '00001211', '00000121', '00000110'] }, src: 'dmc-color-v2-529' },
+    pill_v2: { w: 8, h: 8, pal: ['#00000000', '#736d42ff', '#efe7bdff', '#e6db9cff', '#ded273ff', '#ceba52ff', '#a5964aff'], frames: { idle0: ['00111100', '01123310', '12313441', '13341441', '11444111', '15111161', '01555610', '00111100'] }, src: 'dmc-color-v2-530' },
+    half_pill_v2: { w: 8, h: 8, pal: ['#00000000', '#736d42ff', '#efe7bdff', '#e6db9cff', '#ded273ff', '#ceba52ff', '#a5964aff'], frames: { idle0: ['00000000', '01100000', '12310000', '13341000', '11444100', '15111110', '01555610', '00111100'] }, src: 'dmc-color-v2-531' },
+    train_v2: { w: 8, h: 16, pal: ['#00000000', '#000000ff', '#a50019ff', '#c50429ff', '#8c0019ff', '#e60429ff', '#d6556bff', '#f79aadff'], frames: { idle0: ['00001000', '00223320', '04235532', '04236772', '04235672', '04235562', '04235572', '04235562', '04235562', '04235532', '04235532', '04235532', '04235532', '04223322', '00422240', '00000000'] }, src: 'dmc-color-v2-568' },
+    train_v2_broken: { w: 8, h: 16, pal: ['#00000000', '#000000ff', '#a50019ff', '#c50429ff', '#8c0019ff', '#e60429ff', '#d6556bff', '#f79aadff'], frames: { idle0: ['00001000', '00223320', '04235532', '04236772', '04235672', '04235562', '04235572', '00205062', '00000000', '00000000', '00000000', '00000000', '00000000', '00000000', '00000000', '00000000'] }, src: 'dmc-color-v2-569' },
+    train_v3: { w: 8, h: 16, pal: ['#00000000', '#312810ff', '#a57d3aff', '#8c6121ff', '#735519ff'], frames: { idle0: ['11111111', '12331231', '14441441', '11111111', '12123331', '14144441', '11111111', '12331231', '14441441', '11111111', '12123331', '14144441', '11111111', '12331231', '14441441', '11111111'] }, src: 'dmc-color-v3-598' },
+    train_v3_broken: { w: 8, h: 16, pal: ['#00000000', '#312810ff', '#735519ff', '#a57d3aff', '#8c6121ff'], frames: { idle0: ['00000000', '00000000', '00000000', '00000000', '00000000', '00000000', '00000000', '00000000', '00000000', '00000000', '01000000', '12100000', '11110110', '13441311', '12211221', '11111111'] }, src: 'dmc-color-v3-599' },
+    train_v4: { w: 8, h: 16, pal: ['#00000000', '#524d19ff', '#ad9e42ff', '#d6c663ff', '#8c7d31ff', '#736529ff', '#ded79cff'], frames: { idle0: ['11100000', '23310000', '44111000', '51236100', '11223100', '51422100', '21544110', '63555161', '33251131', '22415121', '24146321', '45143321', '55554451', '55515511', '11154231', '11111111'] }, src: 'dmc-color-v4-583' },
+    train_v4_broken: { w: 8, h: 16, pal: ['#00000000', '#524d19ff', '#736529ff', '#ad9e42ff', '#d6c663ff'], frames: { idle0: ['00000000', '00000000', '00000000', '00000000', '00000000', '00000000', '00000000', '00000000', '00000000', '00000000', '00000000', '00000000', '11110110', '23411341', '12112231', '11111111'] }, src: 'dmc-color-v4-584' },
+    train_v5: { w: 8, h: 16, pal: ['#00000000', '#104d08ff', '#106908ff', '#21be10ff', '#105508ff', '#292808ff', '#4a4910ff', '#7b7519ff'], frames: { idle0: ['00011000', '00123100', '01422310', '01423210', '14222321', '14224231', '14222421', '14224241', '14222421', '14422221', '14422221', '01442210', '00567500', '00567500', '05677750', '00555500'] }, src: 'dmc-color-v5-584' },
+    train_v5_broken: { w: 8, h: 16, pal: ['#00000000', '#292808ff', '#4a4910ff', '#7b7519ff'], frames: { idle0: ['00000000', '00000000', '00000000', '00000000', '00000000', '00000000', '00000000', '00000000', '00000000', '00000000', '00000000', '00110000', '00121100', '00123100', '01233310', '00111100'] }, src: 'dmc-color-v5-585' }
   };
   function registerGlyphs97() {
     var I = items();
@@ -3398,6 +3340,7 @@
     return I.ITEMS[name] ? name : null;
   }
   function blitGlyph97(name, col, row) {
+    if (name === 'skull97' && is1997Brick() && backdropVersion() === 2 && glyph97('skull97_v2')) name = 'skull97_v2';
     if (glyph97(name)) blitItem(name, fx(col), fy(row), ITEM);
   }
   function resolveShot97Key(mon) {
@@ -3464,7 +3407,8 @@
     }
     // v96: DMC skulls (light 544 on the dark burst, dark 543 on the light one).
     if (glyph97('skull97') && glyph97('skull97_light')) {
-      blitItem(dark ? 'skull97_light' : 'skull97', fx(12), fy(4), ITEM);
+      var sk2 = is1997Brick() && backdropVersion() === 2 && glyph97('skull97_v2');
+      blitItem(dark ? (sk2 ? 'skull97_v2_light' : 'skull97_light') : (sk2 ? 'skull97_v2' : 'skull97'), fx(12), fy(4), ITEM);
       return;
     }
     var sk = items() && items().ITEMS && items().ITEMS.skull;
@@ -3613,7 +3557,8 @@
       drawDots((Math.floor(bu / 200) % 2) === 0 ? burstA : burstB, 0, 0);
       if (!win && glyph97('skull97') && glyph97('skull97_light')) {
         var darkBurst = ((Math.floor(bu / 200) % 2) === 1);
-        blitItem(darkBurst ? 'skull97_light' : 'skull97', fx(12), fy(4), ITEM);
+        var sk2b = is1997Brick() && backdropVersion() === 2 && glyph97('skull97_v2');
+        blitItem(darkBurst ? (sk2b ? 'skull97_v2_light' : 'skull97_light') : (sk2b ? 'skull97_v2' : 'skull97'), fx(12), fy(4), ITEM);
       }
       return;
     }
