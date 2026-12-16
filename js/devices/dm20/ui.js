@@ -100,13 +100,23 @@
       drawPowerBar(fx(15), H.train.presses, 13);
       return;
     }
-    // result: shot flies, then the wall state stays up
-    var u = Math.min(1, (now - H.train.doneAt) / 500);
+    // result: shot flies (0-500ms), burst flashes on impact (500-950ms),
+    // then damaged wall stays or disappears on tier 3 (消滅).
+    var dt = Math.max(0, now - H.train.doneAt);
+    var u = Math.min(1, dt / 500);
+    var burstOn = dt >= 500 && dt < 950 && (Math.floor((dt - 500) / 110) % 2 === 0);
     var face = u < 1 ? 'attack' : (H.train.tier >= 2 ? 'happy' : ((animTick() % 2) ? 'angry' : 'idle0'));
     var dy = (face === 'happy' && (animTick() % 2) === 1) ? -H.DOT : 0;
     blitMon(H.state.mon, fx(0), fy(0) + dy, H.MON, face, true);
-    if (u < 1) blitItem(attackItem(H.state.mon, H.train.tier >= 2 ? 'strong' : 'weak'), fx(12) + (fx(20) - fx(12)) * u, fy(4), H.ITEM, false);
-    drawWallTier(u < 1 ? 0 : H.train.tier);
+    if (u < 1) {
+      blitItem(attackItem(H.state.mon, H.train.tier >= 2 ? 'strong' : 'weak'), fx(12) + (fx(20) - fx(12)) * u, fy(4), H.ITEM, false);
+      drawWallTier(0);
+    } else if (H.train.tier >= 3) {
+      if (burstOn) blitItem('hit', fx(16), fy(0), H.ITEM);
+    } else {
+      drawWallTier(H.train.tier);
+      if (burstOn && H.train.tier > 0) blitItem('hit', fx(16), fy(0), H.ITEM);
+    }
   }
 
   function drawDm20Tag() {
@@ -149,7 +159,9 @@
       blitItem(shotNm, fx(sx), fy(atkY), H.ITEM, shotNm !== 'poop97');
     } else if (!H.train.done && ph === 'result') {
       if (H.train.lastHit) {
-        blitItem('hit', fx(4), fy(H.train.lastBtn === 'A' ? 0 : 8), H.ITEM);
+        if (Math.floor((Date.now() - (H.train.phaseAt || 0)) / 95) % 2 === 0) {
+          blitItem('hit', fx(4), fy(H.train.lastBtn === 'A' ? 0 : 8), H.ITEM);
+        }
       } else {
         var blkY = guardHigh ? 0 : 8;
         H.ctx.fillStyle = H.INK;
