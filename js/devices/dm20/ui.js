@@ -192,50 +192,51 @@
     }
   }
 
-  function drawMeterStops(x, idx) {
-    for (var i = 0; i < 4; i++) {
-      H.ctx.fillStyle = i === idx ? H.INK : 'rgba(30, 36, 28, 0.35)';
-      H.ctx.fillRect(x, fy(12 - i * 3), 2 * H.DOT, H.DOT);
+  /* v242 (Eric pt348u note 1): the charge screen is laid out like wall
+     training. Your Digimon stands on the right (x = 16) facing left and the
+     meters sit on the left; the foe is not on this screen. The clash itself
+     (drawDm20Battle) keeps you on the left. Tag charge (real DM20 video
+     youtu.be/RcOqqEzddz8 0:12-0:18): chevrons stack up from the bottom on
+     the left, the one the meter is on is solid and the ones under it are
+     hollow; after B the stopped stack stays and the mash bar rises beside it,
+     with no "!" cue. Plain fillRect dots, no art asset. */
+  var DM20_CHEVRON_HOLLOW = ['..###..', '.#...#.', '#.....#'];
+  var DM20_CHEVRON_SOLID = ['..###..', '.#####.', '#######'];
+  function drawChevron(rows, col, row) {
+    H.ctx.fillStyle = H.INK;
+    for (var r = 0; r < rows.length; r++) {
+      for (var c = 0; c < rows[r].length; c++) {
+        if (rows[r].charAt(c) === '#') H.ctx.fillRect(fx(col + c), fy(row + r), H.DOT, H.DOT);
+      }
     }
   }
-
-  /* v241 tag charge: four 16-dot Digimon cannot share the 32-dot glass, so
-     each team takes turns in its own cell (fighter, then partner, 1 s each).
-     Your team stays in the left cell the whole time. The foe team shows in
-     the right cell (x = 16, fully on the glass) before the meter starts; while
-     the meter and the mash bar are up, that cell is left to them so nothing
-     is drawn over a Digimon or cut off at the edge. */
-  function tagTurn(a, b) {
-    if (!b) return a;
-    return (Math.floor(Date.now() / 1000) % 2) ? b : a;
+  function drawMeterStops(idx) {
+    var top = Math.max(0, Math.min(3, idx || 0));
+    for (var i = 0; i <= top; i++) {
+      drawChevron(i === top ? DM20_CHEVRON_SOLID : DM20_CHEVRON_HOLLOW, 0, 13 - i * 4);
+    }
   }
 
   function drawCharge() {
     lcdBg();
     if (!H.state) return;
-    var mashing = H.charge.phase === 'go' || H.charge.phase === 'meter';
+    var ph = H.charge.phase;
+    var mashing = ph === 'go' || ph === 'meter';
+    blitMon(H.state.mon, fx(16), fy(0), H.MON, mashing ? ((animTick() % 2) ? 'train1' : 'train0') : 'idle0', false);
     if (H.charge.tag) {
-      var own = tagTurn(H.state.mon, H.charge.partner);
-      blitMon(own, fx(0), fy(0), H.MON, mashing ? ((animTick() % 2) ? 'train1' : 'train0') : 'idle0', true);
-      if (H.charge.phase === 'meter') {
-        drawMeterStops(fx(17), H.charge.meterIdx || 0);
-      } else if (H.charge.phase === 'go') {
-        drawBang(fx(13), fy(1));
-        drawPowerBar(fx(17), H.charge.presses, 12);
-      } else {
-        var foeNow = tagTurn(H.charge.foe, H.charge.foePartner);
-        if (foeNow) blitMon(foeNow, fx(16), fy(0), H.MON, 'idle0', false);
+      if (ph === 'meter') {
+        drawMeterStops(H.charge.meterIdx || 0);
+      } else if (ph === 'go') {
+        drawMeterStops((H.charge.meter || 1) - 1);
+        drawPowerBar(fx(11), H.charge.presses, 12);
       }
       return;
     }
-    blitMon(H.state.mon, fx(0), fy(0), H.MON, mashing ? ((animTick() % 2) ? 'train1' : 'train0') : 'idle0', true);
-    if (H.charge.tag && H.charge.phase === 'meter') {
-      drawMeterStops(fx(17), H.charge.meterIdx || 0);
-    } else if (H.charge.phase === 'go') {
-      drawBang(fx(13), fy(1));
-      drawPowerBar(fx(17), H.charge.presses, H.charge.tag ? 12 : 11);
+    // Single: the wall-training "go" layout without the wall.
+    if (ph === 'go') {
+      drawPowerBar(fx(4), H.charge.presses, 11);
+      drawBang(fx(12), fy(1));
     }
-    if (H.charge.foe) blitMon(H.charge.foe, fx(20), fy(0), H.MON, 'idle0', false);
   }
 
   function drawHpTicks(x, y, hp, maxHp) {

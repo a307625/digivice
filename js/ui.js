@@ -1818,6 +1818,12 @@
   /* Returns true when it drew the whole play screen. Eating, flushing and
      reaction poses fall back to the normal single-pet screen (left pet). */
   function isEggId(id) { id = String(id || ''); return id === 'pen_egg' || id.indexOf('egg_') === 0; }
+  /* v242: the pet whose meal is playing in the two-pet view. */
+  function dm20EatPetIdx(p0, p1) {
+    var list = eatAnim.pets;
+    if (list && list.length) return list[Math.min(eatAnim.petIdx || 0, list.length - 1)];
+    return (p0 && !p0.sleeping) ? 0 : 1;
+  }
   function drawDm20Dual() {
     var E = window.Engine;
     var v = state.activeView;
@@ -1853,28 +1859,36 @@
       if (!p0.sleeping) fr0 = pFr;
       if (!p1.sleeping) fr1 = pFr;
     }
-    var y0 = (!p0.sleeping && !p0.injured && hop && !isEggId(p0.mon) && !eating) ? -DOT : 0;
-    var y1 = (!p1.sleeping && !p1.injured && !hop && !isEggId(p1.mon) && !eating) ? -DOT : 0;
+    // v242 (Eric pt348u note 4): two pets on screen never eat side by side.
+    // Each pet that took the food gets its own whole meal in the DM20
+    // feeding layout the single view already uses (real DM20, youtu.be/
+    // hu5ibonk64E 2:37: Digimon at x = 8 facing the food at x = 24), one
+    // after the other; no piles are drawn. Which pets eat is chosen the
+    // DM20 way (Humulos manual): C picks the pet on screen, and with both
+    // shown both are fed (Engine.dm20Feed).
+    if (eating) {
+      var eatIdx = dm20EatPetIdx(p0, p1);
+      var eatPet = eatIdx === 1 ? p1 : p0;
+      var eatFr1 = (eatAnim.t % 2 === 0) ? 'eat1' : 'eat0';
+      blitMon(eatPet.mon, fx(8), fy(0), MON, eatFr1, true);
+      var food = eatFoodSprite(eatAnim);
+      if (food && food.food) blitItem(food.food, fx(food.xDots), fy(food.yDots), ITEM, false);
+      return true;
+    }
+    var still = !!flushAnim.on;
+    var y0 = (!p0.sleeping && !p0.injured && hop && !isEggId(p0.mon) && !still) ? -DOT : 0;
+    var y1 = (!p1.sleeping && !p1.injured && !hop && !isEggId(p1.mon) && !still) ? -DOT : 0;
     // v228: the right pet moves left of the piles (1-2 piles: col 8, 3-4: col 0)
     // and the left pet slides off the left edge by up to half a cell.
-    var x1 = (eating || flushAnim.on) ? 16 : dm20MonCol(16);
-    var x0 = (eating || flushAnim.on) ? 0 : Math.max(-8, Math.min(0, x1 - 16));
-    if (flushAnim.on) {
-      var flShift = Math.round((flushAnim.off || 0) * (32 / 24));
-      x0 -= flShift;
-      x1 -= flShift;
-    }
-    blitMon(p0.mon, fx(x0), fy(0) + y0, MON, fr0, eating ? true : false);
-    blitMon(p1.mon, fx(x1), fy(0) + y1, MON, fr1, eating ? false : true);
-    if (eating) {
-      var food = eatFoodSprite(eatAnim);
-      if (food && food.food) blitItem(food.food, fx(12), fy(food.yDots), ITEM, false);
-    }
-    if (flushAnim.on) {
-      var waveX = FW - Math.round((flushAnim.off || 0) * (32 / 24));
-      blitGlyph97('wave97', waveX, 0);
-      blitGlyph97('wave97', waveX, 8);
-    }
+    // v242 (Eric pt348u note 5 + mark 1): the flush keeps this layout. The
+    // DM20 flush is the water falling down the pile columns (drawPoop, as
+    // on the single view; real DM20 videos youtu.be/hu5ibonk64E 4:02 and
+    // youtu.be/vBue3cVLBJg 0:36): the piles wash down and away, the
+    // Digimon stay where they are. The 1997 sideways wave is not drawn here.
+    var x1 = dm20MonCol(16);
+    var x0 = Math.max(-8, Math.min(0, x1 - 16));
+    blitMon(p0.mon, fx(x0), fy(0) + y0, MON, fr0, false);
+    blitMon(p1.mon, fx(x1), fy(0) + y1, MON, fr1, true);
     var bl = E.dm20BlanketMode(state);
     if (bl === 'shared') drawDm20Blanket(0, 32);
     else if (bl === 'individual') {
@@ -4395,6 +4409,15 @@
       return;
     }
     eatAnim = { on: true, t: 0, kind: kind, refused: false, returnToFood: true };
+    // v242: with both DM20 pets on screen, each one that ate gets its own meal.
+    if (dm20Both() && r.results) {
+      var ate = [];
+      for (var ri = 0; ri < r.results.length; ri++) {
+        var rr = r.results[ri];
+        if (rr && rr.ok && !rr.refused && typeof rr.slot === 'number') ate.push(rr.slot);
+      }
+      if (ate.length) { eatAnim.pets = ate; eatAnim.petIdx = 0; }
+    }
     // Hold bite 1 for a full half-second. Otherwise the clock can
     // advance in the same beat the meal starts and the first chomp vanishes.
     if (brickThreeBite()) lastAnimAt = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
@@ -5605,7 +5628,11 @@
       if (eatAnim.on) {
         eatAnim.t++;
         var maxT = 6;
-        if (eatAnim.t >= maxT) {
+        if (eatAnim.t >= maxT && eatAnim.pets && (eatAnim.petIdx || 0) + 1 < eatAnim.pets.length) {
+          // v242: the next DM20 pet's own meal (two-pet view).
+          eatAnim.petIdx = (eatAnim.petIdx || 0) + 1;
+          eatAnim.t = 0;
+        } else if (eatAnim.t >= maxT) {
           var wantFoodMenu = !!eatAnim.returnToFood;
           eatAnim.on = false;
           eatAnim.returnToFood = false;

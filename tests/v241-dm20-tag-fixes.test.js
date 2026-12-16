@@ -40,24 +40,22 @@ function noOverlap(ms) {
 const realNow = Date.now;
 function at(ms, fn) { Date.now = () => ms; try { return fn(); } finally { Date.now = realNow; } }
 
-// 1. tag charge
-const seen = new Set();
+// 1. tag charge (v242, Eric pt348u note 1: superseded. The charge screen is
+// the wall-training layout: only your Digimon, on the right at x = 16; the
+// meters are on the left. Full checks in v242-dm20-charge-feed-flush.)
 for (const phase of ['ready', 'meter', 'go']) {
   for (const t of [0, 1000]) {
     const h = host({ charge: { on: true, tag: true, phase, presses: 6, meterIdx: 1, foe: 'devimon', partner: 'garurumon', foePartner: 'meramon' } });
     at(t, () => UI.drawCharge(h));
     const ms = mons(h);
-    ms.forEach((m) => seen.add(m.id));
     ok(ms.every(inGlass), '1: charge ' + phase + ' t=' + t + ': every Digimon fully on the glass');
-    ok(noOverlap(ms), '1: charge ' + phase + ' t=' + t + ': no two Digimon overlap');
-    ok(ms.filter((m) => m.x === 0).length === 1, '1: charge ' + phase + ': exactly one of your team in the left cell');
+    eq(ms.map((m) => [m.id, m.x]), [['greymon', 16]], '1: charge ' + phase + ' t=' + t + ': only your Digimon, right cell');
   }
 }
-eq([...seen].sort(), ['devimon', 'garurumon', 'greymon', 'meramon'], '1: all four Digimon appear on the tag charge screen');
 {
   const h = host({ charge: { on: true, tag: false, phase: 'go', presses: 6, foe: 'devimon' } });
   UI.drawCharge(h);
-  eq(mons(h).map((m) => [m.id, m.x]), [['greymon', 0], ['devimon', 20]], '1: single charge layout unchanged');
+  eq(mons(h).map((m) => [m.id, m.x]), [['greymon', 16]], '1: single charge: your Digimon on the right (v242)');
 }
 
 // 2 + 5. tag battle
