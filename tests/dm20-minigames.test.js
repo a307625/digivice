@@ -186,7 +186,7 @@ console.log('6) battle shots use the species attack dot');
   eq(A.itemFor('greymon', 'dm20'), 'atk_flame', 'Greymon on the 20th brick fires the flame');
   eq(A.itemFor('whamon', 'dm1997'), 'atk_hari', 'Whamon normal shot is the needle');
   eq(A.itemFor('whamon', 'pendulum'), 'atk_nami', 'Whamon on Pendulum fires the wave');
-  eq(A.itemFor('coredramon_blue', 'dm20'), null, 'Coredramon has no published attack dot');
+  eq(A.itemFor('coredramon_blue', 'dm20'), 'atk_flame2', 'Coredramon (Blue) fires Blue Flare Breath (flame2) on DM20');
   ok(/function attackItem\(/.test(ui) && /drawShot\(fromRight, u, 6, shooter\)/.test(dm20ui), '20th battle draws the shooter\'s dot');
 }
 

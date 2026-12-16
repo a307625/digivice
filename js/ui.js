@@ -3154,14 +3154,14 @@
     return name === 'atk_awa' || name === 'awa';
   }
 
-  function attackItem(monId) {
+  function attackItem(monId, variant) {
     if (isBabyBubble97(monId)) {
       glyph97('shot97Bubble');
       return 'shot97Bubble';
     }
     var A = window.VpetAttack;
     var fam = (currentDevice() && currentDevice().family) || '';
-    var name = A && monId ? A.itemFor(monId, fam) : null;
+    var name = A && monId ? A.itemFor(monId, fam, variant) : null;
     // v181 (Eric t230u): on the 1997 bricks a poop attack ('un' in
     // attack-dots.js: Numemon, Sukamon, Nanimon, ...) throws the same pile
     // as the one on the ground (poop97, COLOR art, ground orientation).
@@ -3172,11 +3172,11 @@
     return 'shot';
   }
 
-  function drawShot(fromRight, u, yDot, monId) {
+  function drawShot(fromRight, u, yDot, monId, variant) {
     var start = fromRight ? fx(20) : fx(12);
     var end = fromRight ? fx(8) : fx(24);
     var px = start + (end - start) * u;
-    var shotName = attackItem(monId);
+    var shotName = attackItem(monId, variant);
     blitItem(shotName, px, fy(yDot), ITEM, fromRight && shotName !== 'poop97');
     if (u > 0.55) blitItem('hit', end - 4 * DOT, fy(yDot - 2), ITEM);
   }

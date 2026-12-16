@@ -105,7 +105,7 @@
     var face = u < 1 ? 'attack' : (H.train.tier >= 2 ? 'happy' : ((animTick() % 2) ? 'angry' : 'idle0'));
     var dy = (face === 'happy' && (animTick() % 2) === 1) ? -H.DOT : 0;
     blitMon(H.state.mon, fx(0), fy(0) + dy, H.MON, face, true);
-    if (u < 1 && H.train.tier > 0) blitItem('shot', fx(12) + (fx(20) - fx(12)) * u, fy(4), H.ITEM, false);
+    if (u < 1 && H.train.tier > 0) blitItem(attackItem(H.state.mon, H.train.tier >= 2 ? 'strong' : 'weak'), fx(12) + (fx(20) - fx(12)) * u, fy(4), H.ITEM, false);
     drawWallTier(u < 1 ? 0 : H.train.tier);
   }
 
@@ -192,8 +192,9 @@
       var fromRight = cur.side !== 'self';
       var u = landed ? 0.85 : 0.35;
       var shooter = fromRight ? H.battleFx.foe : self;
-      drawShot(fromRight, u, 6, shooter);
-      if (cur.dmg >= 3) drawShot(fromRight, u * 0.65, 9, shooter);
+      var atkVar = (cur.dmg != null && cur.dmg <= 1) ? 'weak' : 'strong';
+      drawShot(fromRight, u, 6, shooter, atkVar);
+      if (cur.dmg >= 3) drawShot(fromRight, u * 0.65, 9, shooter, 'strong');
       if (landed && cur.hit) {
         var I2 = items();
         if (I2 && I2.drawNumber) I2.drawNumber(H.ctx, cur.dmg, fx(fromRight ? 6 : 18), fy(8), H.ITEM, 0);
