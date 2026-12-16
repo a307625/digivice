@@ -1864,8 +1864,8 @@
       x0 -= flShift;
       x1 -= flShift;
     }
-    blitMon(p0.mon, fx(x0), fy(0) + y0, MON, fr0, false);
-    blitMon(p1.mon, fx(x1), fy(0) + y1, MON, fr1, true);
+    blitMon(p0.mon, fx(x0), fy(0) + y0, MON, fr0, eating ? true : false);
+    blitMon(p1.mon, fx(x1), fy(0) + y1, MON, fr1, eating ? false : true);
     if (eating) {
       var food = eatFoodSprite(eatAnim);
       if (food && food.food) blitItem(food.food, fx(12), fy(food.yDots), ITEM, false);
@@ -4435,7 +4435,10 @@
         if (!window.Engine.dm20CanTagTrain(state)) { playPose('refuse', 2000); view = 'play'; return; }
         if (dm20Ui()) {
           dm20Ui().startTag(dm20Host(), state.mon, window.Engine.dm20Pet(state, 1).mon);
-          if (train) train.both = true;
+          if (train) {
+            train.both = true;
+            if (Math.random() < 0.5) { var tg = train.guard; train.guard = train.shooter; train.shooter = tg; }
+          }
         }
         return;
       }

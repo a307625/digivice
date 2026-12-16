@@ -94,10 +94,10 @@
       return;
     }
     if (H.train.phase === 'go') {
-      blitMon(H.state.mon, fx(0), fy(0), H.MON, (animTick() % 2) ? 'train1' : 'train0', true);
-      drawBang(fx(13), fy(1));
-      drawPowerBar(fx(17), H.train.presses, 13);
       drawWallTier(0);
+      blitMon(H.state.mon, fx(0), fy(0), H.MON, (animTick() % 2) ? 'train1' : 'train0', true);
+      drawBang(fx(12), fy(1));
+      drawPowerBar(fx(15), H.train.presses, 13);
       return;
     }
     // result: shot flies, then the wall state stays up
@@ -105,7 +105,7 @@
     var face = u < 1 ? 'attack' : (H.train.tier >= 2 ? 'happy' : ((animTick() % 2) ? 'angry' : 'idle0'));
     var dy = (face === 'happy' && (animTick() % 2) === 1) ? -H.DOT : 0;
     blitMon(H.state.mon, fx(0), fy(0) + dy, H.MON, face, true);
-    if (u < 1 && H.train.tier > 0) blitItem(attackItem(H.state.mon, H.train.tier >= 2 ? 'strong' : 'weak'), fx(12) + (fx(20) - fx(12)) * u, fy(4), H.ITEM, false);
+    if (u < 1) blitItem(attackItem(H.state.mon, H.train.tier >= 2 ? 'strong' : 'weak'), fx(12) + (fx(20) - fx(12)) * u, fy(4), H.ITEM, false);
     drawWallTier(u < 1 ? 0 : H.train.tier);
   }
 
@@ -129,22 +129,24 @@
       guardFr = H.train.lastHit ? 'hurt' : 'happy';
       shotFr = H.train.lastHit ? 'happy' : 'idle0';
     } else {
-      guardFr = guardHigh ? 'attack' : 'idle0';
+      // Standoff: do not telegraph the guard's high/low choice before input.
+      guardFr = hop ? 'idle1' : 'idle0';
       shotFr = hop ? 'train1' : 'train0';
     }
     var guardDy = (guardFr === 'happy' && hop) ? -H.DOT : 0;
     var shotDy = (shotFr === 'happy' && hop) ? -H.DOT : 0;
-    blitMon(guardId, fx(0), fy(0) + guardDy, H.MON, guardFr, false);
-    blitMon(shotId, fx(16), fy(0) + shotDy, H.MON, shotFr, true);
+    blitMon(guardId, fx(0), fy(0) + guardDy, H.MON, guardFr, true);
+    blitMon(shotId, fx(16), fy(0) + shotDy, H.MON, shotFr, false);
     if (!H.train.done && ph === 'shot') {
       var u = Math.min(1, Math.max(0, (Date.now() - (H.train.phaseAt || Date.now())) / 360));
       var atkY = (H.train.lastBtn === 'A') ? 0 : 8;
       var shdY = guardHigh ? 0 : 8;
-      // Guard's shield bar on left side (x=13), flying shot from right (x=16 -> x=10)
+      // Guard's shield bar on left side (x=13), flying shot from right (x=16 -> x=8)
       H.ctx.fillStyle = H.INK;
       H.ctx.fillRect(fx(13), fy(shdY + 1), H.DOT, 6 * H.DOT);
       var sx = 16 - 8 * u;
-      blitItem(attackItem(shotId, 'weak'), fx(sx), fy(atkY), H.ITEM, false);
+      var shotNm = attackItem(shotId, 'weak');
+      blitItem(shotNm, fx(sx), fy(atkY), H.ITEM, shotNm !== 'poop97');
     } else if (!H.train.done && ph === 'result') {
       if (H.train.lastHit) {
         blitItem('hit', fx(4), fy(H.train.lastBtn === 'A' ? 0 : 8), H.ITEM);
@@ -219,15 +221,26 @@
     var foeTicks = hpMax > 10 ? Math.ceil((foeHp / hpMax) * barTicks) : foeHp;
     drawHpTicks(fx(0), fy(0), selfTicks, barTicks);
     drawHpTicks(fx(32 - barTicks), fy(0), foeTicks, barTicks);
+    var selfHits = 0, foeHits = 0;
+    for (var hi = 0; hi < done; hi++) {
+      if (log[hi] && log[hi].hit) {
+        if (log[hi].side === 'foe') selfHits++;
+        else foeHits++;
+      }
+    }
     if (H.battleFx.tag && H.battleFx.partner) {
-      blitMon(H.battleFx.partner, fx(-4), fy(0) + selfDy, H.MON, selfFr, true);
-      blitMon(self, fx(3), fy(0) + selfDy, H.MON, selfFr, true);
+      var sLead = (selfHits % 2 === 1) ? H.battleFx.partner : self;
+      var sBack = (selfHits % 2 === 1) ? self : H.battleFx.partner;
+      blitMon(sBack, fx(-4), fy(0) + selfDy, H.MON, selfFr, true);
+      blitMon(sLead, fx(3), fy(0) + selfDy, H.MON, selfFr, true);
     } else {
       blitMon(self, fx(0), fy(0) + selfDy, H.MON, selfFr, true);
     }
     if (H.battleFx.tag && H.battleFx.foePartner) {
-      blitMon(H.battleFx.foePartner, fx(20), fy(0) + foeDy, H.MON, foeFr, false);
-      blitMon(H.battleFx.foe, fx(13), fy(0) + foeDy, H.MON, foeFr, false);
+      var fLead = (foeHits % 2 === 1) ? H.battleFx.foePartner : H.battleFx.foe;
+      var fBack = (foeHits % 2 === 1) ? H.battleFx.foe : H.battleFx.foePartner;
+      blitMon(fBack, fx(20), fy(0) + foeDy, H.MON, foeFr, false);
+      blitMon(fLead, fx(13), fy(0) + foeDy, H.MON, foeFr, false);
     } else {
       blitMon(H.battleFx.foe, fx(16), fy(0) + foeDy, H.MON, foeFr, false);
     }
@@ -467,10 +480,12 @@
     nextTrainGen();
     var pattern = root.Engine.dm20TagPattern ? root.Engine.dm20TagPattern(H.state.dm20TagRound || 0) : 'ABABB';
     H.state.dm20TagActive = true;
+    var gId = guardId || H.state.mon;
+    var sId = shooterId || H.state.mon;
     H.setTrain({
       mode: 'tag', pattern: pattern, shot: 0, hits: 0, done: false, success: false,
       phase: 'standoff', phaseAt: Date.now(), lastBtn: 'A', lastHit: false,
-      guard: guardId || H.state.mon, shooter: shooterId || H.state.mon
+      guard: gId, shooter: sId
     });
     H.setView('train');
   }

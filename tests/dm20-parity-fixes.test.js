@@ -50,5 +50,18 @@ check(uiSrc.includes("!E.dm20PetCanFight(state, 0) && E.dm20PetCanFight(state, 1
   'dm20ColoConfirm falls back to slot 1 when slot 0 cannot fight in TAG');
 check(uiSrc.includes("lightSel = state.lights === false ? 1 : 0;"), 'doLights resets lightSel for DM20');
 
+
+check(dm20UiSrc.includes("do not telegraph the guard's high/low choice before input"),
+  'Dm20UI tag training standoff does not leak guard position');
+check(uiSrc.includes("var tg = train.guard; train.guard = train.shooter; train.shooter = tg;"),
+  'startTrain randomizes guard/shooter side in DM20 tag training');
+
+
+check(dm20UiSrc.includes("blitMon(guardId, fx(0), fy(0) + guardDy, H.MON, guardFr, true)") &&
+      dm20UiSrc.includes("blitMon(shotId, fx(16), fy(0) + shotDy, H.MON, shotFr, false)"),
+  'drawDm20Tag faces guard and shooter toward each other');
+check(dm20UiSrc.indexOf("drawWallTier(0);\n      blitMon") < dm20UiSrc.indexOf("drawPowerBar(fx(15)"),
+  'drawDm20Wall draws wall before power bar so the meter is visible');
+
 console.log(`DM20 parity fixes test: ${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);
