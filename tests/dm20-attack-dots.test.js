@@ -19,7 +19,7 @@ function eq(a, b, msg) {
 
 // 1. Every single non-egg species in EvolutionData (130 raisable DM20 Digimon) has a valid DM20 attack dot
 const nonEggs = Object.keys(Evo.MONSTERS).filter(k => Evo.MONSTERS[k].stage !== 'egg');
-eq(nonEggs.length, 130, '130 raisable DM20 Digimon in EvolutionData');
+eq(nonEggs.length, 132, '132 raisable DM20 Digimon in EvolutionData (incl. greymon_anime & garurumon_anime)');
 for (const id of nonEggs) {
   const strong = Atk.itemFor(id, 'dm20');
   const weak = Atk.itemFor(id, 'dm20', 'weak');
@@ -30,6 +30,12 @@ for (const id of nonEggs) {
 // 2. Spot-check key DM20 corrections vs 1997 / Pendulum
 eq(Atk.itemFor('agumon', 'dm20'), 'atk_fire', 'Agumon DM20 strong = fire');
 eq(Atk.itemFor('agumon', 'dm20', 'weak'), 'atk_fang', 'Agumon DM20 weak = fang');
+eq(Atk.itemFor('greymon', 'dm20', 'weak'), 'atk_horn', 'Ver.1 Greymon DM20 weak = horn');
+eq(Atk.itemFor('greymon_anime', 'dm20'), 'atk_flame', 'Taichi Greymon DM20 strong = flame');
+eq(Atk.itemFor('greymon_anime', 'dm20', 'weak'), 'atk_hari', 'Taichi Greymon DM20 weak = hari');
+eq(Atk.itemFor('garurumon', 'dm20', 'weak'), 'atk_hari', 'Ver.2 Garurumon DM20 weak = hari');
+eq(Atk.itemFor('garurumon_anime', 'dm20'), 'atk_flame', 'Yamato Garurumon DM20 strong = flame');
+eq(Atk.itemFor('garurumon_anime', 'dm20', 'weak'), 'atk_fang', 'Yamato Garurumon DM20 weak = fang');
 eq(Atk.itemFor('monzaemon', 'dm1997'), 'atk_heart', 'Monzaemon 1997 = heart (preserved)');
 eq(Atk.itemFor('monzaemon', 'dm20'), 'atk_heart3', 'Monzaemon DM20 strong = heart3');
 eq(Atk.itemFor('monzaemon', 'dm20', 'weak'), 'atk_punch', 'Monzaemon DM20 weak = punch');

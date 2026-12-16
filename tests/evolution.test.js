@@ -271,11 +271,13 @@ ev('pukamon', { eggKind: 'luna' }, 'lunamon', 'Luna egg');
 // shared Koromon/Agumon/Greymon: anime egg is linear; Ver.1 keeps official branches
 ev('koromon', { eggKind: 'anime_agumon', calls: 9 }, 'agumon', 'anime Koromon ignores care mistakes');
 ev('koromon', { eggKind: 'ver1', calls: 5 }, 'betamon', 'Ver.1 Koromon 4+ calls still Betamon');
-ev('agumon', { eggKind: 'anime_agumon', calls: 5, train: 0 }, 'greymon', 'anime Agumon is linear to Greymon');
+ev('agumon', { eggKind: 'anime_agumon', calls: 5, train: 0 }, 'greymon_anime', 'anime Agumon is linear to Taichi Greymon');
+ev('greymon_anime', { battles: 15, wins: 12, winRate: 0.8, perfectEligible: true }, 'metalgreymon_va', 'Taichi Greymon → MetalGreymon (Vaccine)');
 ev('agumon', { eggKind: 'ver1', calls: 0, train: 40 }, 'greymon', 'Ver.1 Agumon regular + train still Greymon');
 ev('greymon', { eggKind: 'anime_agumon', battles: 15, wins: 12, winRate: 0.8, perfectEligible: true }, 'metalgreymon_va', 'anime Greymon → MetalGreymon (Vaccine)');
 ev('greymon', { eggKind: 'ver1', battles: 15, wins: 12, winRate: 0.8, perfectEligible: true }, 'metalgreymon', 'Ver.1 Greymon → MetalGreymon (Virus)');
-ev('gabumon', { eggKind: 'anime_gabumon', calls: 0, train: 0 }, 'garurumon', 'anime Gabumon is linear to Garurumon');
+ev('gabumon', { eggKind: 'anime_gabumon', calls: 0, train: 0 }, 'garurumon_anime', 'anime Gabumon is linear to Yamato Garurumon');
+ev('garurumon_anime', { battles: 15, wins: 12, winRate: 0.8, perfectEligible: true }, 'weregarurumon', 'Yamato Garurumon → WereGarurumon');
 ev('garurumon', { eggKind: 'anime_gabumon', battles: 15, wins: 12, winRate: 0.8, perfectEligible: true }, 'weregarurumon', 'anime Garurumon → WereGarurumon');
 ev('garurumon', { eggKind: 'ver2', battles: 15, wins: 12, winRate: 0.8, perfectEligible: true }, 'metalmamemon', 'Ver.2 Garurumon → MetalMamemon');
 

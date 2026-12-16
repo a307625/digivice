@@ -2915,6 +2915,8 @@
     octx.drawImage(cw,0,0,out.width,out.height);
     return out;
   }
+  if (SPRITES.greymon && !SPRITES.greymon_anime) SPRITES.greymon_anime = SPRITES.greymon;
+  if (SPRITES.garurumon && !SPRITES.garurumon_anime) SPRITES.garurumon_anime = SPRITES.garurumon;
   var api={ SPRITES:SPRITES, renderToImageData:renderToImageData, decodeIndex:decodeIndex };
   if (typeof module!=='undefined' && module.exports) module.exports=api;
   root.SpriteAtlas=api;

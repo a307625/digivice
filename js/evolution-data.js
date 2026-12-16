@@ -95,6 +95,8 @@
     pinochimon: { id: "pinochimon", version: 5, stage: "mega", nameZh: "木偶獸", nameEn: "Pinochimon", lifespanMin: 5760, weight: 22, canBattle: true, trainCounts: "success", rank: "M", tribe: null, egg: "ver5" },
     omegamon_alters: { id: "omegamon_alters", version: 0, stage: "super", nameZh: "奧米加獸 Alter-S", nameEn: "Omegamon Alter-S", lifespanMin: 5760, weight: 50, canBattle: true, trainCounts: "success", rank: "X", tribe: null, egg: "jogress" },
     lasttyranomon: { id: "lasttyranomon", version: 0, stage: "super", nameZh: "終極巨龍獸", nameEn: "LastTyranomon", lifespanMin: 5760, weight: 52, canBattle: true, trainCounts: "success", rank: "X", tribe: null, egg: "jogress" },
+    greymon_anime: { id: "greymon_anime", version: "special", stage: "champion", nameZh: "暴龍獸 (太一)", nameEn: "Taichi's Greymon", lifespanMin: 4320, weight: 30, canBattle: true, trainCounts: "success", rank: "S", tribe: "A", egg: "anime_agumon" },
+    garurumon_anime: { id: "garurumon_anime", version: "special", stage: "champion", nameZh: "加魯魯獸 (阿和)", nameEn: "Yamato's Garurumon", lifespanMin: 4320, weight: 30, canBattle: true, trainCounts: "success", rank: "A", tribe: "A", egg: "anime_gabumon" },
     metalgreymon_va: { id: "metalgreymon_va", version: "special", stage: "ultimate", nameZh: "機械暴龍獸 (疫苗種)", nameEn: "MetalGreymon (Vaccine)", lifespanMin: 2880, weight: 40, canBattle: true, trainCounts: "success", rank: "S", tribe: "A", egg: "anime_agumon" },
     weregarurumon: { id: "weregarurumon", version: "special", stage: "ultimate", nameZh: "獸人加魯魯獸", nameEn: "WereGarurumon", lifespanMin: 2880, weight: 35, canBattle: true, trainCounts: "success", rank: "S", tribe: "A", egg: "anime_gabumon" },
     wargreymon: { id: "wargreymon", version: "special", stage: "mega", nameZh: "戰鬥暴龍獸", nameEn: "WarGreymon", lifespanMin: 5760, weight: 42, canBattle: true, trainCounts: "success", rank: "M", tribe: "A", egg: "anime_agumon" },
@@ -208,7 +210,7 @@
       { to: "gizamon", leftover: false, stay: false, calls: [4, null] },
     ],
     agumon: [
-      { to: "greymon", leftover: false, stay: false, eggKind: "anime_agumon" },
+      { to: "greymon_anime", leftover: false, stay: false, eggKind: "anime_agumon" },
       { to: "greymon", leftover: false, stay: false, calls: [0, 3], train: [32, null] },
       { to: "devimon", leftover: false, stay: false, calls: [0, 3], train: [0, 31] },
       { to: "tyranomon", leftover: false, stay: false, calls: [4, null], train: [5, 15], overfeed: [3, null], sleepDist: [0, 4] },
@@ -223,7 +225,7 @@
       { to: "numemon", leftover: true, stay: false },
     ],
     gabumon: [
-      { to: "garurumon", leftover: false, stay: false, eggKind: "anime_gabumon" },
+      { to: "garurumon_anime", leftover: false, stay: false, eggKind: "anime_gabumon" },
       { to: "kabuterimon", leftover: false, stay: false, calls: [0, 3], train: [48, null] },
       { to: "angemon", leftover: false, stay: false, calls: [0, 3], train: [0, 47] },
       { to: "garurumon", leftover: false, stay: false, calls: [4, null], train: [5, 31], overfeed: [3, null], sleepDist: [0, 4] },
@@ -476,6 +478,14 @@
       { to: "pinochimon", leftover: false, stay: false, calls: [0, 2] },
       { to: null, leftover: true, stay: true, reason: "mega-requirements-not-met" },
     ],
+    greymon_anime: [
+      { to: "metalgreymon_va", leftover: false, stay: false, perfectRoll: true },
+      { to: null, leftover: true, stay: true, reason: "ultimate-requirements-not-met" },
+    ],
+    garurumon_anime: [
+      { to: "weregarurumon", leftover: false, stay: false, perfectRoll: true },
+      { to: null, leftover: true, stay: true, reason: "ultimate-requirements-not-met" },
+    ],
     metalgreymon_va: [
       { to: "wargreymon", leftover: false, stay: false, calls: [0, 2] },
       { to: null, leftover: true, stay: true, reason: "mega-requirements-not-met" },
@@ -642,8 +652,8 @@
     dra_blue: { nameZh: "龍仔獸藍蛋／斬龍（20th特殊）", nameEn: "Slayerdra Digitama (20th special, black egg)", eggId: "egg_dra_blue", hatch: "petitmon", unlock: "圖鑑登錄 5 體以上", line: ["petitmon", "babydmon", "dracomon", "coredramon_blue", "wingdramon", "slayerdramon"], note: "官方為黑蛋。翔龍獸在育成ミス 3–4 且對戰 100 場以上時可變戰鬥暴龍獸（日本版僅後發三色；海外／NEW WAVE 全色可進化）。" },
     dra_green: { nameZh: "龍仔獸綠蛋／破壞龍（20th特殊）", nameEn: "Breakdra Digitama (20th special, white egg)", eggId: "egg_dra_green", hatch: "petitmon", unlock: "圖鑑登錄 25 體以上", line: ["petitmon", "babydmon", "dracomon", "coredramon_green", "groundramon", "breakdramon"], note: "官方為白蛋。地龍獸在育成ミス 3–4 且對戰 100 場以上時可變鋼鐵加魯魯獸（日本版僅後發三色）。" },
     doru: { nameZh: "多路數碼蛋（20th特殊）", nameEn: "Doru Digitama (20th special)", eggId: "egg_doru", hatch: "dodomon", unlock: "WAVE1（棕／灰）與 WAVE2（α／茲巴／奧米加）通信", line: ["dodomon", "dorimon", "dorumon", "dorugamon", "doruguremon", "alphamon"], note: "兩台成功連線後雙方解鎖。" },
-    anime_agumon: { nameZh: "動畫亞古獸數碼蛋（20th限定）", nameEn: "Anime Agumon Digitama (20th exclusive)", eggId: "egg_anime_agumon", hatch: "botamon", unlock: "與 5 個不同訓練師名稱的 20th 通信", line: ["botamon", "koromon", "agumon", "greymon", "metalgreymon_va", "wargreymon"], note: "官方 Ver.1 究極體為電光暴龍獸，不是戰鬥暴龍獸。此蛋為線性路線（條件無）。" },
-    anime_gabumon: { nameZh: "動畫加布獸數碼蛋（20th限定）", nameEn: "Anime Gabumon Digitama (20th exclusive)", eggId: "egg_anime_gabumon", hatch: "punimon", unlock: "與 5 個不同訓練師名稱的 20th 通信", line: ["punimon", "tsunomon", "gabumon", "garurumon", "weregarurumon", "metalgarurumon"], note: "官方 Ver.2 從鋼鐵豆豆獸進化的究極體是偃月加魯魯獸，不是鋼鐵加魯魯獸。" },
+    anime_agumon: { nameZh: "動畫亞古獸數碼蛋（20th限定）", nameEn: "Anime Agumon Digitama (20th exclusive)", eggId: "egg_anime_agumon", hatch: "botamon", unlock: "與 5 個不同訓練師名稱的 20th 通信", line: ["botamon", "koromon", "agumon", "greymon_anime", "metalgreymon_va", "wargreymon"], note: "官方 Ver.1 究極體為電光暴龍獸，不是戰鬥暴龍獸。此蛋為線性路線（條件無）。" },
+    anime_gabumon: { nameZh: "動畫加布獸數碼蛋（20th限定）", nameEn: "Anime Gabumon Digitama (20th exclusive)", eggId: "egg_anime_gabumon", hatch: "punimon", unlock: "與 5 個不同訓練師名稱的 20th 通信", line: ["punimon", "tsunomon", "gabumon", "garurumon_anime", "weregarurumon", "metalgarurumon"], note: "官方 Ver.2 從鋼鐵豆豆獸進化的究極體是偃月加魯魯獸，不是鋼鐵加魯魯獸。" },
     corona: { nameZh: "日冕數碼蛋（20th限定）", nameEn: "Corona Digitama (20th exclusive)", eggId: "egg_corona", hatch: "pichimon", unlock: "與 5 個不同訓練師名稱的 20th 通信", line: ["pichimon", "pukamon", "coronamon", "firamon", "flaremon", "apollomon"], note: "奧米加獸配色機限定蛋。與露娜蛋共享比基獸／布加獸。" },
     luna: { nameZh: "露娜數碼蛋（20th限定）", nameEn: "Luna Digitama (20th exclusive)", eggId: "egg_luna", hatch: "pichimon", unlock: "與 5 個不同訓練師名稱的 20th 通信", line: ["pichimon", "pukamon", "lunamon", "lekismon", "crescemon", "dianamon"], note: "阿爾法獸配色機限定蛋。" },
     meicoo: { nameZh: "梅可可數碼蛋（20th限定）", nameEn: "Meicoo Digitama (20th exclusive)", eggId: "egg_meicoo", hatch: "yukimibotamon", unlock: "與 5 個不同訓練師名稱的 20th 通信", line: ["yukimibotamon", "nyaromon", "plotmon", "meicoomon", "meicrackmon", "rasielmon"], note: "茲巴獸配色機限定蛋。完全體 Mega 為拉結爾獸（Rasielmon），不是病毒種的 Raguelmon。" }
@@ -750,6 +760,8 @@
     extyranomon: { lifespanMin:6240, lifespanMax:6720, lifespanSource:"humulos-108h-eric-v101-±4h", sleepStart:21, sleepEnd:9, sleepSource:"nhoko", cycleMin:73, cycleSource:"nhoko", satiety:24, satietySource:"nhoko", weight:40, weightSource:"nhoko", dpMax:50, dpSource:"nhoko-体力", injuryBase:0, injurySource:"firmware-slot", healDoses:1, healSource:"nhoko", slot:"L", megaAwakeMin:2880, megaAwakeSource:"DM20" }
   };
   /* Anime exclusive Perfects copy 1997 counterparts (labelled). */
+  CARE.greymon_anime = Object.assign({}, CARE.greymon, { lifespanSource:"counterpart-greymon" });
+  CARE.garurumon_anime = Object.assign({}, CARE.garurumon, { lifespanSource:"counterpart-garurumon" });
   CARE.metalgreymon_va = Object.assign({}, CARE.metalgreymon, { lifespanSource:"counterpart-metalgreymon" });
   CARE.weregarurumon = Object.assign({}, CARE.metalmamemon, { lifespanSource:"counterpart-metalmamemon-slot-K", slot:"K" });
 
