@@ -60,8 +60,13 @@ check(uiSrc.includes("var tg = train.guard; train.guard = train.shooter; train.s
 check(dm20UiSrc.includes("blitMon(guardId, fx(0), fy(0) + guardDy, H.MON, guardFr, true)") &&
       dm20UiSrc.includes("blitMon(shotId, fx(16), fy(0) + shotDy, H.MON, shotFr, false)"),
   'drawDm20Tag faces guard and shooter toward each other');
-check(dm20UiSrc.indexOf("drawWallTier(0);\n      blitMon") < dm20UiSrc.indexOf("drawPowerBar(fx(15)"),
-  'drawDm20Wall draws wall before power bar so the meter is visible');
+check(dm20UiSrc.includes("blitMon(H.state.mon, fx(16), fy(0) + dy, H.MON, face, false)") &&
+      dm20UiSrc.includes("drawPowerBar(fx(4), H.train.presses, 13)") &&
+      dm20UiSrc.includes("drawBang(fx(12), fy(1))") &&
+      dm20UiSrc.includes("fx(12) + (fx(4) - fx(12)) * u, fy(4), H.ITEM, false"),
+  'drawDm20Wall matches real DM20 hardware: wall/meter left, ! clear at x=12, mon right, shot flies left unflipped');
+check(dm20UiSrc.includes("blitItem(shotNm, fx(sx), fy(atkY), H.ITEM, false)"),
+  'drawDm20Tag fires left-facing projectile unflipped when shooting right-to-left');
 
 console.log(`DM20 parity fixes test: ${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

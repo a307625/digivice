@@ -75,13 +75,14 @@
 
   function drawWallTier(tier) {
     // 0 untouched, 1 half-broken, 2 wrecked, 3 destroyed (NHOKO Ver.20th table).
-    if (tier >= 3) { blitItem('hit', fx(16), fy(0), H.ITEM); return; }
+    // Real DM20 hardware places the wall on the left (x=0) and Digimon on the right (x=16).
+    if (tier >= 3) { blitItem('hit', fx(0), fy(0), H.ITEM); return; }
     var keepRows = tier === 2 ? 5 : tier === 1 ? 10 : 16;
     H.ctx.save();
     H.ctx.beginPath();
-    H.ctx.rect(fx(16), fy(16 - keepRows), 16 * H.DOT, keepRows * H.DOT);
+    H.ctx.rect(fx(0), fy(16 - keepRows), 16 * H.DOT, keepRows * H.DOT);
     H.ctx.clip();
-    blitItem('wall', fx(16), fy(0), H.ITEM);
+    blitItem('wall', fx(0), fy(0), H.ITEM);
     H.ctx.restore();
   }
 
@@ -89,33 +90,33 @@
     var I = items();
     var now = Date.now();
     if (H.train.phase === 'ready') {
-      blitMon(H.state.mon, fx(0), fy(0), H.MON, (animTick() % 2) ? 'idle1' : 'idle0', true);
       drawWallTier(0);
+      blitMon(H.state.mon, fx(16), fy(0), H.MON, (animTick() % 2) ? 'idle1' : 'idle0', false);
       return;
     }
     if (H.train.phase === 'go') {
-      drawWallTier(0);
-      blitMon(H.state.mon, fx(0), fy(0), H.MON, (animTick() % 2) ? 'train1' : 'train0', true);
+      if ((H.train.presses || 0) === 0) drawWallTier(0);
+      else drawPowerBar(fx(4), H.train.presses, 13);
+      blitMon(H.state.mon, fx(16), fy(0), H.MON, (animTick() % 2) ? 'train1' : 'train0', false);
       drawBang(fx(12), fy(1));
-      drawPowerBar(fx(15), H.train.presses, 13);
       return;
     }
-    // result: shot flies (0-500ms), burst flashes on impact (500-950ms),
-    // then damaged wall stays or disappears on tier 3 (消滅).
+    // result: shot flies right-to-left (0-500ms, attack-dots face left when flip=false),
+    // burst flashes on impact (500-950ms), then damaged wall stays or disappears on tier 3 (消滅).
     var dt = Math.max(0, now - H.train.doneAt);
     var u = Math.min(1, dt / 500);
     var burstOn = dt >= 500 && dt < 950 && (Math.floor((dt - 500) / 110) % 2 === 0);
     var face = u < 1 ? 'attack' : (H.train.tier >= 2 ? 'happy' : ((animTick() % 2) ? 'angry' : 'idle0'));
     var dy = (face === 'happy' && (animTick() % 2) === 1) ? -H.DOT : 0;
-    blitMon(H.state.mon, fx(0), fy(0) + dy, H.MON, face, true);
+    blitMon(H.state.mon, fx(16), fy(0) + dy, H.MON, face, false);
     if (u < 1) {
-      blitItem(attackItem(H.state.mon, H.train.tier >= 2 ? 'strong' : 'weak'), fx(12) + (fx(20) - fx(12)) * u, fy(4), H.ITEM, false);
       drawWallTier(0);
+      blitItem(attackItem(H.state.mon, H.train.tier >= 2 ? 'strong' : 'weak'), fx(12) + (fx(4) - fx(12)) * u, fy(4), H.ITEM, false);
     } else if (H.train.tier >= 3) {
-      if (burstOn) blitItem('hit', fx(16), fy(0), H.ITEM);
+      if (burstOn) blitItem('hit', fx(0), fy(0), H.ITEM);
     } else {
       drawWallTier(H.train.tier);
-      if (burstOn && H.train.tier > 0) blitItem('hit', fx(16), fy(0), H.ITEM);
+      if (burstOn) blitItem('hit', fx(0), fy(0), H.ITEM);
     }
   }
 
@@ -156,7 +157,7 @@
       H.ctx.fillRect(fx(13), fy(shdY + 1), H.DOT, 6 * H.DOT);
       var sx = 16 - 8 * u;
       var shotNm = attackItem(shotId, 'weak');
-      blitItem(shotNm, fx(sx), fy(atkY), H.ITEM, shotNm !== 'poop97');
+      blitItem(shotNm, fx(sx), fy(atkY), H.ITEM, false);
     } else if (!H.train.done && ph === 'result') {
       if (H.train.lastHit) {
         if (Math.floor((Date.now() - (H.train.phaseAt || 0)) / 95) % 2 === 0) {
