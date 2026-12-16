@@ -97,4 +97,44 @@ for (const id of bosses) {
   ok(w && global.VpetItems.ITEMS[w], `Colosseum boss ${id} weak (${w})`);
 }
 
+// 4. Verify 25th Anniversary Digital Monster COLOR sprites (44/45 DM20 dots + 87 total)
+const CHARS = '0123456789abcdefghijklmnopqrstuvwxyz';
+const dm20Used = new Set();
+for (const [id, rec] of Object.entries(Atk.BY)) {
+  if (rec.dm20) dm20Used.add(rec.dm20);
+  if (rec.dm20Weak) dm20Used.add(rec.dm20Weak);
+}
+let dm20Colored = 0;
+for (const dot of dm20Used) {
+  const it = global.VpetItems.ITEMS['atk_' + dot];
+  ok(it && it.w === 8 && it.h === 8, `DM20 dot ${dot} registered as 8x8`);
+  if (dot !== 'shot') {
+    eq(it.src, 'official-dmc-color', `DM20 dot ${dot} uses official DMC color sprite`);
+    dm20Colored++;
+  }
+  const rows = it.frames.idle0;
+  eq(rows.length, 8, `DM20 dot ${dot} has 8 rows`);
+  for (const r of rows) {
+    eq(r.length, 8, `DM20 dot ${dot} row len 8`);
+    for (const ch of r) {
+      const idx = CHARS.indexOf(ch);
+      ok(idx >= 0 && idx < it.pal.length, `DM20 dot ${dot} palette index '${ch}' in range`);
+    }
+  }
+}
+eq(dm20Colored, 43, '43 of 44 DM20 attack dots use official DMC color sprites (only shot has no color counterpart)');
+
+let totalColored = 0;
+for (const dot of Object.keys(Atk.DOTS)) {
+  const it = global.VpetItems.ITEMS['atk_' + dot];
+  if (it && it.src === 'official-dmc-color') {
+    totalColored++;
+    for (const c of it.pal) {
+      ok(/^#[0-9a-f]{8}$/i.test(c), `dot ${dot} valid RGBA hex ${c}`);
+    }
+  }
+}
+eq(totalColored, 87, '87 total attack dots have official DMC color sprites');
+
 console.log(`DM20 attack dots test: ${passed} passed, 0 failed`);
+
