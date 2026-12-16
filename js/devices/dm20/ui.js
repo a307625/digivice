@@ -122,19 +122,38 @@
 
   function drawDm20Tag() {
     // Bandai: tag training sits both Digimon on the 32x16 glass (guard left,
-    // shooter right). Each of the 5 rounds has standoff -> flying shot -> hit/block.
+    // shooter right). Each of the 5 rounds has standoff -> flying shot -> hit/block,
+    // followed by the final "X VS Y" scoreboard before the result pose.
     var ph = H.train.phase || 'standoff';
-    var want = (H.train.pattern || 'A').charAt(Math.min(4, H.train.shot || 0));
-    var guardHigh = want === 'A';
+    var shotIdx = H.train.done ? 4 : Math.min(4, H.train.shot || 0);
+    var want = (H.train.pattern || 'A').charAt(shotIdx);
+    // If want === 'A', pressing A (high, y=0) hits because the guard is blocking LOW (y=8).
+    var shdY = (want === 'A') ? 8 : 0;
+    var atkY = (H.train.lastBtn === 'A') ? 0 : 8;
     var hop = (animTick() % 2) === 1;
     var guardId = H.train.guard || H.state.mon;
     var shotId = H.train.shooter || H.state.mon;
-    var guardFr = 'idle0', shotFr = 'idle0';
+
     if (H.train.done) {
-      guardFr = H.train.success ? 'hurt' : 'happy';
-      shotFr = H.train.success ? 'happy' : (hop ? 'angry' : 'idle0');
-    } else if (ph === 'shot') {
-      guardFr = guardHigh ? 'attack' : 'idle0';
+      var dtDone = Math.max(0, Date.now() - (H.train.doneAt || Date.now()));
+      if (dtDone >= 620) {
+        // Real DM20 hardware scoreboard: "<hits> VS <blocks>"
+        var hits = Math.min(5, Math.max(0, H.train.hits || 0));
+        var blocks = Math.max(0, 5 - hits);
+        blitItem('pet', fx(4), fy(0), H.ITEM);
+        blitItem('shot', fx(21), fy(0), H.ITEM);
+        blitItem('digit_' + hits, fx(4), fy(9), H.ITEM);
+        blitItem('letter_V', fx(11), fy(9), H.ITEM);
+        blitItem('letter_S', fx(16), fy(9), H.ITEM);
+        blitItem('digit_' + blocks, fx(23), fy(9), H.ITEM);
+        return;
+      }
+      ph = dtDone < 320 ? 'shot' : 'result';
+    }
+
+    var guardFr = 'idle0', shotFr = 'idle0';
+    if (ph === 'shot') {
+      guardFr = (shdY === 0) ? 'attack' : 'idle0';
       shotFr = 'attack';
     } else if (ph === 'result') {
       guardFr = H.train.lastHit ? 'hurt' : 'happy';
@@ -148,25 +167,25 @@
     var shotDy = (shotFr === 'happy' && hop) ? -H.DOT : 0;
     blitMon(guardId, fx(0), fy(0) + guardDy, H.MON, guardFr, true);
     blitMon(shotId, fx(16), fy(0) + shotDy, H.MON, shotFr, false);
-    if (!H.train.done && ph === 'shot') {
-      var u = Math.min(1, Math.max(0, (Date.now() - (H.train.phaseAt || Date.now())) / 360));
-      var atkY = (H.train.lastBtn === 'A') ? 0 : 8;
-      var shdY = guardHigh ? 0 : 8;
-      // Guard's shield bar on left side (x=13), flying shot from right (x=16 -> x=8)
+
+    if (ph === 'shot') {
+      var elapsed = H.train.done ? Math.max(0, Date.now() - (H.train.doneAt || Date.now())) : Math.max(0, Date.now() - (H.train.phaseAt || Date.now()));
+      var u = Math.min(1, elapsed / (H.train.done ? 320 : 360));
+      // Guard's shield bar on left side (x=13) at shdY (opposite row when hit, same row when blocked)
       H.ctx.fillStyle = H.INK;
       H.ctx.fillRect(fx(13), fy(shdY + 1), H.DOT, 6 * H.DOT);
       var sx = 16 - 8 * u;
       var shotNm = attackItem(shotId, 'weak');
       blitItem(shotNm, fx(sx), fy(atkY), H.ITEM, false);
-    } else if (!H.train.done && ph === 'result') {
+    } else if (ph === 'result') {
       if (H.train.lastHit) {
-        if (Math.floor((Date.now() - (H.train.phaseAt || 0)) / 95) % 2 === 0) {
-          blitItem('hit', fx(4), fy(H.train.lastBtn === 'A' ? 0 : 8), H.ITEM);
+        var rElapsed = H.train.done ? Math.max(0, Date.now() - (H.train.doneAt || Date.now()) - 320) : Math.max(0, Date.now() - (H.train.phaseAt || 0));
+        if (Math.floor(rElapsed / 95) % 2 === 0) {
+          blitItem('hit', fx(2), fy(atkY), H.ITEM);
         }
       } else {
-        var blkY = guardHigh ? 0 : 8;
         H.ctx.fillStyle = H.INK;
-        H.ctx.fillRect(fx(13), fy(blkY), 2 * H.DOT, 8 * H.DOT);
+        H.ctx.fillRect(fx(13), fy(shdY), 2 * H.DOT, 8 * H.DOT);
       }
     }
   }
@@ -522,6 +541,7 @@
       ? root.Engine.dm20TagTrainBoth(H.state, H.train.hits || 0)
       : root.Engine.finishDm20TagTraining(H.state, H.train.hits || 0);
     H.train.done = true;
+    H.train.doneAt = Date.now();
     H.train.success = !!(r && r.success);
     persist();
     scheduleTrainResultPose(H.train.success, DM20_RESULT_MS, 1500);

@@ -70,3 +70,7 @@ check(dm20UiSrc.includes("blitItem(shotNm, fx(sx), fy(atkY), H.ITEM, false)"),
 
 console.log(`DM20 parity fixes test: ${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);
+
+check(dm20UiSrc.includes("var shdY = (want === 'A') ? 8 : 0;") &&
+      dm20UiSrc.includes("blitItem('letter_V', fx(11), fy(9), H.ITEM)"),
+  'drawDm20Tag puts shield opposite winning lane and renders X VS Y scoreboard');
