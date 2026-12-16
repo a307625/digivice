@@ -27,11 +27,12 @@ check(JSON.stringify(B20.dm20TagShots(3, 9)) === '[12,8,6,8,12]', 'Humulos row (
 check(JSON.stringify(B20.dm20TagShots(3, 12)) === '[12,6,8,8,12]', 'Humulos row (3,12) preserved');
 check(JSON.stringify(B20.dm20TagShots(2, 12)) === '[8,12,8,8,8]', 'Humulos row (2,12) preserved');
 
+// v241 (pt347u): only the three Humulos rows are published. Other meter /
+// press pairs return null (no invented rows); resolveDm20 then uses the mash order.
 for (let m = 1; m <= 4; m++) {
   for (let p = 0; p <= 12; p += 3) {
-    const s = B20.dm20TagShots(m, p);
-    check(Array.isArray(s) && s.length === 5 && s.every(v => v >= 3 && v <= 12),
-      `dm20TagShots(${m}, ${p}) returns 5 valid Tag shots`);
+    if ((m === 3 && (p === 9 || p === 12)) || (m === 2 && p === 12)) continue;
+    check(B20.dm20TagShots(m, p) === null, `dm20TagShots(${m}, ${p}) is unpublished -> null`);
   }
 }
 

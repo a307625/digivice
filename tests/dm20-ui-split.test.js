@@ -137,7 +137,12 @@ console.log('5) training / charge / fight flow through a stub host');
     ok(log.some((l) => Array.isArray(l) && l[0] === 'pose' && l[2] === 1400 && l[3] === 1500), 'result pose scheduled 1400 / 1500 ms');
     U.startTag(host, 'gabumon', 'agumon');
     eq([vars.train.mode, vars.train.pattern, vars.train.guard], ['tag', 'ABABB', 'gabumon'], 'startTag session');
-    ['A', 'B', 'A', 'B', 'B'].forEach((b) => U.trainInput(host, b));
+    // v241: a press only counts in the standoff; let each round's shot and
+    // hit / block play out (360 + 380 ms) before the next press.
+    ['A', 'B', 'A', 'B', 'B'].forEach((b, i) => {
+      U.trainInput(host, b);
+      if (i < 4) { nowMs += 360; U.tickMinigame(host); nowMs += 380; U.tickMinigame(host); }
+    });
     ok(vars.train.shot === 5 && vars.train.hits === 5, 'tag chart hits counted, 5 shots end it');
     // charge
     log.length = 0; vars.state.dm20TagActive = false;

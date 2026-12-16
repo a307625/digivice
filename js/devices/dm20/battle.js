@@ -40,14 +40,14 @@
       var row = DM20_TAG_SHOTS[i];
       if (row.meter === meterFromBottom && row.presses === presses) return row.shots.slice();
     }
-    // Any other meter/press combination still fires 5 Tag-scaled shots against 30 HP.
-    var p = Math.max(0, Math.min(12, presses || 0));
-    var m = Math.max(1, Math.min(4, meterFromBottom || 1));
-    var base = 4 + Math.round((p / 12) * 4) + (m === 3 ? 2 : (m === 2 ? 1 : 0));
-    var lo = Math.max(3, base - 2);
-    var hi = Math.min(12, base + 2);
-    return [hi, base, lo, base, hi];
+    // v241: no invented rows. Other meter / press pairs are unpublished, so
+    // they return null and resolveDm20 falls back to the mash order (as before).
+    return null;
   }
+  /* gameomocha tag chart (photo, 2017): Weak 3, Strong 4, Double Weak 6,
+     Double Strong 8, Critical 12 pt. Humulos rows use only these values. */
+  var DM20_TAG_RANK = { 3: 'weak', 4: 'strong', 6: 'doubleWeak', 8: 'doubleStrong', 12: 'critical' };
+  function dm20TagRank(baseDmg) { return DM20_TAG_RANK[baseDmg] || null; }
   /* Humulos: max Strength adds +1 damage per shot in a single battle, or
      +2 per shot in a tag battle when BOTH Digimon are at max Strength. */
   function dm20ShotBonus(strength, tag, partnerStrength) {
@@ -173,7 +173,9 @@
           if (i === 0 && selfPat.firstMiss) chance = chance * 0.5;
           var hit = rng() < chance;
           if (hit) foeHp = Math.max(0, foeHp - selfShots[i]);
-          log.push({ side: 'self', dmg: selfShots[i], hit: hit, selfHp: selfHp, foeHp: foeHp });
+          var entry = { side: 'self', dmg: selfShots[i], hit: hit, selfHp: selfHp, foeHp: foeHp };
+          if (selfPat.order === 'tag') entry.rank = dm20TagRank(selfPat.shots[i]);
+          log.push(entry);
         }
         if (selfHp <= 0 || foeHp <= 0) break;
         if (i < foeShots.length) {
@@ -203,6 +205,8 @@
     chargeBoost: chargeBoost,
     DM20_TAG_SHOTS: DM20_TAG_SHOTS,
     dm20TagShots: dm20TagShots,
+    DM20_TAG_RANK: DM20_TAG_RANK,
+    dm20TagRank: dm20TagRank,
     dm20ShotBonus: dm20ShotBonus,
     applyDm20ShotBonus: applyDm20ShotBonus,
     DM20_POWER: DM20_POWER,

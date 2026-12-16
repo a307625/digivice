@@ -181,7 +181,9 @@
       if (H.train.lastHit) {
         var rElapsed = H.train.done ? Math.max(0, Date.now() - (H.train.doneAt || Date.now()) - 320) : Math.max(0, Date.now() - (H.train.phaseAt || 0));
         if (Math.floor(rElapsed / 95) % 2 === 0) {
-          blitItem('hit', fx(2), fy(atkY), H.ITEM);
+          // v241: the burst is 16 x 16, so it always sits on rows 0-15 of the
+          // guard's half (at fy(8) a low hit lost its bottom 8 rows).
+          blitItem('hit', fx(0), fy(0), H.ITEM);
         }
       } else {
         H.ctx.fillStyle = H.INK;
@@ -197,10 +199,35 @@
     }
   }
 
+  /* v241 tag charge: four 16-dot Digimon cannot share the 32-dot glass, so
+     each team takes turns in its own cell (fighter, then partner, 1 s each).
+     Your team stays in the left cell the whole time. The foe team shows in
+     the right cell (x = 16, fully on the glass) before the meter starts; while
+     the meter and the mash bar are up, that cell is left to them so nothing
+     is drawn over a Digimon or cut off at the edge. */
+  function tagTurn(a, b) {
+    if (!b) return a;
+    return (Math.floor(Date.now() / 1000) % 2) ? b : a;
+  }
+
   function drawCharge() {
     lcdBg();
     if (!H.state) return;
     var mashing = H.charge.phase === 'go' || H.charge.phase === 'meter';
+    if (H.charge.tag) {
+      var own = tagTurn(H.state.mon, H.charge.partner);
+      blitMon(own, fx(0), fy(0), H.MON, mashing ? ((animTick() % 2) ? 'train1' : 'train0') : 'idle0', true);
+      if (H.charge.phase === 'meter') {
+        drawMeterStops(fx(17), H.charge.meterIdx || 0);
+      } else if (H.charge.phase === 'go') {
+        drawBang(fx(13), fy(1));
+        drawPowerBar(fx(17), H.charge.presses, 12);
+      } else {
+        var foeNow = tagTurn(H.charge.foe, H.charge.foePartner);
+        if (foeNow) blitMon(foeNow, fx(16), fy(0), H.MON, 'idle0', false);
+      }
+      return;
+    }
     blitMon(H.state.mon, fx(0), fy(0), H.MON, mashing ? ((animTick() % 2) ? 'train1' : 'train0') : 'idle0', true);
     if (H.charge.tag && H.charge.phase === 'meter') {
       drawMeterStops(fx(17), H.charge.meterIdx || 0);
@@ -208,9 +235,7 @@
       drawBang(fx(13), fy(1));
       drawPowerBar(fx(17), H.charge.presses, H.charge.tag ? 12 : 11);
     }
-    if (H.charge.tag && H.charge.partner) blitMon(H.charge.partner, fx(0), fy(0), H.MON, mashing ? ((animTick() % 2) ? 'train0' : 'train1') : 'idle0', true);
     if (H.charge.foe) blitMon(H.charge.foe, fx(20), fy(0), H.MON, 'idle0', false);
-    if (H.charge.tag && H.charge.foePartner) blitMon(H.charge.foePartner, fx(24), fy(0), H.MON, 'idle0', false);
   }
 
   function drawHpTicks(x, y, hp, maxHp) {
@@ -253,36 +278,39 @@
     var foeTicks = hpMax > 10 ? Math.ceil((foeHp / hpMax) * barTicks) : foeHp;
     drawHpTicks(fx(0), fy(0), selfTicks, barTicks);
     drawHpTicks(fx(32 - barTicks), fy(0), foeTicks, barTicks);
-    var selfHits = 0, foeHits = 0;
-    for (var hi = 0; hi < done; hi++) {
-      if (log[hi] && log[hi].hit) {
-        if (log[hi].side === 'foe') selfHits++;
-        else foeHits++;
+    /* v241 tag battle: one Digimon per 16-dot cell (yours x = 0, the foe's
+       x = 16), never off the glass and never on top of each other. Each team
+       sends its fighter and partner in turn, by that team's own shot count
+       (1st, 3rd, 5th shot = fighter; 2nd, 4th = partner). The old swap on
+       hits taken had no source. */
+    var selfMon = self, foeMon = H.battleFx.foe;
+    if (H.battleFx.tag) {
+      var stepN = over ? log.length : idx + 1;
+      var selfShots = 0, foeShots = 0;
+      for (var si = 0; si < stepN && si < log.length; si++) {
+        if (log[si].side === 'self') selfShots++; else foeShots++;
       }
+      if (H.battleFx.tag && H.battleFx.partner && selfShots > 0 && (selfShots - 1) % 2 === 1) selfMon = H.battleFx.partner;
+      if (H.battleFx.tag && H.battleFx.foePartner && foeShots > 0 && (foeShots - 1) % 2 === 1) foeMon = H.battleFx.foePartner;
     }
-    if (H.battleFx.tag && H.battleFx.partner) {
-      var sLead = (selfHits % 2 === 1) ? H.battleFx.partner : self;
-      var sBack = (selfHits % 2 === 1) ? self : H.battleFx.partner;
-      blitMon(sBack, fx(-4), fy(0) + selfDy, H.MON, selfFr, true);
-      blitMon(sLead, fx(3), fy(0) + selfDy, H.MON, selfFr, true);
-    } else {
-      blitMon(self, fx(0), fy(0) + selfDy, H.MON, selfFr, true);
-    }
-    if (H.battleFx.tag && H.battleFx.foePartner) {
-      var fLead = (foeHits % 2 === 1) ? H.battleFx.foePartner : H.battleFx.foe;
-      var fBack = (foeHits % 2 === 1) ? H.battleFx.foe : H.battleFx.foePartner;
-      blitMon(fBack, fx(20), fy(0) + foeDy, H.MON, foeFr, false);
-      blitMon(fLead, fx(13), fy(0) + foeDy, H.MON, foeFr, false);
-    } else {
-      blitMon(H.battleFx.foe, fx(16), fy(0) + foeDy, H.MON, foeFr, false);
-    }
+    blitMon(selfMon, fx(0), fy(0) + selfDy, H.MON, selfFr, true);
+    blitMon(foeMon, fx(16), fy(0) + foeDy, H.MON, foeFr, false);
     if (cur && !over) {
       var fromRight = cur.side !== 'self';
       var u = landed ? 0.85 : 0.35;
-      var shooter = fromRight ? H.battleFx.foe : self;
-      var atkVar = (cur.dmg != null && cur.dmg <= 1) ? 'weak' : 'strong';
-      drawShot(fromRight, u, 6, shooter, atkVar);
-      if (cur.dmg >= 3) drawShot(fromRight, u * 0.65, 9, shooter, 'strong');
+      var shooter = fromRight ? foeMon : selfMon;
+      if (cur.rank) {
+        // v241: tag shots carry their attack rank (gameomocha tag chart:
+        // 3 Weak, 4 Strong, 6 Double Weak, 8 Double Strong, 12 Critical).
+        var rk = cur.rank;
+        var big = (rk === 'weak' || rk === 'doubleWeak') ? 'weak' : 'strong';
+        drawShot(fromRight, u, 6, shooter, big);
+        if (rk === 'doubleWeak' || rk === 'doubleStrong' || rk === 'critical') drawShot(fromRight, u * 0.65, 9, shooter, big);
+      } else {
+        var atkVar = (cur.dmg != null && cur.dmg <= 1) ? 'weak' : 'strong';
+        drawShot(fromRight, u, 6, shooter, atkVar);
+        if (cur.dmg >= 3) drawShot(fromRight, u * 0.65, 9, shooter, 'strong');
+      }
       if (landed && cur.hit) {
         var I2 = items();
         if (I2 && I2.drawNumber) I2.drawNumber(H.ctx, cur.dmg, fx(fromRight ? 6 : 18), fy(8), H.ITEM, 0);
@@ -565,7 +593,8 @@
     var shots = (tag && root.Battle.dm20TagShots) ? root.Battle.dm20TagShots(meter, presses) : null;
     var partner = tag ? tagPartner() : null;
     var bonus = root.Battle.dm20ShotBonus ? root.Battle.dm20ShotBonus(H.state.strength || 0, tag, partner ? (partner.strength || 0) : 0) : 0;
-    if (shots && bonus && root.Battle.applyDm20ShotBonus) shots = root.Battle.applyDm20ShotBonus(shots, bonus);
+    // v241: keep the base tag shots here. resolveDm20 adds the Strength bonus
+    // (it used to be added twice: here and again in resolveDm20).
     H.charge.on = false;
     H.charge.shots = shots;
     H.charge.shotBonus = bonus;
@@ -595,14 +624,11 @@
     H = host;
     var mode = H.train.mode || 'meter';
     if (mode === 'tag') {
-      // Humulos chart: A high, B low. Fast-forward any in-flight shot so rapid
-      // taps or headless tests advance through all 5 shots cleanly.
+      // Humulos chart: A high, B low. v241: a press only counts in the
+      // standoff; while the shot flies or the hit / block plays, presses are
+      // ignored (they used to skip the animation and answer the next round).
       if (btn !== 'A' && btn !== 'B') return;
-      if (H.train.phase === 'shot' || H.train.phase === 'result') {
-        H.train.shot = (H.train.shot || 0) + 1;
-        if (H.train.shot >= 5) { finishDm20Tag(); return; }
-        H.train.phase = 'standoff';
-      }
+      if (H.train.phase && H.train.phase !== 'standoff') return;
       var want = (H.train.pattern || '').charAt(H.train.shot || 0);
       var hit = (btn === want);
       if (hit) H.train.hits = (H.train.hits || 0) + 1;
