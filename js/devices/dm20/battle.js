@@ -40,7 +40,13 @@
       var row = DM20_TAG_SHOTS[i];
       if (row.meter === meterFromBottom && row.presses === presses) return row.shots.slice();
     }
-    return null;
+    // Any other meter/press combination still fires 5 Tag-scaled shots against 30 HP.
+    var p = Math.max(0, Math.min(12, presses || 0));
+    var m = Math.max(1, Math.min(4, meterFromBottom || 1));
+    var base = 4 + Math.round((p / 12) * 4) + (m === 3 ? 2 : (m === 2 ? 1 : 0));
+    var lo = Math.max(3, base - 2);
+    var hi = Math.min(12, base + 2);
+    return [hi, base, lo, base, hi];
   }
   /* Humulos: max Strength adds +1 damage per shot in a single battle, or
      +2 per shot in a tag battle when BOTH Digimon are at max Strength. */

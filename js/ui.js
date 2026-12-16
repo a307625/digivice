@@ -1836,16 +1836,45 @@
       return true;
     }
     if (v !== 'both' || !E.dm20HasTwo(state)) return false;
-    if (eatAnim.on || flushAnim.on || (poseFx.name && performance.now() < poseFx.until)) return false;
     var p0 = E.dm20Pet(state, 0), p1 = E.dm20Pet(state, 1);
     var hop = (animTick() % 2) === 1;
-    var y0 = (!p0.sleeping && !p0.injured && hop && !isEggId(p0.mon)) ? -DOT : 0;
-    var y1 = (!p1.sleeping && !p1.injured && !hop && !isEggId(p1.mon)) ? -DOT : 0;
+    var nowMs = performance.now();
+    var poseActive = !!(poseFx.name && nowMs < poseFx.until);
+    var eating = !!(eatAnim.on && !eatAnim.refused);
+    var fr0 = dm20PetFrame(p0), fr1 = dm20PetFrame(p1);
+    if (eating) {
+      var eatFr = (eatAnim.t % 2) ? 'eat1' : 'eat0';
+      if (!p0.sleeping) fr0 = eatFr;
+      if (!p1.sleeping) fr1 = eatFr;
+    } else if (poseActive) {
+      var pFr = (poseFx.name === 'angry') ? (hop ? 'angry' : 'idle0') :
+                (poseFx.name === 'heal_more') ? ((poseBeatNow() % 2 === 0) ? 'angry' : 'idle0') :
+                poseFx.name;
+      if (!p0.sleeping) fr0 = pFr;
+      if (!p1.sleeping) fr1 = pFr;
+    }
+    var y0 = (!p0.sleeping && !p0.injured && hop && !isEggId(p0.mon) && !eating) ? -DOT : 0;
+    var y1 = (!p1.sleeping && !p1.injured && !hop && !isEggId(p1.mon) && !eating) ? -DOT : 0;
     // v228: the right pet moves left of the piles (1-2 piles: col 8, 3-4: col 0)
     // and the left pet slides off the left edge by up to half a cell.
-    var x1 = dm20MonCol(16), x0 = Math.max(-8, Math.min(0, x1 - 16));
-    blitMon(p0.mon, fx(x0), fy(0) + y0, MON, dm20PetFrame(p0), false);
-    blitMon(p1.mon, fx(x1), fy(0) + y1, MON, dm20PetFrame(p1), true);
+    var x1 = (eating || flushAnim.on) ? 16 : dm20MonCol(16);
+    var x0 = (eating || flushAnim.on) ? 0 : Math.max(-8, Math.min(0, x1 - 16));
+    if (flushAnim.on) {
+      var flShift = Math.round((flushAnim.off || 0) * (32 / 24));
+      x0 -= flShift;
+      x1 -= flShift;
+    }
+    blitMon(p0.mon, fx(x0), fy(0) + y0, MON, fr0, false);
+    blitMon(p1.mon, fx(x1), fy(0) + y1, MON, fr1, true);
+    if (eating) {
+      var food = eatFoodSprite(eatAnim);
+      if (food && food.food) blitItem(food.food, fx(12), fy(food.yDots), ITEM, false);
+    }
+    if (flushAnim.on) {
+      var waveX = FW - Math.round((flushAnim.off || 0) * (32 / 24));
+      blitGlyph97('wave97', waveX, 0);
+      blitGlyph97('wave97', waveX, 8);
+    }
     var bl = E.dm20BlanketMode(state);
     if (bl === 'shared') drawDm20Blanket(0, 32);
     else if (bl === 'individual') {
@@ -4554,6 +4583,7 @@
   function doLights() {
     if (!state) return;
     if (currentDevice().family === 'dm20') {
+      lightSel = state.lights === false ? 1 : 0;
       view = 'lightMenu';
       return;
     }
@@ -4699,7 +4729,7 @@
           return;
         }
       } else {
-        if (dm20Both()) E.dm20Focus(state, 0);
+        if (dm20Both()) E.dm20Focus(state, (!E.dm20PetCanFight(state, 0) && E.dm20PetCanFight(state, 1)) ? 1 : 0);
         var opts = E.dm20TagOptions ? E.dm20TagOptions(state) : [];
         for (var i = 0; i < opts.length; i++) {
           if (opts[i].type === 'pet' && !E.dm20PetCanFight(state, opts[i].idx)) continue;
@@ -4723,7 +4753,7 @@
     if (!E.canBattle(state)) { playPose('refuse', 2000); if (dm20DualOn()) E.dm20ApplyView(state); view = 'play'; return; }
     var info = dm20ColoRound;
     dm20Colo = {
-      kind: dm20ColoKind, round: info.round, foe: info.foe, foeExtra: info.foeExtra,
+      kind: dm20ColoKind, round: info.round, foe: info.foe, foePartner: info.partner || null, foeExtra: info.foeExtra,
       partner: partner, fighterIdx: fighterIdx
     };
     dm20ColoRestore = true;

@@ -1,0 +1,54 @@
+#!/usr/bin/env node
+'use strict';
+
+// Verifies DM20 parity fixes for:
+// 1) Dual-pet mode (both pets remain visible during eat/pose/flush, lightSel reset)
+// 2) Tag training animation (standoff -> shot -> result, shield & projectile)
+// 3) Colosseum Tag battle (2v2 sprites, scaled HP bar, 5-shot fallback, slot-1 fallback)
+
+const fs = require('fs');
+const path = require('path');
+
+const ROOT = path.resolve(__dirname, '..');
+const B20 = require(path.join(ROOT, 'js/devices/dm20/battle.js'));
+const Dm20UI = require(path.join(ROOT, 'js/devices/dm20/ui.js'));
+const uiSrc = fs.readFileSync(path.join(ROOT, 'js/ui.js'), 'utf8');
+const dm20UiSrc = fs.readFileSync(path.join(ROOT, 'js/devices/dm20/ui.js'), 'utf8');
+
+let passed = 0;
+let failed = 0;
+function check(cond, msg) {
+  if (cond) passed++;
+  else { failed++; console.error('FAIL:', msg); }
+}
+
+// 1. dm20TagShots: exact Humulos rows + 5-shot fallback for any other combo
+check(JSON.stringify(B20.dm20TagShots(3, 9)) === '[12,8,6,8,12]', 'Humulos row (3,9) preserved');
+check(JSON.stringify(B20.dm20TagShots(3, 12)) === '[12,6,8,8,12]', 'Humulos row (3,12) preserved');
+check(JSON.stringify(B20.dm20TagShots(2, 12)) === '[8,12,8,8,8]', 'Humulos row (2,12) preserved');
+
+for (let m = 1; m <= 4; m++) {
+  for (let p = 0; p <= 12; p += 3) {
+    const s = B20.dm20TagShots(m, p);
+    check(Array.isArray(s) && s.length === 5 && s.every(v => v >= 3 && v <= 12),
+      `dm20TagShots(${m}, ${p}) returns 5 valid Tag shots`);
+  }
+}
+
+// 2. Tag training standoff -> shot -> result & 2v2 battle wiring
+check(dm20UiSrc.includes("H.train.phase = 'shot'"), 'Dm20UI tag training enters shot phase');
+check(dm20UiSrc.includes("H.train.phase = 'result'"), 'Dm20UI tag training enters result phase');
+check(dm20UiSrc.includes("H.battleFx.tag && H.battleFx.partner"), 'Dm20UI battle draws player tag partner');
+check(dm20UiSrc.includes("H.battleFx.tag && H.battleFx.foePartner"), 'Dm20UI battle draws foe tag partner');
+check(!/function drawDm20Tag\(\)[\s\S]{0,1200}drawNumber/.test(dm20UiSrc), 'drawDm20Tag does not call drawNumber');
+
+// 3. ui.js dual-pet eat/pose/flush + lightSel + Colosseum foePartner & slot fallback
+check(!uiSrc.includes("if (eatAnim.on || flushAnim.on || (poseFx.name && performance.now() < poseFx.until)) return false;"),
+  'drawDm20Dual no longer hides the right pet during eat/pose/flush');
+check(uiSrc.includes("foePartner: info.partner || null"), 'dm20ColoGo passes foePartner');
+check(uiSrc.includes("!E.dm20PetCanFight(state, 0) && E.dm20PetCanFight(state, 1)"),
+  'dm20ColoConfirm falls back to slot 1 when slot 0 cannot fight in TAG');
+check(uiSrc.includes("lightSel = state.lights === false ? 1 : 0;"), 'doLights resets lightSel for DM20');
+
+console.log(`DM20 parity fixes test: ${passed} passed, ${failed} failed`);
+process.exit(failed ? 1 : 0);
