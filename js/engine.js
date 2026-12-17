@@ -1312,6 +1312,11 @@
     if (state && state.dm20TagActive) {
       state.dm20TagRound = ((state.dm20TagRound || 0) + 1) % DM20_TAG_PATTERNS.length;
       state.dm20TagActive = false;
+      if (isDm20Dual(state) && DS) {
+        if (DS.slot(state, 0)) DS.slot(state, 0).dm20TagRound = state.dm20TagRound;
+        if (DS.slot(state, 1)) DS.slot(state, 1).dm20TagRound = state.dm20TagRound;
+        DS.sync(state);
+      }
     }
     if (state) state._trainSessionCounted = false;
     return { ok: true, train: state ? state.train : 0 };
@@ -1851,7 +1856,9 @@
   /* Tag training needs both pets on screen and both old enough. */
   function dm20CanTagTrain(state) {
     if (!dm20HasTwo(state) || state.activeView !== 'both') return false;
-    return canTrain(DS.petView(state, 0)) && canTrain(DS.petView(state, 1));
+    var p0 = DS.petView(state, 0), p1 = DS.petView(state, 1);
+    if (!p0 || !p1 || p0.sleeping || p1.sleeping) return false;
+    return canTrain(p0) && canTrain(p1);
   }
   /* 2-pet tag training result: BOTH pets get effort (+1 training, win or
      lose), strength on a win and the weight loss. A cancel never gets here. */

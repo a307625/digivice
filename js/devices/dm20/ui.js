@@ -90,13 +90,11 @@
     var I = items();
     var now = Date.now();
     if (H.train.phase === 'ready') {
-      drawWallTier(0);
       blitMon(H.state.mon, fx(16), fy(0), H.MON, (animTick() % 2) ? 'idle1' : 'idle0', false);
       return;
     }
     if (H.train.phase === 'go') {
-      if ((H.train.presses || 0) === 0) drawWallTier(0);
-      else drawPowerBar(fx(4), H.train.presses, 13);
+      drawPowerBar(fx(4), H.train.presses, 13);
       blitMon(H.state.mon, fx(16), fy(0), H.MON, (animTick() % 2) ? 'train1' : 'train0', false);
       drawBang(fx(12), fy(1));
       return;
@@ -120,6 +118,18 @@
     }
   }
 
+  /* Real DM20 tag training 8x8 ringed target/shield (matches hardware videos & Ver.1 shield). */
+  var DM20_TAG_SHIELD = [
+    '..####..',
+    '.#....#.',
+    '#..##..#',
+    '#.#..#.#',
+    '#.#..#.#',
+    '#..##..#',
+    '.#....#.',
+    '..####..'
+  ];
+
   function drawDm20Tag() {
     // Bandai: tag training sits both Digimon on the 32x16 glass (guard left,
     // shooter right). Each of the 5 rounds has standoff -> flying shot -> hit/block,
@@ -141,7 +151,7 @@
         var hits = Math.min(5, Math.max(0, H.train.hits || 0));
         var blocks = Math.max(0, 5 - hits);
         blitItem('pet', fx(4), fy(0), H.ITEM);
-        blitItem('shot', fx(21), fy(0), H.ITEM);
+        drawDots(DM20_TAG_SHIELD, 21, 0);
         blitItem('digit_' + hits, fx(4), fy(9), H.ITEM);
         blitItem('letter_V', fx(11), fy(9), H.ITEM);
         blitItem('letter_S', fx(16), fy(9), H.ITEM);
@@ -171,9 +181,8 @@
     if (ph === 'shot') {
       var elapsed = H.train.done ? Math.max(0, Date.now() - (H.train.doneAt || Date.now())) : Math.max(0, Date.now() - (H.train.phaseAt || Date.now()));
       var u = Math.min(1, elapsed / (H.train.done ? 320 : 360));
-      // Guard's shield bar on left side (x=13) at shdY (opposite row when hit, same row when blocked)
-      H.ctx.fillStyle = H.INK;
-      H.ctx.fillRect(fx(13), fy(shdY + 1), H.DOT, 6 * H.DOT);
+      // Guard's 8x8 ringed shield on left half (col 8) at shdY (opposite row when hit, same row when blocked)
+      drawDots(DM20_TAG_SHIELD, 8, shdY);
       var sx = 16 - 8 * u;
       var shotNm = attackItem(shotId, 'weak');
       blitItem(shotNm, fx(sx), fy(atkY), H.ITEM, false);
@@ -186,8 +195,7 @@
           blitItem('hit', fx(0), fy(0), H.ITEM);
         }
       } else {
-        H.ctx.fillStyle = H.INK;
-        H.ctx.fillRect(fx(13), fy(shdY), 2 * H.DOT, 8 * H.DOT);
+        drawDots(DM20_TAG_SHIELD, 8, shdY);
       }
     }
   }

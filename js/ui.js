@@ -5443,6 +5443,7 @@
         if (ver1CancelLocked()) return;
         if (!train.decided) window.Engine.cancelTraining(state);
       }
+      if (train && train.done) nextTrainGen();
       persist();
       view = 'play';
       return;
