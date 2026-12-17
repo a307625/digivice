@@ -1,12 +1,18 @@
 #!/usr/bin/env node
 'use strict';
 
-// Verifies DM20 Training hardware audit fixes against latest main (f31b05b):
-// 1) Single training: no wall drawn during ready/go; power bar always on left during go; wall appears on result.
-// 2) Tag training: official 8x8 ringed target/shield during shot/block AND top-right of X VS Y scoreboard.
-// 3) Tag training: blocked if either pet is sleeping in dual-pet 'both' view.
-// 4) Tag training: C-cancel in dual-pet mode syncs dm20TagRound across both slots.
-// 5) Single training: C on finished training result cancels pending pose timer (nextTrainGen).
+// Verifies 1-to-1 Bandai DM20 hardware training UI & layout against real hardware videos
+// (PQgFMuwkpow, hu5ibonk64E, 3ZHCI8jMrDI) on latest main (6e49e15):
+// 1) Single training ready/go: Digimon on right (x=16), B/W stacked power bar at x=8, no wall, no "!".
+// 2) Single training result 2-stage cut:
+//    - 0-360ms launch: Digimon on right fires shot (double stacked for tier>=2), no wall yet.
+//    - 360-720ms wall cut: Digimon gone, 8x16 brick wall alone on left (col 0), shot flies in from right.
+//    - 720-1100ms impact: alternates 7x7 diamond spark & 16x16 hit burst, no Digimon.
+//    - 1100ms+: damaged/rubble wall alone on left (col 0), no Digimon.
+// 3) Pure B/W drawPowerBar (5 dots wide, row-15 baseline + stacked bars, no translucent rgba).
+// 4) Tag training: official 8x8 ringed shield during shot/block AND top-right of X VS Y scoreboard
+//    (pet x=3, shield x=21, hits x=5, V x=11, S x=17, blocks x=23).
+// 5) Dual-pet sleeping guard, C-cancel dm20TagRound sync, and C-skip completed training pose timer.
 
 const fs = require('fs');
 const path = require('path');
@@ -41,44 +47,89 @@ function makeHost(extra) {
     drawBang: (x, y) => calls.push({ k: 'bang', x: x / DOT, y: y / DOT }),
     drawPowerBar: (x, p, full) => calls.push({ k: 'bar', x: x / DOT, p, full }),
     items: () => ({}), animTick: () => 0, lcdBg() {},
-    attackItem: () => 'atk_weak',
+    attackItem: (m, v) => 'atk_' + (v || 'weak'),
     state: { mon: 'agumon' }, train: {}, charge: {}, battleFx: {}
   }, extra || {});
   h.calls = calls;
   return h;
 }
 
-// 1. Single training ready/go/result wall & power bar
+const realNow = Date.now;
+function at(ms, fn) { Date.now = () => ms; try { return fn(); } finally { Date.now = realNow; } }
+
+// 1. Single training ready / go layout
 {
   const hReady = makeHost({ train: { mode: 'wall', phase: 'ready', presses: 0 } });
   Dm20UI.drawWall(hReady);
-  ok(!hReady.calls.some((c) => c.k === 'item' && c.n === 'wall'), '1a: ready phase does not draw wall');
+  ok(!hReady.calls.some((c) => c.k === 'dots' || (c.k === 'item' && c.n === 'wall')), '1a: ready phase does not draw wall');
   ok(hReady.calls.some((c) => c.k === 'mon' && c.x === 16 && c.flip === false), '1b: ready puts Digimon on right facing left');
 
-  const hGo0 = makeHost({ train: { mode: 'wall', phase: 'go', presses: 0 } });
-  Dm20UI.drawWall(hGo0);
-  ok(!hGo0.calls.some((c) => c.k === 'item' && c.n === 'wall'), '1c: go phase (0 presses) does not draw wall');
-  ok(hGo0.calls.some((c) => c.k === 'bar' && c.x === 4), '1d: go phase (0 presses) draws power bar on left');
-  ok(hGo0.calls.some((c) => c.k === 'bang' && c.x === 12), '1e: go phase draws ! clear of Digimon');
-
-  const hRes = makeHost({ train: { mode: 'wall', phase: 'result', done: true, doneAt: Date.now() - 100, tier: 3 } });
-  Dm20UI.drawWall(hRes);
-  ok(hRes.calls.some((c) => c.k === 'item' && c.n === 'wall' && c.x === 0), '1f: result phase draws wall on left');
+  const hGo = makeHost({ train: { mode: 'wall', phase: 'go', presses: 5 } });
+  Dm20UI.drawWall(hGo);
+  ok(!hGo.calls.some((c) => c.k === 'dots' || (c.k === 'item' && c.n === 'wall')), '1c: go phase does not draw wall');
+  ok(hGo.calls.some((c) => c.k === 'bar' && c.x === 8), '1d: go phase draws stacked power bar beside Digimon at x=8');
+  ok(!hGo.calls.some((c) => c.k === 'bang'), '1e: go phase has no "!" during wall mashing (matches hardware videos)');
 }
 
-// 2. Tag training official 8x8 ringed shield on shot, block, and scoreboard
+// 2. Single training 2-stage result cut (Launch -> Wall Impact -> Explosion -> Rubble)
+{
+  const t0 = 10000;
+  // Launch cut (dt = 100ms): Digimon right, double strong shot, no wall yet
+  const hLaunch = makeHost({ train: { mode: 'wall', phase: 'result', done: true, doneAt: t0, tier: 3 } });
+  at(t0 + 100, () => Dm20UI.drawWall(hLaunch));
+  ok(hLaunch.calls.some((c) => c.k === 'mon' && c.x === 16 && c.fr === 'attack'), '2a: launch cut keeps Digimon on right in attack pose');
+  ok(!hLaunch.calls.some((c) => c.k === 'dots'), '2b: launch cut does not draw wall yet');
+  ok(hLaunch.calls.filter((c) => c.k === 'item' && c.n === 'atk_strong').length === 2, '2c: tier 2-3 fires double stacked strong blast');
+
+  // Wall incoming cut (dt = 500ms): NO Digimon, 8x16 brick wall on left (col 0), shot flying in
+  const hWall = makeHost({ train: { mode: 'wall', phase: 'result', done: true, doneAt: t0, tier: 3 } });
+  at(t0 + 500, () => Dm20UI.drawWall(hWall));
+  ok(!hWall.calls.some((c) => c.k === 'mon'), '2d: wall cut removes Digimon (camera pans to wall)');
+  ok(hWall.calls.some((c) => c.k === 'dots' && c.col === 0 && c.row === 0 && c.rows.length === 16 && c.rows[0].length === 8), '2e: wall cut draws 8x16 brick wall at col 0');
+  ok(hWall.calls.filter((c) => c.k === 'item' && c.n === 'atk_strong').length === 2, '2f: double blast flies in across wall screen');
+
+  // Impact cut (dt = 750ms -> spark, dt = 850ms -> hit)
+  const hSpark = makeHost({ train: { mode: 'wall', phase: 'result', done: true, doneAt: t0, tier: 3 } });
+  at(t0 + 750, () => Dm20UI.drawWall(hSpark));
+  ok(!hSpark.calls.some((c) => c.k === 'mon'), '2g: impact cut has no Digimon');
+  ok(hSpark.calls.some((c) => c.k === 'dots' && c.col === 4 && c.row === 4 && c.rows.length === 7), '2h: impact alternates 7x7 diamond spark');
+
+  const hHit = makeHost({ train: { mode: 'wall', phase: 'result', done: true, doneAt: t0, tier: 3 } });
+  at(t0 + 850, () => Dm20UI.drawWall(hHit));
+  ok(hHit.calls.some((c) => c.k === 'item' && c.n === 'hit' && c.x === 0 && c.y === 0), '2i: impact alternates 16x16 hit burst at (0,0)');
+
+  // After-damage wall cut (dt = 1200ms): rubble alone on left, no Digimon
+  const hRubble = makeHost({ train: { mode: 'wall', phase: 'result', done: true, doneAt: t0, tier: 2 } });
+  at(t0 + 1200, () => Dm20UI.drawWall(hRubble));
+  ok(!hRubble.calls.some((c) => c.k === 'mon'), '2j: post-impact rubble screen has no Digimon');
+  ok(hRubble.calls.some((c) => c.k === 'dots' && c.col === 0 && c.row === 0 && c.rows.length === 16), '2k: post-impact draws damaged wall tier at col 0');
+}
+
+// 3. Pure B/W drawPowerBar in js/ui.js
+{
+  const uiSrc = fs.readFileSync(path.join(ROOT, 'js/ui.js'), 'utf8');
+  const barFn = (uiSrc.match(/function drawPowerBar\([\s\S]*?\n  \}/) || [''])[0];
+  ok(!/rgba\(/.test(barFn), '3a: drawPowerBar uses pure B/W INK with no translucent rgba background');
+  ok(/5 \* DOT/.test(barFn) && /fy\(15\)/.test(barFn), '3b: drawPowerBar draws 5-dot wide stacked bar with row-15 baseline');
+}
+
+// 4. Tag training official 8x8 ringed shield & scoreboard spacing
 {
   const hShot = makeHost({ train: { mode: 'tag', pattern: 'ABABB', shot: 0, phase: 'shot', phaseAt: Date.now(), lastBtn: 'A', lastHit: true, guard: 'gabumon', shooter: 'agumon' } });
   Dm20UI.drawTag(hShot);
-  ok(hShot.calls.some((c) => c.k === 'dots' && c.col === 8 && c.row === 8 && c.rows.length === 8), '2a: tag shot draws 8x8 ringed shield on guard opposite row');
+  ok(hShot.calls.some((c) => c.k === 'dots' && c.col === 8 && c.row === 8 && c.rows.length === 8), '4a: tag shot draws 8x8 ringed shield on guard opposite row');
 
   const hScore = makeHost({ train: { mode: 'tag', pattern: 'ABABB', shot: 5, hits: 3, done: true, doneAt: Date.now() - 1000, guard: 'gabumon', shooter: 'agumon' } });
   Dm20UI.drawTag(hScore);
-  ok(hScore.calls.some((c) => c.k === 'dots' && c.col === 21 && c.row === 0 && c.rows.length === 8), '2b: scoreboard top-right draws 8x8 ringed shield');
-  ok(!hScore.calls.some((c) => c.k === 'item' && c.n === 'shot'), '2c: scoreboard no longer uses missile shot icon');
+  ok(hScore.calls.some((c) => c.k === 'item' && c.n === 'pet' && c.x === 3 && c.y === 0), '4b: scoreboard top-left draws pet icon at x=3');
+  ok(hScore.calls.some((c) => c.k === 'dots' && c.col === 21 && c.row === 0 && c.rows.length === 8), '4c: scoreboard top-right draws 8x8 ringed shield at x=21');
+  ok(hScore.calls.some((c) => c.k === 'item' && c.n === 'digit_3' && c.x === 5 && c.y === 9), '4d: scoreboard hits digit centered at x=5');
+  ok(hScore.calls.some((c) => c.k === 'item' && c.n === 'letter_V' && c.x === 11) &&
+     hScore.calls.some((c) => c.k === 'item' && c.n === 'letter_S' && c.x === 17), '4e: scoreboard VS spaced cleanly at x=11, 17');
+  ok(!hScore.calls.some((c) => c.k === 'item' && c.n === 'shot'), '4f: scoreboard no longer uses missile shot icon');
 }
 
-// 3 & 4. Dual-pet sleeping guard & C-cancel tag round sync
+// 5. Dual-pet sleeping guard, C-cancel tag round sync, C-skip completed pose
 {
   const s = Engine.defaultState(1, 'zuba');
   s.mon = 'agumon';
@@ -87,7 +138,7 @@ function makeHost(extra) {
   Engine.migrateState(s);
   s.secondEggUnlocked = true;
   const h = Engine.dm20HatchSecond(s, 2, null);
-  ok(h && h.ok, '3_setup: hatch second egg succeeds');
+  ok(h && h.ok, '5_setup: hatch second egg succeeds');
   Engine.dm20WithPet(s, 1, (p) => {
     p.mon = 'gabumon';
     p.sleeping = false;
@@ -95,10 +146,10 @@ function makeHost(extra) {
     Engine.applySpeciesCare(p, { setWeight: true });
   });
   s.activeView = 'both';
-  ok(Engine.dm20CanTagTrain(s) === true, '3a: two awake rookies can tag train');
+  ok(Engine.dm20CanTagTrain(s) === true, '5a: two awake rookies can tag train');
 
   s.slots[1].sleeping = true;
-  ok(Engine.dm20CanTagTrain(s) === false, '3b: cannot tag train when partner is sleeping');
+  ok(Engine.dm20CanTagTrain(s) === false, '5b: cannot tag train when partner is sleeping');
   s.slots[1].sleeping = false;
 
   s.dm20TagActive = true;
@@ -107,14 +158,11 @@ function makeHost(extra) {
   s.slots[1].dm20TagRound = 2;
   Engine.cancelTraining(s);
   ok(s.dm20TagRound === 3 && s.slots[0].dm20TagRound === 3 && s.slots[1].dm20TagRound === 3,
-    '4: C-cancel advances and syncs dm20TagRound to both slots');
-}
+    '5c: C-cancel advances and syncs dm20TagRound to both slots');
 
-// 5. C on finished training cancels pending pose timer
-{
   const uiSrc = fs.readFileSync(path.join(ROOT, 'js/ui.js'), 'utf8');
   ok(/if \(view === 'train'\) \{[\s\S]{0,260}if \(train && train\.done\) nextTrainGen\(\);/.test(uiSrc),
-    '5: C on completed training calls nextTrainGen() to cancel pending pose timer');
+    '5d: C on completed training calls nextTrainGen() to cancel pending pose timer');
 }
 
 console.log(`DM20 training audit test: ${passed} passed, ${failed} failed`);

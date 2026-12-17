@@ -73,49 +73,151 @@
   ];
 
 
+  /* Real DM20 single-training 8x16 brick wall tiers & 7x7 impact spark
+     (verified frame-by-frame against Bandai DM20 hardware videos PQgFMuwkpow & hu5ibonk64E). */
+  var DM20_WALL_TIERS = [
+    [
+      '########',
+      '#..#...#',
+      '#..#...#',
+      '########',
+      '#....#.#',
+      '#....#.#',
+      '########',
+      '#..#...#',
+      '#..#...#',
+      '########',
+      '#....#.#',
+      '#....#.#',
+      '########',
+      '#..#...#',
+      '#..#...#',
+      '########'
+    ],
+    [
+      '........',
+      '........',
+      '........',
+      '........',
+      '........',
+      '##......',
+      '####....',
+      '#..##...',
+      '#..###..',
+      '#######.',
+      '#....#.#',
+      '#....#.#',
+      '########',
+      '#..#...#',
+      '#..#...#',
+      '########'
+    ],
+    [
+      '........',
+      '........',
+      '........',
+      '........',
+      '........',
+      '........',
+      '........',
+      '........',
+      '........',
+      '........',
+      '##......',
+      '###.....',
+      '####.#..',
+      '#..###..',
+      '#..#.##.',
+      '########'
+    ],
+    [
+      '........',
+      '........',
+      '........',
+      '........',
+      '........',
+      '........',
+      '........',
+      '........',
+      '........',
+      '........',
+      '........',
+      '........',
+      '........',
+      '........',
+      '..#.....',
+      '##..#.#.'
+    ]
+  ];
+  var DM20_SPARK = [
+    '...#...',
+    '..#.#..',
+    '.#...#.',
+    '#..#..#',
+    '.#...#.',
+    '..#.#..',
+    '...#...'
+  ];
+
   function drawWallTier(tier) {
     // 0 untouched, 1 half-broken, 2 wrecked, 3 destroyed (NHOKO Ver.20th table).
-    // Real DM20 hardware places the wall on the left (x=0) and Digimon on the right (x=16).
-    if (tier >= 3) { blitItem('hit', fx(0), fy(0), H.ITEM); return; }
-    var keepRows = tier === 2 ? 5 : tier === 1 ? 10 : 16;
-    H.ctx.save();
-    H.ctx.beginPath();
-    H.ctx.rect(fx(0), fy(16 - keepRows), 16 * H.DOT, keepRows * H.DOT);
-    H.ctx.clip();
-    blitItem('wall', fx(0), fy(0), H.ITEM);
-    H.ctx.restore();
+    // Real DM20 hardware draws an 8x16 brick wall on the far left (cols 0-7).
+    var idx = Math.max(0, Math.min(3, tier || 0));
+    drawDots(DM20_WALL_TIERS[idx], 0, 0);
+  }
+
+  function drawWallShot(monId, tier, xDot) {
+    var strong = (tier || 0) >= 2;
+    var nm = attackItem(monId, strong ? 'strong' : 'weak');
+    if (strong) {
+      blitItem(nm, fx(xDot), fy(0), H.ITEM, false);
+      blitItem(nm, fx(xDot), fy(8), H.ITEM, false);
+    } else {
+      blitItem(nm, fx(xDot), fy(4), H.ITEM, false);
+    }
   }
 
   function drawDm20Wall() {
-    var I = items();
     var now = Date.now();
     if (H.train.phase === 'ready') {
       blitMon(H.state.mon, fx(16), fy(0), H.MON, (animTick() % 2) ? 'idle1' : 'idle0', false);
       return;
     }
     if (H.train.phase === 'go') {
-      drawPowerBar(fx(4), H.train.presses, 13);
+      // Real DM20 hardware: Digimon on right (x=16, facing left), stacked B/W
+      // power meter right beside it (x=8), no wall and no "!" during mashing.
+      drawPowerBar(fx(8), H.train.presses, 13);
       blitMon(H.state.mon, fx(16), fy(0), H.MON, (animTick() % 2) ? 'train1' : 'train0', false);
-      drawBang(fx(12), fy(1));
       return;
     }
-    // result: shot flies right-to-left (0-500ms, attack-dots face left when flip=false),
-    // burst flashes on impact (500-950ms), then damaged wall stays or disappears on tier 3 (消滅).
+    // Real DM20 hardware 2-stage result cut (within DM20_RESULT_MS = 1400ms):
+    //   0-360ms:   Launch cut — Digimon on right fires shot across left half (no wall yet).
+    //   360-720ms: Wall cut — Digimon gone; 8x16 wall on left (x=0), shot flies in from right (x=24->8).
+    //   720-1100ms: Impact — alternating 7x7 spark and 16x16 hit burst on the wall.
+    //   1100ms+:   After-damage wall/rubble alone on the left (then pose cuts back to centered Digimon).
     var dt = Math.max(0, now - H.train.doneAt);
-    var u = Math.min(1, dt / 500);
-    var burstOn = dt >= 500 && dt < 950 && (Math.floor((dt - 500) / 110) % 2 === 0);
-    var face = u < 1 ? 'attack' : (H.train.tier >= 2 ? 'happy' : ((animTick() % 2) ? 'angry' : 'idle0'));
-    var dy = (face === 'happy' && (animTick() % 2) === 1) ? -H.DOT : 0;
-    blitMon(H.state.mon, fx(16), fy(0) + dy, H.MON, face, false);
-    if (u < 1) {
-      drawWallTier(0);
-      blitItem(attackItem(H.state.mon, H.train.tier >= 2 ? 'strong' : 'weak'), fx(12) + (fx(4) - fx(12)) * u, fy(4), H.ITEM, false);
-    } else if (H.train.tier >= 3) {
-      if (burstOn) blitItem('hit', fx(0), fy(0), H.ITEM);
-    } else {
-      drawWallTier(H.train.tier);
-      if (burstOn) blitItem('hit', fx(0), fy(0), H.ITEM);
+    if (dt < 360) {
+      var u1 = Math.min(1, dt / 360);
+      blitMon(H.state.mon, fx(16), fy(0), H.MON, 'attack', false);
+      drawWallShot(H.state.mon, H.train.tier, 12 - 12 * u1);
+      return;
     }
+    if (dt < 720) {
+      var u2 = Math.min(1, (dt - 360) / 360);
+      drawWallTier(0);
+      drawWallShot(H.state.mon, H.train.tier, 24 - 16 * u2);
+      return;
+    }
+    if (dt < 1100) {
+      var step = Math.floor((dt - 720) / 95);
+      if (step % 2 === 0) {
+        drawDots(DM20_SPARK, 4, 4);
+      } else {
+        blitItem('hit', fx(0), fy(0), H.ITEM);
+      }
+      return;
+    }
+    drawWallTier(H.train.tier);
   }
 
   /* Real DM20 tag training 8x8 ringed target/shield (matches hardware videos & Ver.1 shield). */
@@ -150,11 +252,11 @@
         // Real DM20 hardware scoreboard: "<hits> VS <blocks>"
         var hits = Math.min(5, Math.max(0, H.train.hits || 0));
         var blocks = Math.max(0, 5 - hits);
-        blitItem('pet', fx(4), fy(0), H.ITEM);
+        blitItem('pet', fx(3), fy(0), H.ITEM);
         drawDots(DM20_TAG_SHIELD, 21, 0);
-        blitItem('digit_' + hits, fx(4), fy(9), H.ITEM);
+        blitItem('digit_' + hits, fx(5), fy(9), H.ITEM);
         blitItem('letter_V', fx(11), fy(9), H.ITEM);
-        blitItem('letter_S', fx(16), fy(9), H.ITEM);
+        blitItem('letter_S', fx(17), fy(9), H.ITEM);
         blitItem('digit_' + blocks, fx(23), fy(9), H.ITEM);
         return;
       }

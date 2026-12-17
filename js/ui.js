@@ -3077,12 +3077,15 @@
     ctx.fillRect(x + DOT, y + 6 * DOT, DOT, DOT);
   }
   function drawPowerBar(x, presses, full) {
-    // Vertical power meter beside the Digimon, 14 dots tall; full = 13 presses (Humulos).
-    var h = Math.min(14, Math.round(14 * (presses || 0) / full));
-    ctx.fillStyle = 'rgba(30, 36, 28, 0.25)';
-    ctx.fillRect(x, fy(1), 2 * DOT, 14 * DOT);
+    // Real DM20 B/W LCD stacked power meter (5 dots wide, pure INK, no translucent track):
+    // 1-dot baseline at row 15, plus up to 7 stacked 5x1 bars rising from row 13 to row 1.
+    var p = presses || 0;
+    var levels = p > 0 ? Math.min(7, Math.max(1, Math.round(7 * p / full))) : 0;
     ctx.fillStyle = INK;
-    for (var i = 0; i < h; i++) if (i % 2 === 0 || i === h - 1) ctx.fillRect(x, fy(15 - i), 2 * DOT, DOT);
+    ctx.fillRect(x, fy(15), 5 * DOT, DOT);
+    for (var i = 0; i < levels; i++) {
+      ctx.fillRect(x, fy(13 - i * 2), 5 * DOT, DOT);
+    }
   }
 
   /* v96 (1997): no cream wash (a B/W or DMC LCD cannot show a translucent
