@@ -712,68 +712,37 @@
     }
   }
 
-  // 20週年連線對戰底部 10 格血條：
-  // - 共 10 格（前 9 格為 2x2，第 10 格為 3x2），每格之間隔 1 格（stride = 3）
-  // - 離底部 1 格：佔用 row 13..14（高度 2 * DOT，row 15 留空）
-  // - 格子顏色暫定紅色（#d92b2b），保留扣血兩下閃爍邏輯
+  // 20週年對戰底部血條（v253，對照日版 Ver.20th 實機 RcOqqEzddz8）：
+  // - 外框：左框 col 0、右框 col 30、上框 row 12、下框 row 15（佔 row 12..15）
+  // - 框內 row 13..14、col 1..29 共 29 欄，從左邊開始連續填滿，沒有分格線、不是斜格
+  // - 顏色與框、怪獸相同，都是 LCD 墨色 INK（實機影片中血條與怪獸同為深色）
+  // - 血量留在左邊，扣血從右邊減少；保留扣血閃爍邏輯
   function drawDm20LinkHpBar(prevSegs, postSegs, holdMs) {
     var totalSegs = 10;
-    var stride = 3;      // 每格起點間隔
-    var startCol = 1;    // col 1..30（第 10 格為 3 欄：col 28..30）
-    var topY = fy(13);   // 離底部 1 格（row 15 留空，row 13..14 為 2 列高）
-    var barH = 2 * H.DOT;
-    var skewDx = -H.DOT;   // 斜向另一邊（下排往左偏移 1 格）
-    var barColor = '#d92b2b';
+    var innerCols = 29;  // col 1..29
 
     var safePrev = Math.max(0, Math.min(totalSegs, Number(prevSegs) || 0));
     var safePost = Math.max(0, Math.min(totalSegs, Number(postSegs) || 0));
 
-    // 扣血閃爍兩下：holdMs (0..1000ms) 每 250ms 一拍 -> beat 0, 2 顯示扣血前格數；beat 1, 3 顯示扣血後格數
+    // 扣血閃爍：holdMs (0..1000ms) 每 250ms 一拍 -> beat 0, 2 顯示扣血前格數；beat 1, 3 顯示扣血後格數
     var blinkOn = false;
     if (typeof holdMs === 'number' && holdMs >= 0 && holdMs < 1000 && safePrev > safePost) {
       var beat = Math.floor(holdMs / 250);
       blinkOn = (beat === 0 || beat === 2);
     }
     var activeSegs = blinkOn ? safePrev : safePost;
+    var fillCols = activeSegs >= totalSegs ? innerCols : Math.round(activeSegs * innerCols / totalSegs);
 
-    // 從左邊開始扣：左側 lostSegs 格為空，右側 activeSegs 格為實心
-    var lostSegs = totalSegs - activeSegs;
-
-    function drawSlantedCell(x, y, w, h, dx, fillStyle, strokeStyle) {
-      H.ctx.beginPath();
-      H.ctx.moveTo(x, y);                 // 左上
-      H.ctx.lineTo(x + w, y);             // 右上
-      H.ctx.lineTo(x + w + dx, y + h);    // 右下
-      H.ctx.lineTo(x + dx, y + h);        // 左下
-      H.ctx.closePath();
-
-      if (fillStyle) {
-        H.ctx.fillStyle = fillStyle;
-        H.ctx.fill();
-      }
-      if (strokeStyle) {
-        H.ctx.strokeStyle = strokeStyle;
-        H.ctx.lineWidth = Math.max(1, Math.round(H.DOT * 0.25));
-        H.ctx.stroke();
-      }
-    }
-
+    var D = H.DOT;
     H.ctx.save();
-
-    for (var i = 0; i < totalSegs; i++) {
-      var col = startCol + i * stride;
-      var cellCols = (i === totalSegs - 1) ? 3 : 2; // 前 9 格 2 欄，最後 1 格 3 欄
-      var x = fx(col);
-      var w = cellCols * H.DOT;
-      var filled = i >= lostSegs;
-
-      if (filled) {
-        // 實心斜方格
-        drawSlantedCell(x, topY, w, barH, skewDx, barColor, null);
-      }
-      // 空血格不畫填充也不畫邊框，保持完全空白
-    }
-
+    H.ctx.fillStyle = H.INK;
+    // 外框
+    H.ctx.fillRect(fx(0), fy(12), D, 4 * D);
+    H.ctx.fillRect(fx(30), fy(12), D, 4 * D);
+    H.ctx.fillRect(fx(0), fy(12), 31 * D, D);
+    H.ctx.fillRect(fx(0), fy(15), 31 * D, D);
+    // 框內由左填滿
+    if (fillCols > 0) H.ctx.fillRect(fx(1), fy(13), fillCols * D, 2 * D);
     H.ctx.restore();
   }
 

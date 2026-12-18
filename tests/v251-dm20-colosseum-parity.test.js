@@ -25,7 +25,7 @@ function host(extra) {
   let hpFills = 0;
   const ctx = {
     fillStyle: '',
-    fillRect() {},
+    fillRect(x, y, w, h) { calls.push({ k: 'rect', x: x / DOT, y: y / DOT, w: w / DOT, h: h / DOT }); },
     save() {}, restore() {},
     beginPath() {}, rect() {}, clip() {},
     moveTo() {}, lineTo() {}, closePath() {},
@@ -45,7 +45,8 @@ function host(extra) {
     state: { mon: 'greymon', strength: 4 }, train: {}, charge: {}, battleFx: {}
   }, extra || {});
   h.calls = calls;
-  h.getHpFills = () => hpFills;
+  // v253: HP bar is the hardware framed bar drawn with fillRect (frame rows 12..15).
+  h.getHpFills = () => hpFills + calls.filter((c) => c.k === 'rect' && c.y >= 12).length;
   return h;
 }
 

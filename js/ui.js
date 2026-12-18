@@ -5012,8 +5012,24 @@
     if (!mon) return;
     var c = spriteCanvas(mon, 'idle0', MON, false);
     var wDots = c ? c.width / DOT : 16;
-    var x = Math.round((FW - wDots) / 2);
+    // v253: on the hardware pick and なかま screens the 16-dot picture sits on
+    // the right, cols 16..31, beside the right-edge arrow (RcOqqEzddz8 ~7.5-13.5 s).
+    var x = Math.max(0, Math.min(FW - wDots, 16 + Math.round((16 - wDots) / 2)));
     blitMon(mon, fx(x), fy(topRow || 0), MON, 'idle0', false);
+  }
+  // なかま written top-to-bottom in the left margin (cols ~1..6), using the
+  // existing kana glyphs at half size (hardware glyphs there are ~3 dots tall).
+  function dm20ColoPartnerLabel() {
+    var K = kanaApi();
+    var word = 'なかま';
+    var scale = Math.max(1, Math.round(DOT / 2));
+    var rows = [4.5, 8.75, 12.5];
+    for (var i = 0; i < word.length; i++) {
+      var ch = word.charAt(i);
+      var w = K.kanaDots(ch) * scale / DOT;
+      var x = fx(1) + Math.round((5.5 - w) * DOT / 2);
+      K.drawKana(ctx, ch, x, fy(rows[i]), scale, 0);
+    }
   }
   function drawDm20Colo() {
     lcdBg();
@@ -5026,9 +5042,15 @@
       // avoided by putting the word at the top-left, picture centred).
       // なかま screen: the word sits on the top rows and the partner picture
       // starts below it (hardware RcOqqEzddz8 ~9 s).
-      if (dm20ColoStep === 'partner') kanaApi().drawKana(ctx, 'なかま', fx(1), fy(0), ITEM);
-      dm20ColoPicture(o && o.mon, dm20ColoStep === 'partner' ? 3 : 0);
+      // v253: on the hardware なかま screen the partner picture is the same
+      // full-size picture, in the same place, as on the pick screen, and
+      // なかま is written vertically down the left margin beside it
+      // (RcOqqEzddz8 ~8.7-10 s), so the picture is never shifted or clipped.
+      // Arrow first: on the hardware the right-placed picture covers it where
+      // they overlap, so the arrow never paints over the monster art.
       dm20ColoLeftArrow();
+      dm20ColoPicture(o && o.mon, 0);
+      if (dm20ColoStep === 'partner') dm20ColoPartnerLabel();
       return;
     }
     // v228: つづき / さいしょ.
