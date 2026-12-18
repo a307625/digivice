@@ -252,7 +252,7 @@ console.log('7) Wiring');
   ok(html.indexOf('./js/devices/dm20/colosseum.js') > 0 && html.indexOf('./js/devices/dm20/colosseum.js') < html.indexOf('./js/engine.js'), 'colosseum.js loads before engine.js');
   ok(sw.indexOf("'./js/devices/dm20/colosseum.js'") > 0, 'colosseum.js precached');
   ok(/function openDm20Colosseum\(\)[\s\S]*?view = 'dm20Colo'/.test(ui), 'COLOSSEUM opens the Single / Tag -> Start / Continue flow');
-  ok(/\['START', 'CONT'\]/.test(ui), 'Start / Continue menu');
+  ok(/\['CONT', 'START'\]/.test(ui), 'Start / Continue menu');
   ok(/H\.colo && H\.colo\.foe/.test(d20) && /H\.coloDone\(fought\.result\)/.test(d20), 'fight uses round foe and reports back');
   ok(/dm20ApplyJogress\(state, info\)/.test(ui), 'Jogress applied after the fight replay');
   const es5 = (src) => !/\b(let|const)\s|=>|`/.test(src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, ''));

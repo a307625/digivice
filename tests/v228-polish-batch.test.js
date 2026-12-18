@@ -139,7 +139,7 @@ print(json.dumps(out))
   global.VpetItems = null;
   const K = require(path.join(ROOT, 'js/lcd-kana.js'));
   const words = ['おなか', 'きんりょく', 'どりょく', 'たいりょく', 'しょうりつ', 'デジモン', 'ストック', 'せんせき', 'なまえ',
-    'はじめ', 'つづき', 'シングル', 'タッグ', 'ひだり', 'みぎ', 'なかま', 'コピー', 'つうしん', 'なし', 'エラー', 'デジタマ', '才'];
+    'さいしょ', 'つづき', 'シングル', 'タッグ', 'ひだり', 'みぎ', 'なかま', 'コピー', 'つうしん', 'なし', 'エラー', 'デジタマ', '才'];
   words.forEach((w) => {
     const miss = w.split('').filter((ch) => !K.has(ch));
     eq(miss.join(''), '', 'kana glyphs for ' + w);
@@ -147,13 +147,13 @@ print(json.dumps(out))
   Object.keys(K.GLYPHS).forEach((ch) => { const g = K.GLYPHS[ch]; ok(g.h === 7 && g.rows.every((r) => r.length === g.w && /^[01]+$/.test(r)), ch + ' glyph 7 rows'); });
   ok(K.kanaDots('しょうりつ') <= 31 && K.kanaDots('きんりょく') <= 31 && K.kanaDots('たいりょく') <= 31, 'status words fit after col 1');
   ok(K.kanaDots('デジモン') + 1 < 27, 'album tab word ends before the tab number');
-  ['はじめ', 'つづき', 'ひだり', 'みぎ', 'なかま', 'コピー2', 'つうしん', 'デジモン'].forEach((w) => ok(5 + K.kanaDots(w) <= 32, w + ' fits after the arrow'));
+  ['さいしょ', 'つづき', 'ひだり', 'みぎ', 'なかま', 'コピー2', 'つうしん', 'デジモン'].forEach((w) => ok(5 + K.kanaDots(w) <= 32, w + ' fits after the arrow'));
   ok(/if \(!\(is1997Brick\(\) \|\| dm20Jp\(\)\) \|\| !kanaApi\(\)\) return false;/.test(grab('statusLabel')), 'kana status labels on DM20');
   const st = grab('drawStatus');
   ok(/\(is1997Brick\(\) \|\| dm20Jp\(\)\) && kanaApi\(\)/.test(st), 'DM20 age / weight page uses 才 / G');
   ok(/statusLabel\('どりょく'\)/.test(st) && /statusLabel\('たいりょく'\)/.test(st), 'どりょく / たいりょく');
   ok(/DIGI: 'デジモン', COPY: 'ストック', REC: 'せんせき', NAME: 'なまえ'/.test(ui), 'album tabs デジモン / ストック / せんせき / なまえ');
-  ok(/START: 'はじめ', CONT: 'つづき'/.test(ui) && /drawKanaList\(dm20ColoItems\(\), dm20ColoSel\)/.test(ui), 'colosseum はじめ / つづき and fighter / partner lists in kana');
+  ok(/START: 'さいしょ', CONT: 'つづき'/.test(ui) && /drawKanaList\(dm20ColoItems\(\), dm20ColoSel\)/.test(ui), 'colosseum はじめ / つづき and fighter / partner lists in kana');
   ok(/kana: 'シングル'/.test(ui) && /kana: 'タッグ'/.test(ui), 'せんせき: Single / Tag wins / battles');
   ok(/drawKana\(ctx, 'エラー'/.test(ui) && /drawKana\(ctx, 'デジタマ'/.test(ui), 'link error and the 2nd-egg slot in kana');
   ok(/if \(is1997Brick\(\) && kanaApi\(\)\) \{ drawKanaMenu\(\['おん', 'おふ'\]/.test(ui), '1997 lights menu untouched');

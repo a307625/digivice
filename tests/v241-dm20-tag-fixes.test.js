@@ -58,7 +58,8 @@ for (const phase of ['ready', 'meter', 'go']) {
   eq(mons(h).map((m) => [m.id, m.x]), [['greymon', 16]], '1: single charge: your Digimon on the right (v242)');
 }
 
-// 2 + 5. tag battle
+// 2 + 5. tag battle (v251: aligned with real DM20 hardware — one Digimon at a time,
+// yours on the right x = 16, foe on the left x = 0, 3000 ms/step, 1-dot stepping)
 const log = [
   { side: 'self', dmg: 5, hit: true, selfHp: 30, foeHp: 25, rank: 'weak' },
   { side: 'foe', dmg: 2, hit: true, selfHp: 28, foeHp: 25 },
@@ -67,31 +68,32 @@ const log = [
   { side: 'self', dmg: 14, hit: true, selfHp: 28, foeHp: 1, rank: 'critical' },
   { side: 'self', dmg: 8, hit: true, selfHp: 28, foeHp: 0, rank: 'doubleWeak' }
 ];
-const shown = [];
-for (let t = 0; t < log.length * 2 + 2; t++) {
-  const h = host({ battleFx: { t, tag: true, log, hpMax: 30, foe: 'devimon', partner: 'garurumon', foePartner: 'meramon', result: 'win' } });
+const shownAttackers = [];
+for (let i = 0; i < log.length; i++) {
+  const h = host({ battleFx: { ms: i * 3000 + 250, tag: true, log, hpMax: 30, foe: 'devimon', partner: 'garurumon', foePartner: 'meramon', result: 'win' } });
+  h.ctx.moveTo = () => {}; h.ctx.lineTo = () => {}; h.ctx.closePath = () => {}; h.ctx.fill = () => {}; h.ctx.stroke = () => {};
   UI.drawBattle(h);
   const ms = mons(h);
-  ok(ms.length === 2, '2: t=' + t + ' two Digimon drawn (one per cell)');
-  ok(ms.every(inGlass) && noOverlap(ms), '2: t=' + t + ' on the glass, no overlap');
-  eq(ms.map((m) => m.x), [0, 16], '2: t=' + t + ' cells x=0 and x=16');
-  shown.push(ms.map((m) => m.id).join('/'));
-  const shots = h.calls.filter((c) => c.k === 'shot');
-  const cur = log[Math.floor(t / 2)];
-  if (cur && cur.rank) {
-    const want = { weak: ['weak'], strong: ['strong'], doubleWeak: ['weak', 'weak'], doubleStrong: ['strong', 'strong'], critical: ['strong', 'strong'] }[cur.rank];
-    eq(shots.map((s) => s.variant), want, '5: t=' + t + ' ' + cur.rank + ' draws by rank');
+  ok(ms.length === 1 && ms.every(inGlass), '2: step ' + i + ' one Digimon on the glass');
+  const cur = log[i];
+  eq(ms[0].x, cur.side === 'self' ? 16 : 0, '2: step ' + i + ' attacker side (self=16, foe=0)');
+  shownAttackers.push(ms[0].id);
+  const items = h.calls.filter((c) => c.k === 'item');
+  if (cur.rank) {
+    const want = { weak: ['atk_weak'], strong: ['atk_strong'], doubleWeak: ['atk_weak', 'atk_weak'], doubleStrong: ['atk_strong', 'atk_strong'], critical: ['atk_strong', 'atk_strong'] }[cur.rank];
+    eq(items.map((s) => s.n), want, '5: step ' + i + ' ' + cur.rank + ' draws by rank');
   }
 }
-eq(shown[0], 'greymon/devimon', '2: your 1st shot: fighter');
-eq(shown[4], 'garurumon/devimon', '2: your 2nd shot: partner');
-eq(shown[2], 'greymon/devimon', '2: foe 1st shot: foe fighter');
-eq(shown[6], 'garurumon/meramon', '2: foe 2nd shot: foe partner');
+eq(shownAttackers[0], 'greymon', '2: your 1st shot: fighter');
+eq(shownAttackers[2], 'garurumon', '2: your 2nd shot: partner');
+eq(shownAttackers[1], 'devimon', '2: foe 1st shot: foe fighter');
+eq(shownAttackers[3], 'meramon', '2: foe 2nd shot: foe partner');
 {
-  const h = host({ battleFx: { t: 0, tag: false, log: [{ side: 'self', dmg: 4, hit: true, selfHp: 10, foeHp: 6 }], hpMax: 10, foe: 'devimon', result: 'win' } });
+  const h = host({ battleFx: { ms: 250, tag: false, log: [{ side: 'self', dmg: 4, hit: true, selfHp: 10, foeHp: 6 }], hpMax: 10, foe: 'devimon', result: 'win' } });
+  h.ctx.moveTo = () => {}; h.ctx.lineTo = () => {}; h.ctx.closePath = () => {}; h.ctx.fill = () => {}; h.ctx.stroke = () => {};
   UI.drawBattle(h);
-  eq(mons(h).map((m) => [m.id, m.x]), [['greymon', 0], ['devimon', 16]], '2: single battle layout unchanged');
-  eq(h.calls.filter((c) => c.k === 'shot').map((s) => s.variant), ['strong', 'strong'], '5: single battle effect unchanged (4 pt = two strong)');
+  eq(mons(h).map((m) => [m.id, m.x]), [['greymon', 16]], '2: single battle attacker on right (x=16)');
+  eq(h.calls.filter((c) => c.k === 'item').map((s) => [s.n, s.y]), [['atk_strong', 0], ['atk_strong', 8]], '5: single battle 4 pt = two strong at y=0 & y=8');
 }
 const src = fs.readFileSync(path.join(root, 'js/devices/dm20/ui.js'), 'utf8');
 ok(!/selfHits % 2|foeHits % 2/.test(src), '2: hit-count front/back swap removed');

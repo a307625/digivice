@@ -2354,11 +2354,15 @@
           // its ink bottom on row 15 as in its idle on the main screen (v249
           // aligned the ink to the top, so it looked as if it floated).
           if (page === 'name') { blitStatusSpriteDots(state.mon, 0, 0, null, state.mon === 'botamon'); continue; }
-          if (page === 'age') { blitStatusSpriteDots('botamon', op.col, op.row, 'idle1'); continue; }
+          // v251 (Eric t363u + answer): the age page uses the original
+          // coloured status Botamon (the v248 expression), minus only the
+          // two cells at column 0 and column 7 on row 4.
+          if (page === 'age') { op = { k: op.k, name: op.name, col: op.col, row: op.row, ageBaseTrim: true }; }
         }
         var cd = S.colourDots(op, is1997Brick() ? backdropVersion() : 1);
         if (!cd) { blitItem(op.name, fx(op.col), fy(op.row), ITEM); continue; }
         for (j = 0; j < cd.length; j++) {
+          if (op.ageBaseTrim && cd[j][1] === op.row + 4 && (cd[j][0] === op.col || cd[j][0] === op.col + 7)) continue;
           ctx.fillStyle = cd[j][2];
           ctx.fillRect(fx(cd[j][0]), fy(cd[j][1]), DOT, DOT);
         }
@@ -2419,7 +2423,7 @@
   /* v228 (Eric: every remaining DM20 page in Japanese, NHOKO Ver.20th words). */
   var DM20_JP = {
     DIGI: 'デジモン', COPY: 'ストック', REC: 'せんせき', NAME: 'なまえ',
-    START: 'はじめ', CONT: 'つづき', SINGLE: 'シングル', TAG: 'タッグ',
+    START: 'さいしょ', CONT: 'つづき', SINGLE: 'シングル', TAG: 'タッグ',
     LEFT: 'ひだり', RIGHT: 'みぎ', PET: 'デジモン', LINK: 'つうしん',
     PAIR: 'なかま', COPY1: 'コピー1', COPY2: 'コピー2', NONE: 'なし', ERROR: 'エラー', EGG: 'デジタマ'
   };
@@ -4960,7 +4964,7 @@
   function dm20Col() { return window.Dm20Colosseum || null; }
   function dm20ColoItems() {
     if (dm20ColoStep === 'kind') return ['SINGLE', 'TAG'];
-    if (dm20ColoStep === 'mode') return ['START', 'CONT'];
+    if (dm20ColoStep === 'mode') return ['CONT', 'START'];
     var out = [];
     for (var i = 0; i < dm20ColoOpts.length; i++) out.push(dm20ColoOpts[i].label);
     return out;
@@ -4989,7 +4993,7 @@
       return;
     }
     if (dm20ColoStep === 'mode') {
-      dm20ColoRound = C.startRound(state, dm20ColoKind, dm20ColoSel === 1 ? 'continue' : 'start');
+      dm20ColoRound = C.startRound(state, dm20ColoKind, dm20ColoSel === 0 ? 'continue' : 'start');
       persist();
       dm20ColoOpts = [];
       if (dm20ColoKind === 'single') {
@@ -5032,6 +5036,12 @@
     toast((dm20ColoKind === 'tag' ? 'TAG' : 'SINGLE') + ' 第 ' + info.round + ' 輪');
     view = 'play';
     cpuBattle(dm20ColoKind === 'tag');
+    if (view === 'charge' && charge && charge.on) {
+      var bannerMs = 1000;
+      charge.bannerUntil = Date.now() + bannerMs;
+      charge.goAt += bannerMs;
+      charge.endAt += bannerMs;
+    }
   }
   /* C during the Colosseum charge: no fight, the shown pet goes back in focus. */
   function dm20ColoCancel() {
@@ -5901,12 +5911,17 @@
       if (view === 'link' && window.LinkRoom) window.LinkRoom.animTick();
       if (view === 'battle' && !is1997Brick()) {
         battleFx.t++;
-        // DM20: two frames per shot, then the win pose.
         var battleEnd = 8;
-        if (!is1997Brick() && currentDevice().family === 'dm20' && battleFx.log) {
-          battleEnd = battleFx.log.length * 2 + 2;
+        if (currentDevice().family === 'dm20' && battleFx.log) {
+          if (battleFx.at) {
+            if (Date.now() - battleFx.at >= battleFx.log.length * 3000 + 2000) finishBattleFx();
+          } else {
+            battleEnd = battleFx.log.length * 6 + 4;
+            if (battleFx.t > battleEnd) finishBattleFx();
+          }
+        } else {
+          if (battleFx.t > battleEnd) finishBattleFx();
         }
-        if (battleFx.t > battleEnd) finishBattleFx();
       }
       if (view === 'dying') {
         dyingT++;

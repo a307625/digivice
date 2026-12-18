@@ -74,7 +74,7 @@ for (let idx = 0; idx < 4; idx++) {
 {
   const h = host({ battleFx: { t: 0, tag: false, log: [{ side: 'self', dmg: 2, hit: true, selfHp: 10, foeHp: 8 }], hpMax: 10, foe: 'devimon', result: 'win' } });
   UI.drawBattle(h);
-  eq(mons(h).map((m) => [m.id, m.x]), [['greymon', 0], ['devimon', 16]], 'the clash still puts you on the left (not flipped)');
+  eq(mons(h).map((m) => [m.id, m.x]), [['greymon', 16]], 'v251 hardware-aligned battle puts your attacker on the right (x=16)');
 }
 const dm20src = fs.readFileSync(path.join(root, 'js/devices/dm20/ui.js'), 'utf8');
 ok(!/selfHits % 2|foeHits % 2/.test(dm20src), 'no "switch only on hit" rule');

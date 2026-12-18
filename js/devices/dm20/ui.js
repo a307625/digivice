@@ -519,6 +519,10 @@
   function drawCharge() {
     lcdBg();
     if (!H.state) return;
+    if (H.charge.bannerUntil && Date.now() < H.charge.bannerUntil) {
+      drawDots(BATTLE_BANNER_DM20, 0, 0);
+      return;
+    }
     var ph = H.charge.phase;
     var mashing = ph === 'go' || ph === 'meter';
     blitMon(H.state.mon, fx(16), fy(0), H.MON, mashing ? ((animTick() % 2) ? 'train1' : 'train0') : 'idle0', false);
@@ -546,75 +550,165 @@
     }
   }
 
-  /* 20th brick: both sides share one HP gauge (single is 10 ticks).
-     Each log step is one shot. Even frames fly, odd frames land. */
+  /* v251 (Eric t365u/t366u/t367u): DM20 Colosseum Single & Tag battle aligned
+     with real Ver.20th hardware (RcOqqEzddz8.mp4 JP + c1AVdeEjN2A.mp4 EN):
+     - One Digimon on screen at a time: yours on the right (x = 16, facing left),
+       the foe on the left (x = 0, facing right).
+     - Each shot plays 3 x 1000 ms sub-phases (3000 ms/step):
+       1) Outgoing (0..1000 ms): attacker in attack pose, no HP bar, projectile(s)
+          step 1 whole LCD dot at a time across 12 dots (0.012 格/ms = TRAIN_SHOT_SPEED).
+       2) Incoming (1000..2000 ms): defender in idle0, no HP bar, projectile(s)
+          enter from the opposite edge 1 whole LCD dot at a time (0.012 格/ms).
+       3) Impact / Dodge (2000..3000 ms): hit burst + hurt pose (or dodge), plus
+          the bottom red 10-segment HP bar blinking from prevHp to postHp.
+     - Single shots fly at y = 4; double / critical shots stack at y = 0 and y = 8.
+     - No invented floating damage numbers on the LCD. */
+  var DM20_BATTLE_SHOT_MS = 1000;
+  var DM20_BATTLE_IN_MS = 1000;
+  var DM20_BATTLE_HIT_MS = 1000;
+  var DM20_BATTLE_STEP_MS = DM20_BATTLE_SHOT_MS + DM20_BATTLE_IN_MS + DM20_BATTLE_HIT_MS;
+  var DM20_BATTLE_END_MS = 2000;
+
+  function dm20HpSegs(hp, hpMax) {
+    if (!hpMax || hp <= 0) return 0;
+    return Math.max(1, Math.min(10, Math.ceil((hp / hpMax) * 10)));
+  }
+
+  function drawDm20BattleShot(name, col, yDot, flip) {
+    if (name === 'poop97') flip = false;
+    H.ctx.save();
+    H.ctx.beginPath();
+    H.ctx.rect(fx(0), fy(0), 32 * H.DOT, 16 * H.DOT);
+    H.ctx.clip();
+    blitItem(name, fx(Math.round(col)), fy(yDot), H.ITEM, flip);
+    H.ctx.restore();
+  }
+
   function drawDm20Battle() {
     var self = H.state && H.state.mon;
     var log = H.battleFx.log || [];
     var hpMax = H.battleFx.hpMax || 10;
-    var idx = Math.floor(H.battleFx.t / 2);
-    var landed = (H.battleFx.t % 2) === 1;
-    var done = Math.min(log.length, landed ? idx + 1 : idx);
-    var selfHp = hpMax, foeHp = hpMax;
-    if (done > 0) {
-      selfHp = log[done - 1].selfHp;
-      foeHp = log[done - 1].foeHp;
-    }
-    var cur = idx < log.length ? log[idx] : null;
+    var ms = (typeof H.battleFx.ms === 'number') ? H.battleFx.ms
+      : (H.battleFx.at ? Math.max(0, Date.now() - H.battleFx.at) : (H.battleFx.t || 0) * 500);
+    var idx = Math.floor(ms / DM20_BATTLE_STEP_MS);
+    var subMs = ms - idx * DM20_BATTLE_STEP_MS;
     var over = idx >= log.length;
-    var selfFr = 'idle0', foeFr = 'idle0';
-    var selfDy = 0, foeDy = 0;
+
     if (over) {
       var hop = (animTick() % 2) === 1;
-      if (H.battleFx.result === 'win') { selfFr = 'happy'; if (hop) selfDy = -H.DOT; foeFr = hop ? 'angry' : 'idle0'; }
-      else { foeFr = 'happy'; if (hop) foeDy = -H.DOT; selfFr = hop ? 'angry' : 'idle0'; }
-    } else if (cur) {
-      var selfAtk = cur.side === 'self';
-      if (selfAtk) { selfFr = 'attack'; foeFr = (landed && cur.hit) ? 'hurt' : 'idle0'; }
-      else { foeFr = 'attack'; selfFr = (landed && cur.hit) ? 'hurt' : 'idle0'; }
+      var dy = hop ? -H.DOT : 0;
+      if (H.battleFx.result === 'win') {
+        if (H.battleFx.tag && H.battleFx.partner) {
+          blitMon(self, fx(0), fy(0) + dy, H.MON, 'happy', true);
+          blitMon(H.battleFx.partner, fx(16), fy(0) + dy, H.MON, 'happy', false);
+        } else {
+          blitMon(self, fx(8), fy(0) + dy, H.MON, 'happy', false);
+        }
+      } else {
+        blitMon(self, fx(8), fy(0), H.MON, hop ? 'angry' : 'hurt', false);
+      }
+      return;
     }
-    var barTicks = Math.min(10, hpMax);
-    var selfTicks = hpMax > 10 ? Math.ceil((selfHp / hpMax) * barTicks) : selfHp;
-    var foeTicks = hpMax > 10 ? Math.ceil((foeHp / hpMax) * barTicks) : foeHp;
-    drawHpTicks(fx(0), fy(0), selfTicks, barTicks);
-    drawHpTicks(fx(32 - barTicks), fy(0), foeTicks, barTicks);
-    /* v241 tag battle: one Digimon per 16-dot cell (yours x = 0, the foe's
-       x = 16), never off the glass and never on top of each other. Each team
-       sends its fighter and partner in turn, by that team's own shot count
-       (1st, 3rd, 5th shot = fighter; 2nd, 4th = partner). The old swap on
-       hits taken had no source. */
+
+    var cur = log[idx];
+    var selfAtk = cur.side === 'self';
+
+    /* Tag battle: each team alternates fighter (1st, 3rd, 5th) and partner (2nd, 4th)
+       by that team's own shot count. */
     var selfMon = self, foeMon = H.battleFx.foe;
     if (H.battleFx.tag) {
-      var stepN = over ? log.length : idx + 1;
       var selfShots = 0, foeShots = 0;
-      for (var si = 0; si < stepN && si < log.length; si++) {
+      for (var si = 0; si <= idx && si < log.length; si++) {
         if (log[si].side === 'self') selfShots++; else foeShots++;
       }
-      if (H.battleFx.tag && H.battleFx.partner && selfShots > 0 && (selfShots - 1) % 2 === 1) selfMon = H.battleFx.partner;
+      if (H.battleFx.partner && selfShots > 0 && (selfShots - 1) % 2 === 1) selfMon = H.battleFx.partner;
       if (H.battleFx.tag && H.battleFx.foePartner && foeShots > 0 && (foeShots - 1) % 2 === 1) foeMon = H.battleFx.foePartner;
     }
-    blitMon(selfMon, fx(0), fy(0) + selfDy, H.MON, selfFr, true);
-    blitMon(foeMon, fx(16), fy(0) + foeDy, H.MON, foeFr, false);
-    if (cur && !over) {
-      var fromRight = cur.side !== 'self';
-      var u = landed ? 0.85 : 0.35;
-      var shooter = fromRight ? foeMon : selfMon;
-      if (cur.rank) {
-        // v241: tag shots carry their attack rank (gameomocha tag chart:
-        // 3 Weak, 4 Strong, 6 Double Weak, 8 Double Strong, 12 Critical).
-        var rk = cur.rank;
-        var big = (rk === 'weak' || rk === 'doubleWeak') ? 'weak' : 'strong';
-        drawShot(fromRight, u, 6, shooter, big);
-        if (rk === 'doubleWeak' || rk === 'doubleStrong' || rk === 'critical') drawShot(fromRight, u * 0.65, 9, shooter, big);
+
+    var shooter = selfAtk ? selfMon : foeMon;
+    var atkVar, isDouble;
+    if (cur.rank) {
+      atkVar = (cur.rank === 'weak' || cur.rank === 'doubleWeak') ? 'weak' : 'strong';
+      isDouble = (cur.rank === 'doubleWeak' || cur.rank === 'doubleStrong' || cur.rank === 'critical');
+    } else {
+      atkVar = (cur.dmg != null && cur.dmg <= 1) ? 'weak' : 'strong';
+      isDouble = (cur.dmg >= 3);
+    }
+    var shotName = attackItem(shooter, atkVar);
+
+    /* Sub-phase 1 (0..1000 ms): attacker fires across 12 whole LCD dots (0.012 格/ms). */
+    if (subMs < DM20_BATTLE_SHOT_MS) {
+      var dOut = Math.min(12, Math.floor((subMs / DM20_BATTLE_SHOT_MS) * 12));
+      if (selfAtk) {
+        blitMon(selfMon, fx(16), fy(0), H.MON, 'attack', false);
+        var outColL = 8 - dOut;
+        if (isDouble) {
+          drawDm20BattleShot(shotName, outColL, 0, false);
+          drawDm20BattleShot(shotName, outColL, 8, false);
+        } else {
+          drawDm20BattleShot(shotName, outColL, 4, false);
+        }
       } else {
-        var atkVar = (cur.dmg != null && cur.dmg <= 1) ? 'weak' : 'strong';
-        drawShot(fromRight, u, 6, shooter, atkVar);
-        if (cur.dmg >= 3) drawShot(fromRight, u * 0.65, 9, shooter, 'strong');
+        blitMon(foeMon, fx(0), fy(0), H.MON, 'attack', true);
+        var outColR = 16 + dOut;
+        if (isDouble) {
+          drawDm20BattleShot(shotName, outColR, 0, true);
+          drawDm20BattleShot(shotName, outColR, 8, true);
+        } else {
+          drawDm20BattleShot(shotName, outColR, 4, true);
+        }
       }
-      if (landed && cur.hit) {
-        var I2 = items();
-        if (I2 && I2.drawNumber) I2.drawNumber(H.ctx, cur.dmg, fx(fromRight ? 6 : 18), fy(8), H.ITEM, 0);
+      return;
+    }
+
+    /* Sub-phase 2 (1000..2000 ms): defender receives incoming shot across 12 whole LCD dots. */
+    if (subMs < DM20_BATTLE_SHOT_MS + DM20_BATTLE_IN_MS) {
+      var inMs = subMs - DM20_BATTLE_SHOT_MS;
+      var dIn = Math.min(12, Math.floor((inMs / DM20_BATTLE_IN_MS) * 12));
+      if (selfAtk) {
+        blitMon(foeMon, fx(0), fy(0), H.MON, 'idle0', true);
+        var inColL = 28 - dIn;
+        if (isDouble) {
+          drawDm20BattleShot(shotName, inColL, 0, false);
+          drawDm20BattleShot(shotName, inColL, 8, false);
+        } else {
+          drawDm20BattleShot(shotName, inColL, 4, false);
+        }
+      } else {
+        blitMon(selfMon, fx(16), fy(0), H.MON, 'idle0', false);
+        var inColR = -4 + dIn;
+        if (isDouble) {
+          drawDm20BattleShot(shotName, inColR, 0, true);
+          drawDm20BattleShot(shotName, inColR, 8, true);
+        } else {
+          drawDm20BattleShot(shotName, inColR, 4, true);
+        }
       }
+      return;
+    }
+
+    /* Sub-phase 3 (2000..3000 ms): impact burst / dodge + defender bottom HP bar. */
+    var holdMs = subMs - DM20_BATTLE_SHOT_MS - DM20_BATTLE_IN_MS;
+    var prevEntry = idx > 0 ? log[idx - 1] : null;
+    var prevHp = selfAtk ? (prevEntry ? prevEntry.foeHp : hpMax) : (prevEntry ? prevEntry.selfHp : hpMax);
+    var postHp = selfAtk ? cur.foeHp : cur.selfHp;
+    var prevSegs = dm20HpSegs(prevHp, hpMax);
+    var postSegs = dm20HpSegs(postHp, hpMax);
+    var defMon = selfAtk ? foeMon : selfMon;
+    var defX = selfAtk ? 0 : 16;
+    var defFlip = selfAtk;
+
+    if (cur.hit) {
+      if (holdMs >= 300) {
+        blitMon(defMon, fx(defX), fy(0), H.MON, 'hurt', defFlip);
+      }
+      if (holdMs < 400) {
+        blitItem('hit', fx(selfAtk ? 4 : 20), fy(2), H.ITEM);
+      }
+      drawDm20LinkHpBar(prevSegs, postSegs, holdMs);
+    } else {
+      blitMon(defMon, fx(defX), fy(0), H.MON, 'idle0', defFlip);
+      drawDm20LinkHpBar(prevSegs, prevSegs, -1);
     }
   }
 
@@ -623,7 +717,6 @@
   // - 離底部 1 格：佔用 row 13..14（高度 2 * DOT，row 15 留空）
   // - 格子顏色暫定紅色（#d92b2b），保留扣血兩下閃爍邏輯
   function drawDm20LinkHpBar(prevSegs, postSegs, holdMs) {
-    console.log('drawDm20LinkHpBar', prevSegs, postSegs, holdMs);
     var totalSegs = 10;
     var stride = 3;      // 每格起點間隔
     var startCol = 1;    // col 1..30（第 10 格為 3 欄：col 28..30）
@@ -1001,7 +1094,7 @@
     }, foeX);
     H.hideAllOverlays();
     H.setBattleFx({
-      t: 0, foe: foe, result: fought.result, active: true, log: fought.log, hpMax: fought.hpMax,
+      t: 0, at: Date.now(), foe: foe, result: fought.result, active: true, log: fought.log, hpMax: fought.hpMax,
       tag: !!isTag, partner: partner ? partner.mon : null,
       foePartner: (colo && colo.foePartner) ? colo.foePartner : null
     });
