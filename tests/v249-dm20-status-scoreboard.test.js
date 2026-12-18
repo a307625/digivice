@@ -16,7 +16,7 @@ function ok(c, m) { if (c) { passed++; console.log('  ok   ' + m); } else { fail
 function eq(a, b, m) { ok(JSON.stringify(a) === JSON.stringify(b), m + (JSON.stringify(a) === JSON.stringify(b) ? '' : ' (got ' + JSON.stringify(a) + ', want ' + JSON.stringify(b) + ')')); }
 
 const ui = fs.readFileSync(path.join(root, 'js/ui.js'), 'utf8');
-ok(/if \(page === 'name'\) \{ blitStatusSpriteDots\(state\.mon, 0, 0\); continue; \}/.test(ui), 'name page draws the current pet (state.mon) at col 0');
+ok(/if \(page === 'name'\) \{ blitStatusSpriteDots\(state\.mon, 0, 0, null, state\.mon === 'botamon'\); continue; \}/.test(ui), 'name page draws the current pet (state.mon) at col 0');
 ok(/if \(page === 'age'\) \{ blitStatusSpriteDots\('botamon', op\.col, op\.row, 'idle1'\); continue; \}/.test(ui), 'age page draws Botamon idle1');
 ok(/op\.name === 'pet' && dm20Jp\(\) && state && state\.mon/.test(ui), 'status sprite swap only on the DM20 (1997 unchanged)');
 ok(/blitMon\(id, left, top, MON, frame, false\);/.test(ui.slice(ui.indexOf('function blitStatusSpriteDots'), ui.indexOf('function drawStatusDm20Jp'))), 'status sprites drawn at MON (native dot size, no resample)');
@@ -30,6 +30,8 @@ eq(S.nameOffset(w, run + 10), -1, 'box empty right after the name has left');
 const again = S.nameOffset(w, run + pause + 2 * step + 1);
 ok(again >= 0, 'marquee comes back after the name has left (repeats)');
 eq(S.nameOffset(w, 2 * (run + pause) + 3 * step + 1), S.nameOffset(w, 3 * step + 1), 'marquee repeats on the same cycle');
+
+ok(/if \(ground && b\) top = fy\(16\) - \(b\.y1 \+ 1\);/.test(ui), 'v250 t364u: Botamon name page ink bottom on row 15 (ground)');
 
 console.log('v249-dm20-status-scoreboard: ' + passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);

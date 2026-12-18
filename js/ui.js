@@ -2308,11 +2308,13 @@
      (its own sprite, native dot size) on the left instead of the Botamon
      icon; the age page's left Botamon is the coloured Botamon idle1 sprite
      (one-dot base) instead of the 2-row-base status icon. 1997 unchanged. */
-  function blitStatusSpriteDots(id, inkCol, inkRow, frame) {
+  function blitStatusSpriteDots(id, inkCol, inkRow, frame, ground) {
     frame = frame || 'idle0';
     var b = monInkBox(id, frame);
     var left = b ? fx(inkCol) - b.x0 : fx(inkCol - 4);
     var top = b ? fy(inkRow) - b.y0 : fy(inkRow - 10);
+    // ground: put the ink bottom on the last LCD row (row 15).
+    if (ground && b) top = fy(16) - (b.y1 + 1);
     blitMon(id, left, top, MON, frame, false);
   }
   function drawStatusDm20Jp(I, s, page) {
@@ -2348,7 +2350,10 @@
       } else if (op.k === 'item' || op.k === 'hearts') {
         // Official DMC v1-v5 colours: version-specific baby1 pet icon, red-needle scale, red/blue hearts.
         if (op.k === 'item' && op.name === 'pet' && dm20Jp() && state && state.mon) {
-          if (page === 'name') { blitStatusSpriteDots(state.mon, 0, 0); continue; }
+          // v250 (Eric t364u): Botamon on the name page stands on the ground,
+          // its ink bottom on row 15 as in its idle on the main screen (v249
+          // aligned the ink to the top, so it looked as if it floated).
+          if (page === 'name') { blitStatusSpriteDots(state.mon, 0, 0, null, state.mon === 'botamon'); continue; }
           if (page === 'age') { blitStatusSpriteDots('botamon', op.col, op.row, 'idle1'); continue; }
         }
         var cd = S.colourDots(op, is1997Brick() ? backdropVersion() : 1);
