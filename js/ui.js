@@ -4957,29 +4957,97 @@
     view = 'dm20Colo';
   }
 
-  /* v224 DM20 Phase 2C, Colosseum: SINGLE / TAG → START / CONTINUE → (pick
-     the fighter or the Tag partner) → "!" charge → fight against the round's
-     foe (js/devices/dm20/colosseum.js). Win = next round (100 wraps to 1),
+  /* v224 DM20 Phase 2C, Colosseum. v252 (Eric t368u): order follows the
+     Japanese Ver.20th hardware (RcOqqEzddz8): SINGLE / TAG -> pick the
+     participating Digimon (monster picture + left arrow on the right edge)
+     -> (Tag only) pick the partner on the なかま screen (picture + arrow)
+     -> つづき / さいしょ -> "!" charge -> fight against the round's foe
+     (js/devices/dm20/colosseum.js). Win = next round (100 wraps to 1),
      loss = stay on the round. C steps back. */
   function dm20Col() { return window.Dm20Colosseum || null; }
+  var dm20ColoFighter = 0, dm20ColoPartner = null, dm20ColoPartnerOpts = [];
   function dm20ColoItems() {
     if (dm20ColoStep === 'kind') return ['SINGLE', 'TAG'];
     if (dm20ColoStep === 'mode') return ['CONT', 'START'];
+    var src = dm20ColoStep === 'partner' ? dm20ColoPartnerOpts : dm20ColoOpts;
     var out = [];
-    for (var i = 0; i < dm20ColoOpts.length; i++) out.push(dm20ColoOpts[i].label);
+    for (var i = 0; i < src.length; i++) out.push(src[i].label);
     return out;
+  }
+  function dm20ColoFighterOpts() {
+    var E = window.Engine;
+    var out = [];
+    if (dm20Both() && E.dm20PetCanFight(state, 0) && E.dm20PetCanFight(state, 1)) {
+      out.push({ type: 'fighter', idx: 0, mon: E.dm20Pet(state, 0).mon, label: 'LEFT' });
+      out.push({ type: 'fighter', idx: 1, mon: E.dm20Pet(state, 1).mon, label: 'RIGHT' });
+    } else {
+      var only = (dm20Both() && !E.dm20PetCanFight(state, 0) && E.dm20PetCanFight(state, 1)) ? 1 : (dm20DualOn() ? window.Dm20Slots.focusIdx(state) : 0);
+      var p = E.dm20Pet(state, only);
+      out.push({ type: 'fighter', idx: only, mon: p ? p.mon : state.mon, label: 'PET' });
+    }
+    return out;
+  }
+  function dm20ColoPartnerList(fighterIdx) {
+    var E = window.Engine;
+    if (dm20Both()) E.dm20Focus(state, fighterIdx);
+    var opts = E.dm20TagOptions ? E.dm20TagOptions(state) : [];
+    var out = [];
+    for (var i = 0; i < opts.length; i++) {
+      if (opts[i].type === 'pet' && !E.dm20PetCanFight(state, opts[i].idx)) continue;
+      out.push(opts[i]);
+    }
+    if (dm20DualOn()) E.dm20ApplyView(state);
+    return out;
+  }
+  // Left-pointing arrow on the right edge (hardware pick screens).
+  function dm20ColoLeftArrow() {
+    ctx.fillStyle = INK;
+    var widths = [1, 2, 3, 4, 3, 2, 1];
+    for (var r = 0; r < widths.length; r++) {
+      var w = widths[r];
+      ctx.fillRect(fx(31 - w), fy(5 + r), w * DOT, DOT);
+    }
+  }
+  function dm20ColoPicture(mon, topRow) {
+    if (!mon) return;
+    var c = spriteCanvas(mon, 'idle0', MON, false);
+    var wDots = c ? c.width / DOT : 16;
+    var x = Math.round((FW - wDots) / 2);
+    blitMon(mon, fx(x), fy(topRow || 0), MON, 'idle0', false);
   }
   function drawDm20Colo() {
     lcdBg();
     // v227: Japanese Ver.20th バトル = シングル / タッグ (NHOKO).
     if (dm20ColoStep === 'kind' && kanaApi()) { drawKanaMenu(['シングル', 'タッグ'], dm20ColoSel); return; }
-    // v228: はじめ / つづき, then ひだり / みぎ or なかま / コピー1 / コピー2.
+    if ((dm20ColoStep === 'pick' || dm20ColoStep === 'partner') && kanaApi()) {
+      var src = dm20ColoStep === 'partner' ? dm20ColoPartnerOpts : dm20ColoOpts;
+      var o = src[dm20ColoSel] || src[0];
+      // Tag partner: なかま screen (header drawn over the top of the picture area is
+      // avoided by putting the word at the top-left, picture centred).
+      // なかま screen: the word sits on the top rows and the partner picture
+      // starts below it (hardware RcOqqEzddz8 ~9 s).
+      if (dm20ColoStep === 'partner') kanaApi().drawKana(ctx, 'なかま', fx(1), fy(0), ITEM);
+      dm20ColoPicture(o && o.mon, dm20ColoStep === 'partner' ? 3 : 0);
+      dm20ColoLeftArrow();
+      return;
+    }
+    // v228: つづき / さいしょ.
     if (kanaApi()) { drawKanaList(dm20ColoItems(), dm20ColoSel); return; }
     menuList(items(), dm20ColoItems(), dm20ColoSel);
   }
   function dm20ColoBack() {
-    if (dm20ColoStep === 'pick') { dm20ColoStep = 'mode'; dm20ColoSel = 0; return true; }
-    if (dm20ColoStep === 'mode') { dm20ColoStep = 'kind'; dm20ColoSel = dm20ColoKind === 'tag' ? 1 : 0; return true; }
+    var idx;
+    if (dm20ColoStep === 'mode') {
+      if (dm20ColoKind === 'tag') {
+        dm20ColoStep = 'partner';
+        idx = 0;
+        for (var i = 0; i < dm20ColoPartnerOpts.length; i++) if (dm20ColoPartnerOpts[i] === dm20ColoPartner) idx = i;
+        dm20ColoSel = idx;
+      } else { dm20ColoStep = 'pick'; dm20ColoSel = 0; }
+      return true;
+    }
+    if (dm20ColoStep === 'partner') { dm20ColoStep = 'pick'; dm20ColoSel = 0; if (dm20DualOn()) window.Engine.dm20ApplyView(state); return true; }
+    if (dm20ColoStep === 'pick') { dm20ColoStep = 'kind'; dm20ColoSel = dm20ColoKind === 'tag' ? 1 : 0; if (dm20DualOn()) window.Engine.dm20ApplyView(state); return true; }
     return false;
   }
   function dm20ColoConfirm() {
@@ -4987,41 +5055,45 @@
     if (!C || !state) { view = 'play'; return; }
     if (dm20ColoStep === 'kind') {
       dm20ColoKind = dm20ColoSel === 1 ? 'tag' : 'single';
+      dm20ColoOpts = dm20ColoFighterOpts();
+      dm20ColoPartnerOpts = [];
+      dm20ColoPartner = null;
+      dm20ColoStep = 'pick';
+      dm20ColoSel = 0;
+      return;
+    }
+    if (dm20ColoStep === 'pick') {
+      var f = dm20ColoOpts[dm20ColoSel] || dm20ColoOpts[0];
+      if (!f) return;
+      dm20ColoFighter = f.idx;
+      if (dm20ColoKind === 'tag') {
+        dm20ColoPartnerOpts = dm20ColoPartnerList(f.idx);
+        if (!dm20ColoPartnerOpts.length) { toast('TAG：需要第二隻或複製獸'); playPose('refuse', 1500); if (dm20DualOn()) E.dm20ApplyView(state); view = 'play'; return; }
+        dm20ColoStep = 'partner';
+        dm20ColoSel = 0;
+        return;
+      }
+      dm20ColoPartner = null;
       dm20ColoStep = 'mode';
       dm20ColoSel = 0;
-      toast((dm20ColoKind === 'tag' ? 'TAG' : 'SINGLE') + ' CONTINUE：第 ' + C.savedRound(state, dm20ColoKind) + ' 輪');
+      toast('SINGLE CONTINUE：第 ' + C.savedRound(state, 'single') + ' 輪');
+      return;
+    }
+    if (dm20ColoStep === 'partner') {
+      var po = dm20ColoPartnerOpts[dm20ColoSel];
+      if (!po) return;
+      dm20ColoPartner = po;
+      dm20ColoStep = 'mode';
+      dm20ColoSel = 0;
+      toast('TAG CONTINUE：第 ' + C.savedRound(state, 'tag') + ' 輪');
       return;
     }
     if (dm20ColoStep === 'mode') {
       dm20ColoRound = C.startRound(state, dm20ColoKind, dm20ColoSel === 0 ? 'continue' : 'start');
       persist();
-      dm20ColoOpts = [];
-      if (dm20ColoKind === 'single') {
-        if (dm20Both() && E.dm20PetCanFight(state, 0) && E.dm20PetCanFight(state, 1)) {
-          dm20ColoOpts = [{ type: 'fighter', idx: 0, label: 'LEFT' }, { type: 'fighter', idx: 1, label: 'RIGHT' }];
-        } else {
-          var only = (dm20Both() && !E.dm20PetCanFight(state, 0)) ? 1 : (dm20DualOn() ? window.Dm20Slots.focusIdx(state) : 0);
-          dm20ColoGo(only, null);
-          return;
-        }
-      } else {
-        if (dm20Both()) E.dm20Focus(state, (!E.dm20PetCanFight(state, 0) && E.dm20PetCanFight(state, 1)) ? 1 : 0);
-        var opts = E.dm20TagOptions ? E.dm20TagOptions(state) : [];
-        for (var i = 0; i < opts.length; i++) {
-          if (opts[i].type === 'pet' && !E.dm20PetCanFight(state, opts[i].idx)) continue;
-          dm20ColoOpts.push(opts[i]);
-        }
-        if (!dm20ColoOpts.length) { toast('TAG：需要第二隻或複製獸'); playPose('refuse', 1500); view = 'play'; return; }
-        if (dm20ColoOpts.length === 1) { dm20ColoGo(dm20DualOn() ? window.Dm20Slots.focusIdx(state) : 0, dm20ColoOpts[0]); return; }
-      }
-      dm20ColoStep = 'pick';
-      dm20ColoSel = 0;
+      dm20ColoGo(dm20ColoFighter, dm20ColoKind === 'tag' ? dm20ColoPartner : null);
       return;
     }
-    var o = dm20ColoOpts[dm20ColoSel];
-    if (!o) return;
-    if (o.type === 'fighter') dm20ColoGo(o.idx, null);
-    else dm20ColoGo(dm20DualOn() ? window.Dm20Slots.focusIdx(state) : 0, o);
   }
   function dm20ColoGo(fighterIdx, partner) {
     var E = window.Engine;
