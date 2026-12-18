@@ -95,14 +95,19 @@ eq(shown[6], 'garurumon/meramon', '2: foe 2nd shot: foe partner');
 }
 const src = fs.readFileSync(path.join(root, 'js/devices/dm20/ui.js'), 'utf8');
 ok(!/selfHits % 2|foeHits % 2/.test(src), '2: hit-count front/back swap removed');
-ok(!/fx\(-4\)|fx\(24\), fy\(0\)/.test(src), '2: no Digimon drawn at x=-4 or x=24');
+const battleFn = (src.match(/function drawDm20Battle\([\s\S]*?\n  \}/) || [''])[0];
+ok(battleFn.length > 0 && !/fx\(-4\)|fx\(24\), fy\(0\)/.test(battleFn), '2: tag battle draws no Digimon at x=-4 or x=24');
 
-// 3. low hit burst
+// 3. inter-round break screen (verified on real DM20 videos l4e71eTssFE & Qsvz6JyGtko):
+// no hit burst between rounds; guard at x=-8 with shooter's 2x2 strong/weak attack grid on cols 16 & 24.
 for (const btn of ['A', 'B']) {
   const h = host({ train: { mode: 'tag', pattern: 'ABABB', shot: 0, hits: 1, done: false, phase: 'result', phaseAt: 1000, lastBtn: btn, lastHit: true, guard: 'garurumon', shooter: 'greymon' } });
   at(1000, () => UI.drawTag(h));
   const hit = h.calls.filter((c) => c.k === 'item' && c.n === 'hit');
-  ok(hit.length === 1 && hit[0].y === 0 && hit[0].y + 16 <= 16 && hit[0].x >= 0 && hit[0].x + 16 <= 16, '3: ' + btn + ' hit burst fully on rows 0-15 in the guard half');
+  const ms = mons(h);
+  const shots = h.calls.filter((c) => c.k === 'item' && (c.n === 'atk_strong' || c.n === 'atk_weak'));
+  ok(hit.length === 0 && ms.length === 1 && ms[0].id === 'garurumon' && ms[0].x === -8, '3: ' + btn + ' break has no hit burst and guard at x=-8');
+  ok(shots.length === 4 && shots.some((s) => s.n === 'atk_strong' && s.x === 16 && s.y === 0) && shots.some((s) => s.n === 'atk_weak' && s.x === 24 && s.y === 8), '3: ' + btn + ' break draws 2x2 strong/weak attack grid on cols 16 & 24');
 }
 
 // 4. input ignored mid-animation
@@ -117,7 +122,7 @@ for (const btn of ['A', 'B']) {
   UI.trainInput(h, 'B');
   eq([h.train.phase, h.train.shot, h.train.hits], ['result', 0, 1], '4: presses during the hit / block are ignored');
   h.view = 'train';
-  at(realNow() + 10 * 60 * 1000, () => { h.train.phaseAt = Date.now() - 400; UI.tickMinigame(h); });
+  at(realNow() + 10 * 60 * 1000, () => { h.train.phaseAt = Date.now() - 1250; UI.tickMinigame(h); });
   eq([h.train.phase, h.train.shot], ['standoff', 1], '4: round 2 opens only after the animation');
   UI.trainInput(h, 'B');
   eq([h.train.phase, h.train.hits], ['shot', 2], '4: round 2 accepts its press');

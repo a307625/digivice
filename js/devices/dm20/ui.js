@@ -220,86 +220,138 @@
     drawWallTier(H.train.tier);
   }
 
-  /* Real DM20 tag training 8x8 ringed target/shield (matches hardware videos & Ver.1 shield). */
+  /* Real DM20 tag training 8x8 pointed-bottom shield with inner cross,
+     verified dot-for-dot on two real-device videos (youtu.be/l4e71eTssFE
+     and youtu.be/Qsvz6JyGtko): attack frames and the "3 VS 2" scoreboard. */
   var DM20_TAG_SHIELD = [
     '..####..',
     '.#....#.',
     '#..##..#',
-    '#.#..#.#',
-    '#.#..#.#',
+    '#.####.#',
     '#..##..#',
-    '.#....#.',
-    '..####..'
+    '.#.##.#.',
+    '..#..#..',
+    '...##...'
   ];
+  /* Scoreboard (video l4e71eTssFE 62.6-63.0 s, "3 VS 2"): fixed 8x6 Botamon
+     mark at col 3 row 0, full 8x8 shield at col 23 row 0, and 3x5 glyphs on
+     row 10 (hits col 6, V col 13, S col 18, blocks col 24). Plain dot glyphs. */
+  var DM20_TAG_SCORE_MARK = [
+    '.#....#.',
+    '.######.',
+    '.#.##.#.',
+    '.######.',
+    '.##..##.',
+    '########'
+  ];
+  var DM20_TAG_SDIGIT = [
+    ['###', '#.#', '#.#', '#.#', '###'],
+    ['.#.', '##.', '.#.', '.#.', '.#.'],
+    ['###', '..#', '###', '#..', '###'],
+    ['###', '..#', '###', '..#', '###'],
+    ['#.#', '#.#', '###', '..#', '..#'],
+    ['###', '#..', '###', '..#', '###']
+  ];
+  var DM20_TAG_SV = ['#.#', '#.#', '#.#', '#.#', '.#.'];
+  var DM20_TAG_SS = ['.##', '#..', '###', '..#', '##.'];
+  function drawDm20TagScore(hits, blocks) {
+    drawDots(DM20_TAG_SCORE_MARK, 3, 0);
+    drawDots(DM20_TAG_SHIELD, 23, 0);
+    drawDots(DM20_TAG_SDIGIT[hits], 6, 10);
+    drawDots(DM20_TAG_SV, 13, 10);
+    drawDots(DM20_TAG_SS, 18, 10);
+    drawDots(DM20_TAG_SDIGIT[blocks], 24, 10);
+  }
+
+  var DM20_TAG_INTRO_HOLD_MS = 500;
+  var DM20_TAG_SLIDE_STEP_MS = 250;
+  var DM20_TAG_SLIDE_STEPS = 3;
+  var DM20_TAG_INTRO_MS = DM20_TAG_INTRO_HOLD_MS + DM20_TAG_SLIDE_STEP_MS * DM20_TAG_SLIDE_STEPS;
+  var DM20_TAG_BREAK_MS = DM20_TAG_INTRO_MS;
+  var DM20_TAG_SHOT_MS = 1000;
+  var DM20_TAG_MOVE_MS = 450;
+  var DM20_TAG_SCORE_AT = 1000;
+  var DM20_TAG_END_MS = 2800;
+
+  // Intro & inter-round break (verified on l4e71eTssFE & Qsvz6JyGtko): guard
+  // on the left edge (x=-8) with the shooter's 2x2 attack grid on cols 16 & 24
+  // (strong on row 0, weak on row 8), holding 500 ms then sliding right 8 dots
+  // per step into the next standoff (matching 1997 Ver.1). No hit burst.
+  function drawDm20TagBreak(guardId, shotId, elapsed) {
+    var step = elapsed < DM20_TAG_INTRO_HOLD_MS
+      ? 0
+      : Math.min(DM20_TAG_SLIDE_STEPS, 1 + Math.floor((elapsed - DM20_TAG_INTRO_HOLD_MS) / DM20_TAG_SLIDE_STEP_MS));
+    var offset = step * 8;
+    var hiShot = attackItem(shotId, 'strong');
+    var loShot = attackItem(shotId, 'weak');
+    blitMon(guardId, fx(-8 + offset), fy(0), H.MON, 'idle0', true);
+    for (var c = 16; c < 32; c += 8) {
+      if (c + offset < 32) {
+        blitItem(hiShot, fx(c + offset), fy(0), H.ITEM, false);
+        blitItem(loShot, fx(c + offset), fy(8), H.ITEM, false);
+      }
+    }
+  }
 
   function drawDm20Tag() {
-    // Bandai: tag training sits both Digimon on the 32x16 glass (guard left,
-    // shooter right). Each of the 5 rounds has standoff -> flying shot -> hit/block,
-    // followed by the final "X VS Y" scoreboard before the result pose.
+    // Real DM20 hardware (videos l4e71eTssFE & Qsvz6JyGtko): 4-slot 32x16
+    // layout matching 1997 Ver.1: guard x=-8 (cols 0-7, facing right),
+    // shield col 8 (cols 8-15), shot col 16 -> 8 on hit (cols 16-23 / 8-15),
+    // shooter x=24 (cols 24-31, facing left). Intro break -> standoff ->
+    // attack (shield + shooter's strong/weak shot) -> break -> next standoff;
+    // after the 5th attack: "H VS B" scoreboard.
     var ph = H.train.phase || 'standoff';
     var shotIdx = H.train.done ? 4 : Math.min(4, H.train.shot || 0);
     var want = (H.train.pattern || 'A').charAt(shotIdx);
-    // If want === 'A', pressing A (high, y=0) hits because the guard is blocking LOW (y=8).
+    // If want === 'A', pressing A (high, row 0) hits because guard blocks LOW (row 8).
     var shdY = (want === 'A') ? 8 : 0;
-    var atkY = (H.train.lastBtn === 'A') ? 0 : 8;
-    var hop = (animTick() % 2) === 1;
+    var high = (H.train.lastBtn === 'A');
     var guardId = H.train.guard || H.state.mon;
     var shotId = H.train.shooter || H.state.mon;
 
     if (H.train.done) {
       var dtDone = Math.max(0, Date.now() - (H.train.doneAt || Date.now()));
-      if (dtDone >= 620) {
-        // Real DM20 hardware scoreboard: "<hits> VS <blocks>"
+      if (dtDone >= DM20_TAG_SCORE_AT) {
         var hits = Math.min(5, Math.max(0, H.train.hits || 0));
         var blocks = Math.max(0, 5 - hits);
-        blitItem('pet', fx(3), fy(0), H.ITEM);
-        drawDots(DM20_TAG_SHIELD, 21, 0);
-        blitItem('digit_' + hits, fx(5), fy(9), H.ITEM);
-        blitItem('letter_V', fx(11), fy(9), H.ITEM);
-        blitItem('letter_S', fx(17), fy(9), H.ITEM);
-        blitItem('digit_' + blocks, fx(23), fy(9), H.ITEM);
+        drawDm20TagScore(hits, blocks);
         return;
       }
-      ph = dtDone < 320 ? 'shot' : 'result';
+      ph = 'shot';
     }
 
-    var guardFr = 'idle0', shotFr = 'idle0';
-    if (ph === 'shot') {
-      guardFr = (shdY === 0) ? 'attack' : 'idle0';
-      shotFr = 'attack';
-    } else if (ph === 'result') {
-      guardFr = H.train.lastHit ? 'hurt' : 'happy';
-      shotFr = H.train.lastHit ? 'happy' : 'idle0';
-    } else {
-      // Standoff: do not telegraph the guard's high/low choice before input.
-      guardFr = hop ? 'idle1' : 'idle0';
-      shotFr = hop ? 'train1' : 'train0';
+    var canClip = !!(H.ctx && H.ctx.save && H.ctx.beginPath && H.ctx.rect && H.ctx.clip && H.ctx.restore);
+    if (canClip) {
+      H.ctx.save();
+      H.ctx.beginPath();
+      H.ctx.rect(fx(0), fy(0), 32 * H.DOT, 16 * H.DOT);
+      H.ctx.clip();
     }
-    var guardDy = (guardFr === 'happy' && hop) ? -H.DOT : 0;
-    var shotDy = (shotFr === 'happy' && hop) ? -H.DOT : 0;
-    blitMon(guardId, fx(0), fy(0) + guardDy, H.MON, guardFr, true);
-    blitMon(shotId, fx(16), fy(0) + shotDy, H.MON, shotFr, false);
+
+    if ((ph === 'intro' && !H.train.done) || ph === 'result') {
+      var brElapsed = Math.max(0, Date.now() - (H.train.phaseAt || Date.now()));
+      drawDm20TagBreak(guardId, shotId, brElapsed);
+      if (canClip) H.ctx.restore();
+      return;
+    }
+
+    // Standoff: idle0 facing each other, no shield shown (do not telegraph guard choice).
+    // Attack: both switch to attack pose on the 4-slot edges (x=-8 and x=24).
+    var fr = (ph === 'shot') ? 'attack' : 'idle0';
+    blitMon(guardId, fx(-8), fy(0), H.MON, fr, true);
+    blitMon(shotId, fx(24), fy(0), H.MON, fr, false);
 
     if (ph === 'shot') {
-      var elapsed = H.train.done ? Math.max(0, Date.now() - (H.train.doneAt || Date.now())) : Math.max(0, Date.now() - (H.train.phaseAt || Date.now()));
-      var u = Math.min(1, elapsed / (H.train.done ? 320 : 360));
-      // Guard's 8x8 ringed shield on left half (col 8) at shdY (opposite row when hit, same row when blocked)
+      var elapsed = H.train.done
+        ? Math.max(0, Date.now() - (H.train.doneAt || Date.now()))
+        : Math.max(0, Date.now() - (H.train.phaseAt || Date.now()));
       drawDots(DM20_TAG_SHIELD, 8, shdY);
-      var sx = 16 - 8 * u;
-      var shotNm = attackItem(shotId, 'weak');
-      blitItem(shotNm, fx(sx), fy(atkY), H.ITEM, false);
-    } else if (ph === 'result') {
-      if (H.train.lastHit) {
-        var rElapsed = H.train.done ? Math.max(0, Date.now() - (H.train.doneAt || Date.now()) - 320) : Math.max(0, Date.now() - (H.train.phaseAt || 0));
-        if (Math.floor(rElapsed / 95) % 2 === 0) {
-          // v241: the burst is 16 x 16, so it always sits on rows 0-15 of the
-          // guard's half (at fy(8) a low hit lost its bottom 8 rows).
-          blitItem('hit', fx(0), fy(0), H.ITEM);
-        }
-      } else {
-        drawDots(DM20_TAG_SHIELD, 8, shdY);
-      }
+      var shotCol = (H.train.lastHit && elapsed >= DM20_TAG_MOVE_MS) ? 8 : 16;
+      var shotNm = attackItem(shotId, high ? 'strong' : 'weak');
+      blitItem(shotNm, fx(shotCol), fy(high ? 0 : 8), H.ITEM, false);
     }
+
+    if (canClip) H.ctx.restore();
   }
 
   /* v242 (Eric pt348u note 1): the charge screen is laid out like wall
@@ -655,7 +707,7 @@
     var sId = shooterId || H.state.mon;
     H.setTrain({
       mode: 'tag', pattern: pattern, shot: 0, hits: 0, done: false, success: false,
-      phase: 'standoff', phaseAt: Date.now(), lastBtn: 'A', lastHit: false,
+      phase: 'intro', phaseAt: Date.now(), lastBtn: 'A', lastHit: false,
       guard: gId, shooter: sId
     });
     H.setView('train');
@@ -683,7 +735,8 @@
     H.train.doneAt = Date.now();
     H.train.success = !!(r && r.success);
     persist();
-    scheduleTrainResultPose(H.train.success, DM20_RESULT_MS, 1500);
+    // Last attack stays 1.0 s, then the scoreboard until 2.8 s (device).
+    scheduleTrainResultPose(H.train.success, DM20_TAG_END_MS, 1500);
   }
 
   function stopTagMeter() {
@@ -842,10 +895,13 @@
     H = host;
     if (H.view === 'train' && H.train.mode === 'tag' && !H.train.done) {
       var nowT = Date.now();
-      if (H.train.phase === 'shot' && nowT - (H.train.phaseAt || 0) >= 360) {
+      if (H.train.phase === 'intro' && nowT - (H.train.phaseAt || 0) >= DM20_TAG_INTRO_MS) {
+        H.train.phase = 'standoff';
+        H.train.phaseAt = nowT;
+      } else if (H.train.phase === 'shot' && nowT - (H.train.phaseAt || 0) >= DM20_TAG_SHOT_MS) {
         H.train.phase = 'result';
         H.train.phaseAt = nowT;
-      } else if (H.train.phase === 'result' && nowT - (H.train.phaseAt || 0) >= 380) {
+      } else if (H.train.phase === 'result' && nowT - (H.train.phaseAt || 0) >= DM20_TAG_BREAK_MS) {
         H.train.shot = (H.train.shot || 0) + 1;
         if (H.train.shot >= 5) finishDm20Tag();
         else { H.train.phase = 'standoff'; H.train.phaseAt = nowT; }

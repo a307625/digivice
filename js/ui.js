@@ -656,7 +656,7 @@
       var famU = (currentDevice() && currentDevice().family) || 'dm1997';
       var userC = keepOfficialEggCell(US, famU, id, sp, frameName) ? null :
         US.canvasFor(famU, id, frameName || 'idle0', sp.w * scale, sp.h * scale, flip);
-      if (userC) { cache[key] = userC; return userC; }
+      if (userC) { if (isDm20EggSprite(id)) snapDm20EggDots(userC); cache[key] = userC; return userC; }
     }
     var img = atlas.renderToImageData(sp, fr, 1);
     var w = sp.w, h = sp.h;
@@ -672,8 +672,59 @@
     // Official sleep1 is a 1-px shift of sleep0 when only one sleep cell exists.
     if (shiftSleep) o.drawImage(img, 0, 1 * scale, out.width, out.height);
     else o.drawImage(img, 0, 0, out.width, out.height);
+    if (isDm20EggSprite(id)) snapDm20EggDots(out);
     cache[key] = out;
     return out;
+  }
+
+  /* pt354u item 1: "20th anniversary eggs have a pixel grid that does not
+     match and are smaller". The built-in DM20 egg cells are drawn in half-dots
+     (neighbouring half-dot rows / columns differ, outline one half-dot thick),
+     so on screen their pixels are half the size of an LCD dot. The 1997 eggs
+     (Eric's PNGs and the built-in cells) are whole LCD dots, and so is the real
+     DM20 egg. Each DM20 egg picture is therefore snapped to the LCD dot grid
+     when it is drawn: one LCD dot = a 2x2 block of the 32x32 cell, filled with
+     the colour most of its inked half-dots have when at least half of them are
+     inked, else left empty. Only the picture on screen changes; no art file is
+     touched. 1997 eggs (egg_v1..egg_v5) are never changed. */
+  function isDm20EggSprite(id) {
+    id = String(id || '');
+    return id.indexOf('egg_') === 0 && id.indexOf('egg_v') !== 0;
+  }
+  function snapDm20EggDots(c) {
+    if (!c || !c.getContext || typeof document === 'undefined') return c;
+    var w = c.width, h = c.height;
+    var b = Math.round(w / 16); // canvas px per LCD dot
+    if (b < 2 || b * 16 !== w || h % b) return c;
+    var g = c.getContext('2d');
+    var img;
+    try { img = g.getImageData(0, 0, w, h); } catch (e) { return c; }
+    var d = img.data, bx, by, x, y, i, k;
+    var area = b * b;
+    for (by = 0; by + b <= h; by += b) {
+      for (bx = 0; bx + b <= w; bx += b) {
+        var keys = [], counts = [], inked = 0;
+        for (y = by; y < by + b; y++) for (x = bx; x < bx + b; x++) {
+          i = (y * w + x) * 4;
+          if (d[i + 3] < 20) continue;
+          inked++;
+          k = ((d[i] << 24) | (d[i + 1] << 16) | (d[i + 2] << 8) | d[i + 3]) >>> 0;
+          var at = keys.indexOf(k);
+          if (at < 0) { keys.push(k); counts.push(1); } else counts[at]++;
+        }
+        var best = -1;
+        for (k = 0; k < keys.length; k++) if (best < 0 || counts[k] > counts[best]) best = k;
+        var on = best >= 0 && inked * 2 >= area;
+        var r = on ? (keys[best] >>> 24) & 255 : 0, gg = on ? (keys[best] >>> 16) & 255 : 0,
+            bb = on ? (keys[best] >>> 8) & 255 : 0, aa = on ? keys[best] & 255 : 0;
+        for (y = by; y < by + b; y++) for (x = bx; x < bx + b; x++) {
+          i = (y * w + x) * 4;
+          d[i] = r; d[i + 1] = gg; d[i + 2] = bb; d[i + 3] = aa;
+        }
+      }
+    }
+    g.putImageData(img, 0, 0);
+    return c;
   }
 
   function blitMon(id, x, y, scale, frameName, flip) {
@@ -769,6 +820,7 @@
     tmp.getContext('2d').putImageData(img, 0, 0);
     o.imageSmoothingEnabled = false;
     o.drawImage(tmp, 0, 0, out.width, out.height);
+    snapDm20EggDots(out);
     dm20SquashCache[key] = out;
     return out;
   }
@@ -6199,6 +6251,7 @@
           cx.fillRect(0, 0, 32, 32);
         }
         cx.drawImage(src, 0, 0, 32, 32);
+        if (isDm20EggSprite(egg.id)) snapDm20EggDots(c);
       } else if (/^dv1999/.test(String(egg.dataEgg))) {
         // Start-unit icon for the 神聖計畫 picker cell: a small oval
         // communicator, no partner roster (no spoilers).

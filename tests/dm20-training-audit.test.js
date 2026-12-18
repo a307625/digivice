@@ -121,11 +121,11 @@ function at(ms, fn) { Date.now = () => ms; try { return fn(); } finally { Date.n
 
   const hScore = makeHost({ train: { mode: 'tag', pattern: 'ABABB', shot: 5, hits: 3, done: true, doneAt: Date.now() - 1000, guard: 'gabumon', shooter: 'agumon' } });
   Dm20UI.drawTag(hScore);
-  ok(hScore.calls.some((c) => c.k === 'item' && c.n === 'pet' && c.x === 3 && c.y === 0), '4b: scoreboard top-left draws pet icon at x=3');
-  ok(hScore.calls.some((c) => c.k === 'dots' && c.col === 21 && c.row === 0 && c.rows.length === 8), '4c: scoreboard top-right draws 8x8 ringed shield at x=21');
-  ok(hScore.calls.some((c) => c.k === 'item' && c.n === 'digit_3' && c.x === 5 && c.y === 9), '4d: scoreboard hits digit centered at x=5');
-  ok(hScore.calls.some((c) => c.k === 'item' && c.n === 'letter_V' && c.x === 11) &&
-     hScore.calls.some((c) => c.k === 'item' && c.n === 'letter_S' && c.x === 17), '4e: scoreboard VS spaced cleanly at x=11, 17');
+  ok(hScore.calls.some((c) => c.k === 'dots' && c.col === 3 && c.row === 0 && c.rows.length === 6), '4b: scoreboard top-left draws 8x6 Botamon mark at x=3, row 0');
+  ok(hScore.calls.some((c) => c.k === 'dots' && c.col === 23 && c.row === 0 && c.rows.length === 8), '4c: scoreboard top-right draws full 8x8 pointed shield at x=23, row 0');
+  ok(hScore.calls.some((c) => c.k === 'dots' && c.col === 6 && c.row === 10 && c.rows.length === 5), '4d: scoreboard hits 3x5 digit at x=6, row 10');
+  ok(hScore.calls.some((c) => c.k === 'dots' && c.col === 13 && c.row === 10) &&
+     hScore.calls.some((c) => c.k === 'dots' && c.col === 18 && c.row === 10), '4e: scoreboard small V / S at x=13, 18, row 10');
   ok(!hScore.calls.some((c) => c.k === 'item' && c.n === 'shot'), '4f: scoreboard no longer uses missile shot icon');
 }
 

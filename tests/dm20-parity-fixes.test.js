@@ -52,22 +52,23 @@ check(uiSrc.includes("!E.dm20PetCanFight(state, 0) && E.dm20PetCanFight(state, 1
 check(uiSrc.includes("lightSel = state.lights === false ? 1 : 0;"), 'doLights resets lightSel for DM20');
 
 
-check(dm20UiSrc.includes("do not telegraph the guard's high/low choice before input"),
+check(dm20UiSrc.includes("no shield shown (do not telegraph guard choice)") && dm20UiSrc.includes("if (ph === 'shot')"),
   'Dm20UI tag training standoff does not leak guard position');
 check(uiSrc.includes("var tg = train.guard; train.guard = train.shooter; train.shooter = tg;"),
   'startTrain randomizes guard/shooter side in DM20 tag training');
 
 
-check(dm20UiSrc.includes("blitMon(guardId, fx(0), fy(0) + guardDy, H.MON, guardFr, true)") &&
-      dm20UiSrc.includes("blitMon(shotId, fx(16), fy(0) + shotDy, H.MON, shotFr, false)"),
-  'drawDm20Tag faces guard and shooter toward each other');
+check(dm20UiSrc.includes("blitMon(guardId, fx(-8), fy(0), H.MON, fr, true)") &&
+      dm20UiSrc.includes("blitMon(shotId, fx(24), fy(0), H.MON, fr, false)"),
+  'drawDm20Tag faces guard (x=-8) and shooter (x=24) toward each other on the 4-slot layout');
 check(dm20UiSrc.includes("drawPowerBar(fx(8), H.train.presses, 13)") &&
       dm20UiSrc.includes("blitMon(H.state.mon, fx(16), fy(0), H.MON, 'attack', false)") &&
       dm20UiSrc.includes("drawWallTier(0);") &&
       dm20UiSrc.includes("drawDots(DM20_SPARK, 4, 4);"),
   'drawDm20Wall matches real DM20 hardware: stacked power bar at x=8, 2-stage launch -> wall impact cut');
-check(dm20UiSrc.includes("blitItem(shotNm, fx(sx), fy(atkY), H.ITEM, false)"),
-  'drawDm20Tag fires left-facing projectile unflipped when shooting right-to-left');
+check(dm20UiSrc.includes("blitItem(shotNm, fx(shotCol), fy(high ? 0 : 8), H.ITEM, false)") &&
+      dm20UiSrc.includes("attackItem(shotId, high ? 'strong' : 'weak')"),
+  'drawDm20Tag fires shooter strong/weak projectile unflipped right-to-left');
 
 console.log(`DM20 parity fixes test: ${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);
