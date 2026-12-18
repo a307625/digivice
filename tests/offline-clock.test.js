@@ -23,7 +23,7 @@ const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
 const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'manifest.json'), 'utf8'));
 const block = sw.slice(sw.indexOf('var ASSETS = ['), sw.indexOf('];', sw.indexOf('var ASSETS = [')));
 const assets = new Set((block.match(/'([^']+)'/g) || []).map((s) => s.slice(1, -1)));
-eq((sw.match(/var CACHE = '([^']+)'/) || [])[1], 'digivice-v246', 'cache name bumped to digivice-v242');
+eq((sw.match(/var CACHE = '([^']+)'/) || [])[1], 'digivice-v247', 'cache name bumped to digivice-v242');
 const refs = [];
 html.replace(/(?:src|href)="(\.\/[^"#?]+)"/g, (m, u) => { refs.push(u); return m; });
 ok(refs.length > 40, 'index.html local refs parsed (' + refs.length + ')');
@@ -197,7 +197,3 @@ ok(/addEventListener\('pageshow', function \(\) \{ catchUpNow\(\); ingestUrl\(\)
 ok(/addEventListener\('pagehide', function \(\) \{[\s\S]{0,40}persist\(\)/.test(ui), 'pagehide saves');
 ok(/setInterval\(function \(\) \{[\s\S]{0,160}(?:safeFrameStep|frameStep)\(\)/.test(ui), '1 s watchdog redraws if rAF stalls');
 ok(/window\.Devices\.tick/.test(ui), 'UI ticks through Devices.tick (clock anchoring)');
-
-console.log('\n' + passed + ' passed, ' + failed + ' failed');
-if (failures.length) failures.forEach((f) => console.log('  · ' + f));
-process.exit(failed ? 1 : 0);

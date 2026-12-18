@@ -3079,6 +3079,40 @@
     ctx.restore();
   }
 
+  // v247 (Eric t357u): DM20 tag-training scoreboard left icon shows the
+  // coloured baby1 (幼年體) sprite of the player-controlled Digimon, centred in
+  // rows 0-7 at col `col`. Babies <= 8 dots tall draw at 1:1 normal scale
+  // (same as blitResultBotamon97); taller DM20 special-egg babies scale down
+  // proportionally with nearest-neighbour so their head/feet are never clipped.
+  function blitResultMon(id, col) {
+    var monId = id || RESULT97_MON;
+    var c = spriteCanvas(monId, 'idle0', MON, false);
+    var b = monInkBox(monId, 'idle0');
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(fx(0), fy(0), 32 * DOT, 8 * DOT);
+    ctx.clip();
+    if (c && b) {
+      var inkW = b.x1 - b.x0 + 1;
+      var inkH = b.y1 - b.y0 + 1;
+      var maxH = 8 * DOT;
+      if (inkH <= maxH) {
+        var left = fx(col) - b.x0;
+        var top = fy(0) + Math.round((maxH - inkH) / (2 * DOT)) * DOT - b.y0;
+        blitMon(monId, left, top, MON, 'idle0', false);
+      } else {
+        var scale = maxH / inkH;
+        var drawW = Math.max(1, Math.round(inkW * scale));
+        var dx = fx(col) + Math.round((8 * DOT - drawW) / 2);
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(c, b.x0, b.y0, inkW, inkH, dx, fy(0), drawW, maxH);
+      }
+    } else {
+      blitMon(monId, fx(col - 4), fy(-9), MON, 'idle0', false);
+    }
+    ctx.restore();
+  }
+
   function ver1TrainScene(phase, ms, attack, guard, hit, hits, shotSprite, fallbackShot) {
     var o = [];
     var atkName = shotSprite || fallbackShot || 'shot97Warm';
@@ -4170,6 +4204,7 @@
       setView: function (v) { view = v; },
       setLinkEndPose: function (v) { linkEndPose = v; },
       fx: fx, fy: fy, blitMon: blitMon, blitItem: blitItem,
+      blitShield97: blitShield97, blitResultMon: blitResultMon,
       items: items, animTick: animTick,
       drawBang: drawBang, drawPowerBar: drawPowerBar, drawShot: drawShot,
       lcdBg: lcdBg, drawDots: drawDots,

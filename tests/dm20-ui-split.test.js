@@ -76,7 +76,7 @@ console.log('4) host getters are live, setters reassign the closure variables');
 {
   const hostText = ui.slice(ui.indexOf('function dm20Ui() {'), hostEnd) + '    return dm20HostObj;\n  }';
   const names = ['ctx', 'DOT', 'ITEM', 'MON', 'INK', 'EMO20_MS', 'state', 'train', 'charge', 'battleFx', 'view', 'linkEnded', 'linkResultWon', 'linkBattleDone', 'linkEndPose'];
-  const fnNames = ['fx', 'fy', 'blitMon', 'blitItem', 'items', 'animTick', 'drawBang', 'drawPowerBar', 'drawShot', 'lcdBg', 'drawDots', 'battle97Phase', 'drawBattle1997',
+  const fnNames = ['fx', 'fy', 'blitMon', 'blitItem', 'blitShield97', 'blitResultMon', 'items', 'animTick', 'drawBang', 'drawPowerBar', 'drawShot', 'lcdBg', 'drawDots', 'battle97Phase', 'drawBattle1997',
     'attackItem', 'shotDot97', 'drawHitBurst', 'endLinkFight', 'finishLinkToPlay', 'nextTrainGen', 'persist', 'scheduleTrainResultPose', 'hideAllOverlays', 'cpuBattle'];
   const body = names.map((n) => 'var ' + n + ' = ' + (n === 'DOT' || n === 'ITEM' ? '4' : 'null') + ';').join('\n') + '\n' +
     fnNames.map((n) => 'function ' + n + '() { return "' + n + '"; }').join('\n') + '\n' +

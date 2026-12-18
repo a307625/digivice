@@ -254,20 +254,129 @@
   ];
   var DM20_TAG_SV = ['#.#', '#.#', '#.#', '#.#', '.#.'];
   var DM20_TAG_SS = ['.##', '#..', '###', '..#', '##.'];
-  function drawDm20TagScore(hits, blocks) {
-    drawDots(DM20_TAG_SCORE_MARK, 3, 0);
-    drawDots(DM20_TAG_SHIELD, 23, 0);
+  var DM20_VER_BABY1 = {
+    ver1: 'botamon', ver2: 'punimon', ver3: 'poyomon', ver4: 'yuramon', ver5: 'zurumon',
+    '1': 'botamon', '2': 'punimon', '3': 'poyomon', '4': 'yuramon', '5': 'zurumon'
+  };
+  var dm20Baby1Parents = null;
+  function buildDm20Baby1Parents() {
+    if (dm20Baby1Parents) return dm20Baby1Parents;
+    var ED = root.EvolutionData;
+    var p = {};
+    if (!ED) return p;
+    var k, i, rules, to, jList, j;
+    if (ED.BRANCHES) {
+      for (k in ED.BRANCHES) {
+        if (!Object.prototype.hasOwnProperty.call(ED.BRANCHES, k)) continue;
+        rules = ED.BRANCHES[k];
+        if (!rules || !rules.length) continue;
+        for (i = 0; i < rules.length; i++) {
+          to = rules[i] && rules[i].to;
+          if (!to) continue;
+          if (!p[to]) p[to] = [];
+          if (p[to].indexOf(k) < 0) p[to].push(k);
+        }
+      }
+    }
+    if (ED.JOGRESS) {
+      jList = Array.isArray(ED.JOGRESS) ? ED.JOGRESS : [];
+      if (!jList.length) {
+        for (k in ED.JOGRESS) {
+          if (Object.prototype.hasOwnProperty.call(ED.JOGRESS, k)) jList.push(ED.JOGRESS[k]);
+        }
+      }
+      for (i = 0; i < jList.length; i++) {
+        j = jList[i];
+        if (!j || !j.to) continue;
+        if (!p[j.to]) p[j.to] = [];
+        if (j.a && p[j.to].indexOf(j.a) < 0) p[j.to].push(j.a);
+        if (j.b && p[j.to].indexOf(j.b) < 0) p[j.to].push(j.b);
+        if (j.from && p[j.to].indexOf(j.from) < 0) p[j.to].push(j.from);
+      }
+    }
+    dm20Baby1Parents = p;
+    return p;
+  }
+  function dm20Baby1FromEggKind(eggKind) {
+    if (!eggKind) return null;
+    if (DM20_VER_BABY1[eggKind]) return DM20_VER_BABY1[eggKind];
+    var ED = root.EvolutionData;
+    if (ED && ED.SPECIAL_EGGS && ED.SPECIAL_EGGS[eggKind] && ED.SPECIAL_EGGS[eggKind].hatch) {
+      return ED.SPECIAL_EGGS[eggKind].hatch;
+    }
+    return null;
+  }
+  function dm20FindSlotEggKind(monId, state) {
+    if (!state) return null;
+    if (state.mon === monId && state.eggKind) return state.eggKind;
+    var DS = root.Dm20Slots;
+    if (DS && DS.slot) {
+      var s0 = DS.slot(state, 0), s1 = DS.slot(state, 1);
+      if (s0 && s0.mon === monId && s0.eggKind) return s0.eggKind;
+      if (s1 && s1.mon === monId && s1.eggKind) return s1.eggKind;
+    }
+    return null;
+  }
+  function dm20Baby1For(monId, state) {
+    var ED = root.EvolutionData;
+    var M = ED && ED.MONSTERS;
+    if (!monId || !M) return 'botamon';
+    if (M[monId] && M[monId].stage === 'baby1') return monId;
+    if (M[monId] && M[monId].stage === 'egg') {
+      var ek0 = dm20FindSlotEggKind(monId, state);
+      var bEgg = dm20Baby1FromEggKind(ek0);
+      if (bEgg) return bEgg;
+      var br = ED.BRANCHES && ED.BRANCHES[monId];
+      if (br && br[0] && br[0].to) return br[0].to;
+    }
+    var parents = buildDm20Baby1Parents();
+    var cands = [];
+    var stack = [monId];
+    var seen = {};
+    while (stack.length) {
+      var cur = stack.pop();
+      if (!cur || seen[cur]) continue;
+      seen[cur] = true;
+      if (M[cur] && M[cur].stage === 'baby1') {
+        if (cands.indexOf(cur) < 0) cands.push(cur);
+        continue;
+      }
+      var ps = parents[cur];
+      if (ps) {
+        for (var i = 0; i < ps.length; i++) stack.push(ps[i]);
+      }
+    }
+    if (cands.length === 1) return cands[0];
+    if (cands.length > 1) {
+      var ek = dm20FindSlotEggKind(monId, state);
+      var bFromEk = dm20Baby1FromEggKind(ek);
+      if (bFromEk && cands.indexOf(bFromEk) >= 0) return bFromEk;
+      // Deterministic primary baby1 for multi-lineage mons without slot eggKind
+      if (cands.indexOf('botamon') >= 0) return 'botamon';
+      if (cands.indexOf('punimon') >= 0) return 'punimon';
+      return cands[0];
+    }
+    return dm20Baby1FromEggKind(dm20FindSlotEggKind(monId, state)) || 'botamon';
+  }
+
+  function drawDm20TagScore(hits, blocks, shooterId) {
+    var babyId = dm20Baby1For(shooterId, H.state);
+    if (H.blitResultMon) H.blitResultMon(babyId, 3);
+    else drawDots(DM20_TAG_SCORE_MARK, 3, 0);
+    if (H.blitShield97) H.blitShield97(23, 0);
+    else drawDots(DM20_TAG_SHIELD, 23, 0);
     drawDots(DM20_TAG_SDIGIT[hits], 6, 10);
     drawDots(DM20_TAG_SV, 13, 10);
     drawDots(DM20_TAG_SS, 18, 10);
     drawDots(DM20_TAG_SDIGIT[blocks], 24, 10);
   }
 
+  var DM20_TAG_INTRO_FACE_MS = 500;
   var DM20_TAG_INTRO_HOLD_MS = 500;
   var DM20_TAG_SLIDE_STEP_MS = 250;
   var DM20_TAG_SLIDE_STEPS = 3;
-  var DM20_TAG_INTRO_MS = DM20_TAG_INTRO_HOLD_MS + DM20_TAG_SLIDE_STEP_MS * DM20_TAG_SLIDE_STEPS;
-  var DM20_TAG_BREAK_MS = DM20_TAG_INTRO_MS;
+  var DM20_TAG_BREAK_MS = DM20_TAG_INTRO_HOLD_MS + DM20_TAG_SLIDE_STEP_MS * DM20_TAG_SLIDE_STEPS;
+  var DM20_TAG_INTRO_MS = DM20_TAG_BREAK_MS;
   var DM20_TAG_SHOT_MS = 1000;
   var DM20_TAG_MOVE_MS = 450;
   var DM20_TAG_SCORE_AT = 1000;
@@ -282,13 +391,16 @@
       ? 0
       : Math.min(DM20_TAG_SLIDE_STEPS, 1 + Math.floor((elapsed - DM20_TAG_INTRO_HOLD_MS) / DM20_TAG_SLIDE_STEP_MS));
     var offset = step * 8;
-    var hiShot = attackItem(shotId, 'strong');
-    var loShot = attackItem(shotId, 'weak');
+    // v247 (Eric t358u): 4-icon round entrance animation — top two are the
+    // player-controlled Digimon's (shooter) own attack effect, bottom two are
+    // the defending Digimon's (guard) own attack effect.
+    var topShot = attackItem(shotId);
+    var botShot = attackItem(guardId);
     blitMon(guardId, fx(-8 + offset), fy(0), H.MON, 'idle0', true);
     for (var c = 16; c < 32; c += 8) {
       if (c + offset < 32) {
-        blitItem(hiShot, fx(c + offset), fy(0), H.ITEM, false);
-        blitItem(loShot, fx(c + offset), fy(8), H.ITEM, false);
+        blitItem(topShot, fx(c + offset), fy(0), H.ITEM, false);
+        blitItem(botShot, fx(c + offset), fy(8), H.ITEM, false);
       }
     }
   }
@@ -314,7 +426,7 @@
       if (dtDone >= DM20_TAG_SCORE_AT) {
         var hits = Math.min(5, Math.max(0, H.train.hits || 0));
         var blocks = Math.max(0, 5 - hits);
-        drawDm20TagScore(hits, blocks);
+        drawDm20TagScore(hits, blocks, shotId);
         return;
       }
       ph = 'shot';
@@ -328,7 +440,20 @@
       H.ctx.clip();
     }
 
-    if ((ph === 'intro' && !H.train.done) || ph === 'result') {
+    if (ph === 'intro' && !H.train.done) {
+      var inElapsed = Math.max(0, Date.now() - (H.train.phaseAt || Date.now()));
+      if (inElapsed < DM20_TAG_INTRO_FACE_MS) {
+        blitMon(guardId, fx(0), fy(0), H.MON, 'idle0', true);
+        blitMon(shotId, fx(16), fy(0), H.MON, 'idle0', false);
+      } else {
+        var wipeDur = DM20_TAG_INTRO_MS - DM20_TAG_INTRO_FACE_MS;
+        var scaled = Math.floor((inElapsed - DM20_TAG_INTRO_FACE_MS) * DM20_TAG_BREAK_MS / wipeDur);
+        drawDm20TagBreak(guardId, shotId, scaled);
+      }
+      if (canClip) H.ctx.restore();
+      return;
+    }
+    if (ph === 'result') {
       var brElapsed = Math.max(0, Date.now() - (H.train.phaseAt || Date.now()));
       drawDm20TagBreak(guardId, shotId, brElapsed);
       if (canClip) H.ctx.restore();
@@ -345,9 +470,10 @@
       var elapsed = H.train.done
         ? Math.max(0, Date.now() - (H.train.doneAt || Date.now()))
         : Math.max(0, Date.now() - (H.train.phaseAt || Date.now()));
-      drawDots(DM20_TAG_SHIELD, 8, shdY);
+      if (H.blitShield97) H.blitShield97(8, shdY);
+      else drawDots(DM20_TAG_SHIELD, 8, shdY);
       var shotCol = (H.train.lastHit && elapsed >= DM20_TAG_MOVE_MS) ? 8 : 16;
-      var shotNm = attackItem(shotId, high ? 'strong' : 'weak');
+      var shotNm = attackItem(shotId);
       blitItem(shotNm, fx(shotCol), fy(high ? 0 : 8), H.ITEM, false);
     }
 
@@ -947,6 +1073,7 @@
     BATTLE_BANNER: BATTLE_BANNER_DM20,
     drawWall: drawWall,
     drawTag: drawTag,
+    dm20Baby1For: dm20Baby1For,
     drawCharge: drawChargeScreen,
     drawBattle: drawBattle,
     drawLinkBattle: drawLinkBattle,

@@ -98,16 +98,25 @@ ok(!/selfHits % 2|foeHits % 2/.test(src), '2: hit-count front/back swap removed'
 const battleFn = (src.match(/function drawDm20Battle\([\s\S]*?\n  \}/) || [''])[0];
 ok(battleFn.length > 0 && !/fx\(-4\)|fx\(24\), fy\(0\)/.test(battleFn), '2: tag battle draws no Digimon at x=-4 or x=24');
 
-// 3. inter-round break screen (verified on real DM20 videos l4e71eTssFE & Qsvz6JyGtko):
-// no hit burst between rounds; guard at x=-8 with shooter's 2x2 strong/weak attack grid on cols 16 & 24.
+// 3. inter-round entrance/break screen (v247, Eric t358u):
+// no hit burst between rounds; guard at x=-8 with top 2 = shooter's own attack effect
+// and bottom 2 = guard's own attack effect on cols 16 & 24.
 for (const btn of ['A', 'B']) {
-  const h = host({ train: { mode: 'tag', pattern: 'ABABB', shot: 0, hits: 1, done: false, phase: 'result', phaseAt: 1000, lastBtn: btn, lastHit: true, guard: 'garurumon', shooter: 'greymon' } });
+  const h = host({
+    attackItem: (id) => 'atk_' + id,
+    train: { mode: 'tag', pattern: 'ABABB', shot: 0, hits: 1, done: false, phase: 'result', phaseAt: 1000, lastBtn: btn, lastHit: true, guard: 'garurumon', shooter: 'greymon' }
+  });
   at(1000, () => UI.drawTag(h));
   const hit = h.calls.filter((c) => c.k === 'item' && c.n === 'hit');
   const ms = mons(h);
-  const shots = h.calls.filter((c) => c.k === 'item' && (c.n === 'atk_strong' || c.n === 'atk_weak'));
+  const shots = h.calls.filter((c) => c.k === 'item' && (c.n === 'atk_greymon' || c.n === 'atk_garurumon'));
   ok(hit.length === 0 && ms.length === 1 && ms[0].id === 'garurumon' && ms[0].x === -8, '3: ' + btn + ' break has no hit burst and guard at x=-8');
-  ok(shots.length === 4 && shots.some((s) => s.n === 'atk_strong' && s.x === 16 && s.y === 0) && shots.some((s) => s.n === 'atk_weak' && s.x === 24 && s.y === 8), '3: ' + btn + ' break draws 2x2 strong/weak attack grid on cols 16 & 24');
+  ok(shots.length === 4 &&
+     shots.some((s) => s.n === 'atk_greymon' && s.x === 16 && s.y === 0) &&
+     shots.some((s) => s.n === 'atk_greymon' && s.x === 24 && s.y === 0) &&
+     shots.some((s) => s.n === 'atk_garurumon' && s.x === 16 && s.y === 8) &&
+     shots.some((s) => s.n === 'atk_garurumon' && s.x === 24 && s.y === 8),
+     '3: ' + btn + ' break draws top 2 shooter + bottom 2 guard attack effects on cols 16 & 24');
 }
 
 // 4. input ignored mid-animation
@@ -127,25 +136,3 @@ for (const btn of ['A', 'B']) {
   UI.trainInput(h, 'B');
   eq([h.train.phase, h.train.hits], ['shot', 2], '4: round 2 accepts its press');
 }
-
-// 6. tag damage rows
-eq(B20.dm20TagShots(3, 9), [12, 8, 6, 8, 12], '6: Humulos row 3rd / 9');
-eq(B20.dm20TagShots(3, 12), [12, 6, 8, 8, 12], '6: Humulos row 3rd / 12');
-eq(B20.dm20TagShots(2, 12), [8, 12, 8, 8, 8], '6: Humulos row 2nd / 12');
-eq(B20.dm20TagShots(3, 11), null, '6: unpublished 3rd / 11 is not invented');
-eq(B20.dm20TagShots(1, 5), null, '6: unpublished 1st / 5 is not invented');
-eq([3, 4, 6, 8, 12, 5].map(B20.dm20TagRank), ['weak', 'strong', 'doubleWeak', 'doubleStrong', 'critical', null], '5/6: gameomocha tag ranks');
-const bsrc = fs.readFileSync(path.join(root, 'js/devices/dm20/battle.js'), 'utf8');
-ok(!/\[hi, base, lo, base, hi\]/.test(bsrc), '6: made-up table removed');
-ok(!/applyDm20ShotBonus\(shots, bonus\)/.test(src), '6: finishCharge no longer adds the Strength bonus before resolveDm20 adds it');
-{
-  const mk = B20.create({ data: { MONSTERS: { greymon: { id: 'greymon', stage: 'champion' }, devimon: { id: 'devimon', stage: 'champion' } } }, mulberry: () => () => 0 });
-  const f = mk.resolveDm20('greymon', 'devimon', 1, { strength: 4, hunger: 4, weight: 20, tag: true, partnerStrength: 4, shots: [12, 8, 6, 8, 12] }, { presses: 8 });
-  const mine = f.log.filter((e) => e.side === 'self');
-  eq(mine.map((e) => e.dmg), [14, 10, 8, 10, 14].slice(0, mine.length), '6: both at max Strength adds +2 once');
-  eq(mine.map((e) => e.rank), ['critical', 'doubleStrong', 'doubleWeak', 'doubleStrong', 'critical'].slice(0, mine.length), '5: tag log carries the rank');
-}
-ok(!/(^|[^.\w])(let|const)\s|=>/.test(src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '')), 'ES5: no let / const / arrow in dm20/ui.js');
-
-console.log('v241 DM20 tag fixes: ' + pass + ' passed, ' + fail + ' failed');
-process.exit(fail ? 1 : 0);

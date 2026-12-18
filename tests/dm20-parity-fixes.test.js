@@ -67,8 +67,8 @@ check(dm20UiSrc.includes("drawPowerBar(fx(8), H.train.presses, 13)") &&
       dm20UiSrc.includes("drawDots(DM20_SPARK, 4, 4);"),
   'drawDm20Wall matches real DM20 hardware: stacked power bar at x=8, 2-stage launch -> wall impact cut');
 check(dm20UiSrc.includes("blitItem(shotNm, fx(shotCol), fy(high ? 0 : 8), H.ITEM, false)") &&
-      dm20UiSrc.includes("attackItem(shotId, high ? 'strong' : 'weak')"),
-  'drawDm20Tag fires shooter strong/weak projectile unflipped right-to-left');
+      dm20UiSrc.includes("attackItem(shotId)"),
+  'drawDm20Tag fires shooter own attack effect unflipped right-to-left (v247 t358u)');
 
 console.log(`DM20 parity fixes test: ${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);
