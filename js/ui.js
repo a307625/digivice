@@ -678,7 +678,99 @@
 
   function blitMon(id, x, y, scale, frameName, flip) {
     var c = spriteCanvas(id, frameName, scale || MON, flip);
+    if (frameName === 'idle1' && isDm20EggId(id) && isDm20Device()) {
+      var sq = dm20EggSquashCanvas(id, scale || MON);
+      if (sq) c = sq;
+    }
     if (c) ctx.drawImage(c, Math.round(x), Math.round(y));
+  }
+
+  /* DM20 egg hatch = the 1997 egg hatch (Eric pt352u: "1997 general is
+     correct, DM20 must be the same"). On 1997 the waiting egg alternates
+     Eric's tall idle0 and squashed idle1 PNGs (press-and-stretch), while the
+     built-in DM20 idle1 is the egg moved one dot sideways, so DM20 eggs
+     wobbled left / right. No DM20 squash cell exists, so the squashed cell is
+     made here from the egg's own idle0 cell with the 1997 deformation,
+     measured on Eric's Ver.1-5 egg PNGs (dot rows; bottom stays on row 15):
+       squash row  6  7  8  9 10 11 12 13 14 15
+       from row    4  5  7  9  9 10 11 13 14 15
+       wider by    0  0  0  0  0  2  2  4  4  4 dots
+     Worked on the sprite's own pixel grid (DM20 eggs carry half-dot detail).
+     Only the picture on screen changes; no art file is touched. */
+  var DM20_SQUASH_SRC = [4, 5, 7, 9, 9, 10, 11, 13, 14, 15];
+  var DM20_SQUASH_WIDER = [0, 0, 0, 0, 0, 2, 2, 4, 4, 4];
+  var dm20SquashCache = {};
+  function isDm20Device() {
+    var d = currentDevice();
+    return !!(d && d.family === 'dm20');
+  }
+  function isDm20EggId(id) {
+    id = String(id || '');
+    return id.indexOf('egg_') === 0 && id.indexOf('egg_v') !== 0;
+  }
+  function dm20EggSquashCanvas(id, scale) {
+    var key = id + ':' + scale;
+    if (dm20SquashCache[key]) return dm20SquashCache[key];
+    var atlas = window.SpriteAtlas;
+    var sp = atlas && atlas.SPRITES[id];
+    if (!sp || typeof document === 'undefined') return null;
+    var src = spriteCanvas(id, 'idle0', 1, false);
+    if (!src || !src.getContext) return null;
+    var w = src.width, h = src.height;
+    var px = src.getContext('2d').getImageData(0, 0, w, h).data;
+    var out = document.createElement('canvas');
+    out.width = w * scale; out.height = h * scale;
+    var o = out.getContext('2d');
+    var img = o.createImageData(w, h);
+    var dst = img.data;
+    // grid step: sprite pixels per LCD dot / 2 (half-dot), at least 1
+    var unit = Math.max(1, Math.round(w / 32));
+    var rows = Math.floor(h / unit), cols = Math.floor(w / unit);
+    function filled(r, c) { return px[(r * w + c) * 4 + 3] >= 20; }
+    function copyCell(sr, sc, dr, dc) {
+      if (dr < 0 || dc < 0 || dr >= rows || dc >= cols) return;
+      for (var yy = 0; yy < unit; yy++) for (var xx = 0; xx < unit; xx++) {
+        var si = ((sr * unit + yy) * w + sc * unit + xx) * 4;
+        var di = ((dr * unit + yy) * w + dc * unit + xx) * 4;
+        dst[di] = px[si]; dst[di + 1] = px[si + 1]; dst[di + 2] = px[si + 2]; dst[di + 3] = px[si + 3];
+      }
+    }
+    // top of the tall egg, in dots (normally row 4; Dracomon eggs row 3)
+    var top = rows, r, c;
+    for (r = 0; r < rows && top === rows; r++) for (c = 0; c < cols; c++) if (filled(r, c)) { top = r; break; }
+    var topDot = Math.floor(top / (2 * unit));
+    var shift = Math.min(0, topDot - 4);
+    for (var i = 0; i < 20; i++) {
+      var dDot = 6 + Math.floor(i / 2);
+      var sDot = DM20_SQUASH_SRC[dDot - 6] + shift;
+      var sr = sDot * 2 * unit + (i % 2) * unit;
+      var dr = (12 + i) * unit;
+      if (sr < 0 || sr >= rows || dr >= rows) continue;
+      var la = -1, ra = -1;
+      for (c = 0; c < cols; c++) {
+        var any = false;
+        for (var u = 0; u < unit; u++) if (filled(sr, c)) any = true;
+        if (any) { if (la < 0) la = c; ra = c; }
+      }
+      if (la < 0) continue;
+      var ex = DM20_SQUASH_WIDER[dDot - 6] * 2 * unit;
+      var lb = la - Math.ceil(ex / 2), rb = ra + Math.floor(ex / 2);
+      var wa = ra - la + 1, wb = rb - lb + 1;
+      for (c = lb; c <= rb; c++) {
+        var sc;
+        if (c === lb) sc = la;
+        else if (c === rb) sc = ra;
+        else sc = la + Math.round((c - lb) * (wa - 1) / (wb - 1));
+        copyCell(sr, sc, dr, c);
+      }
+    }
+    var tmp = document.createElement('canvas');
+    tmp.width = w; tmp.height = h;
+    tmp.getContext('2d').putImageData(img, 0, 0);
+    o.imageSmoothingEnabled = false;
+    o.drawImage(tmp, 0, 0, out.width, out.height);
+    dm20SquashCache[key] = out;
+    return out;
   }
 
   function blitItem(name, x, y, scale, flip) {
@@ -3150,6 +3242,43 @@
     ctx.drawImage(c, 0, cut, c.width, c.height - cut, x, y + cut, c.width, c.height - cut);
     ctx.drawImage(c, 0, 0, c.width, cut, x, y - 3 * DOT, c.width, cut);
   }
+  /* Offsets in half-dots (sprite pixels of a 32x32 cell), read off the 1997
+     split cells: top pieces go up about 4-5 dots and out about 4 dots. */
+  function drawDm20HatchSplit(from, to) {
+    var egg = spriteCanvas(from, 'idle0', 1, false);
+    var baby = spriteCanvas(to, 'idle0', 1, false);
+    if (!egg || !baby || !egg.getContext || typeof document === 'undefined') return false;
+    var w = egg.width, h = egg.height;
+    var unit = Math.max(1, Math.round(w / 32));
+    var cut = 20 * unit; // shell splits on dot row 10, as 1997
+    var out = dm20SquashCache['split:' + from + ':' + to];
+    if (!out) {
+      out = document.createElement('canvas');
+      out.width = w; out.height = h;
+      var o = out.getContext('2d');
+      // baby: 1997 Baby I sprites sit low (bottom rows only); lift them so
+      // they sit in the bottom half with the head above the rim.
+      var bd = baby.getContext('2d').getImageData(0, 0, baby.width, baby.height).data;
+      var top = -1, bot = -1, y, x;
+      for (y = 0; y < baby.height; y++) for (x = 0; x < baby.width; x++) {
+        if (bd[(y * baby.width + x) * 4 + 3] >= 20) { if (top < 0) top = y; bot = y; break; }
+      }
+      var lift = 0;
+      if (top >= cut) lift = bot - (cut - unit);
+      var bx = Math.round((w - baby.width) / 2), by = Math.round((h - baby.height) / 2) - lift;
+      o.drawImage(baby, bx, by);
+      // bottom half of the shell stays where it is, over the baby's lower part
+      o.drawImage(egg, 0, cut, w, h - cut, 0, cut, w, h - cut);
+      // top half broken in two: left piece up-left, right piece up-right
+      var half = Math.round(w / 2);
+      o.drawImage(egg, 0, 0, half, cut, -8 * unit, -8 * unit, half, cut);
+      o.drawImage(egg, half, 0, w - half, cut, half + 8 * unit, -10 * unit, w - half, cut);
+      dm20SquashCache['split:' + from + ':' + to] = out;
+    }
+    var k = MON;
+    ctx.drawImage(out, fx(8), fy(0), out.width * k, out.height * k);
+    return true;
+  }
   function drawHatch() {
     var t = evoFx.t, from = evoFx.from, to = evoFx.to;
     var ph = hatchPhase(t);
@@ -3160,6 +3289,12 @@
       return;
     }
     if (ph === 'split') {
+      // DM20 eggs: the built-in "hatch" cell is only a cracked egg and hides
+      // the baby. The 1997 split cell shows the shell broken open: bottom
+      // half in place, the top broken into two pieces thrown up and apart,
+      // the baby sitting in the bottom half. DM20 draws that from the egg's
+      // own idle0 cell and the baby's own idle0 cell (no new art).
+      if (isDm20EggId(from) && isDm20Device() && drawDm20HatchSplit(from, to)) return;
       // Eric's official COLOR split-shell cell when the egg has one (1997 and DM20 alike).
       var sp = window.SpriteAtlas && window.SpriteAtlas.SPRITES[from];
       if (sp && sp.frames.hatch && !framesEqual(sp.frames.hatch, sp.frames.idle0)) {
