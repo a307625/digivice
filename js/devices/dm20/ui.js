@@ -360,8 +360,12 @@
   }
 
   function drawDm20TagScore(hits, blocks, shooterId) {
-    var babyId = dm20Baby1For(shooterId, H.state);
-    if (H.blitResultMon) H.blitResultMon(babyId, 3);
+    // v249 (Eric t361u): the scoreboard's left icon is always the coloured
+    // Botamon (idle1, one-dot base), whatever Digimon is raised. This replaces
+    // the v247 baby-of-the-controlled-Digimon icon. blitResultMon draws a
+    // sprite 8 dots tall or less at native dot size (no shrink).
+    var babyId = 'botamon';
+    if (H.blitResultMon) H.blitResultMon(babyId, 3, 'idle1');
     else drawDots(DM20_TAG_SCORE_MARK, 3, 0);
     if (H.blitShield97) H.blitShield97(23, 0);
     else drawDots(DM20_TAG_SHIELD, 23, 0);
@@ -391,11 +395,11 @@
       ? 0
       : Math.min(DM20_TAG_SLIDE_STEPS, 1 + Math.floor((elapsed - DM20_TAG_INTRO_HOLD_MS) / DM20_TAG_SLIDE_STEP_MS));
     var offset = step * 8;
-    // v247 (Eric t358u): 4-icon round entrance animation — top two are the
-    // player-controlled Digimon's (shooter) own attack effect, bottom two are
-    // the defending Digimon's (guard) own attack effect.
-    var topShot = attackItem(shotId);
-    var botShot = attackItem(guardId);
+    // v249 (Eric t362u, correcting t358u): 4-icon round entrance animation —
+    // top two are the player-controlled Digimon's (shooter) strong attack
+    // (dm20), bottom two are the same Digimon's weak attack (dm20Weak).
+    var topShot = attackItem(shotId, 'strong');
+    var botShot = attackItem(shotId, 'weak');
     // v248: hardware shows the entrance's left Digimon whole inside cols 0-7
     // area but fully on screen; our 16-dot cell starts at col 0 (v247 drew it at -8, half off).
     blitMon(guardId, fx(0 + offset), fy(0), H.MON, 'idle0', true);
@@ -478,7 +482,9 @@
       if (H.blitShield97) H.blitShield97(8, shdY);
       else drawDots(DM20_TAG_SHIELD, 8, shdY);
       var shotCol = (H.train.lastHit && elapsed >= DM20_TAG_MOVE_MS) ? 8 : 16;
-      var shotNm = attackItem(shotId);
+      // v249 (Eric t362u): A fires the top row = strong attack (dm20),
+      // B fires the bottom row = weak attack (dm20Weak).
+      var shotNm = attackItem(shotId, high ? 'strong' : 'weak');
       blitItem(shotNm, fx(shotCol), fy(high ? 0 : 8), H.ITEM, false);
     }
 

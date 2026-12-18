@@ -2304,6 +2304,17 @@
     var r = C.recordSummary(state);
     return (r && r.T && r.T.pct) || 0;
   }
+  /* v249 (Eric t361u): DM20 status. The name page shows the current pet
+     (its own sprite, native dot size) on the left instead of the Botamon
+     icon; the age page's left Botamon is the coloured Botamon idle1 sprite
+     (one-dot base) instead of the 2-row-base status icon. 1997 unchanged. */
+  function blitStatusSpriteDots(id, inkCol, inkRow, frame) {
+    frame = frame || 'idle0';
+    var b = monInkBox(id, frame);
+    var left = b ? fx(inkCol) - b.x0 : fx(inkCol - 4);
+    var top = b ? fy(inkRow) - b.y0 : fy(inkRow - 10);
+    blitMon(id, left, top, MON, frame, false);
+  }
   function drawStatusDm20Jp(I, s, page) {
     var S = dm20StatusJp();
     var now = animNow();
@@ -2336,6 +2347,10 @@
         }
       } else if (op.k === 'item' || op.k === 'hearts') {
         // Official DMC v1-v5 colours: version-specific baby1 pet icon, red-needle scale, red/blue hearts.
+        if (op.k === 'item' && op.name === 'pet' && dm20Jp() && state && state.mon) {
+          if (page === 'name') { blitStatusSpriteDots(state.mon, 0, 0); continue; }
+          if (page === 'age') { blitStatusSpriteDots('botamon', op.col, op.row, 'idle1'); continue; }
+        }
         var cd = S.colourDots(op, is1997Brick() ? backdropVersion() : 1);
         if (!cd) { blitItem(op.name, fx(op.col), fy(op.row), ITEM); continue; }
         for (j = 0; j < cd.length; j++) {
@@ -3084,10 +3099,11 @@
   // rows 0-7 at col `col`. Babies <= 8 dots tall draw at 1:1 normal scale
   // (same as blitResultBotamon97); taller DM20 special-egg babies scale down
   // proportionally with nearest-neighbour so their head/feet are never clipped.
-  function blitResultMon(id, col) {
+  function blitResultMon(id, col, frame) {
     var monId = id || RESULT97_MON;
-    var c = spriteCanvas(monId, 'idle0', MON, false);
-    var b = monInkBox(monId, 'idle0');
+    frame = frame || 'idle0';
+    var c = spriteCanvas(monId, frame, MON, false);
+    var b = monInkBox(monId, frame);
     ctx.save();
     ctx.beginPath();
     ctx.rect(fx(0), fy(0), 32 * DOT, 8 * DOT);
@@ -3099,7 +3115,7 @@
       if (inkH <= maxH) {
         var left = fx(col) - b.x0;
         var top = fy(0) + Math.round((maxH - inkH) / (2 * DOT)) * DOT - b.y0;
-        blitMon(monId, left, top, MON, 'idle0', false);
+        blitMon(monId, left, top, MON, frame, false);
       } else {
         var scale = maxH / inkH;
         var drawW = Math.max(1, Math.round(inkW * scale));
@@ -3108,7 +3124,7 @@
         ctx.drawImage(c, b.x0, b.y0, inkW, inkH, dx, fy(0), drawW, maxH);
       }
     } else {
-      blitMon(monId, fx(col - 4), fy(-9), MON, 'idle0', false);
+      blitMon(monId, fx(col - 4), fy(-9), MON, frame, false);
     }
     ctx.restore();
   }

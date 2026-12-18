@@ -39,7 +39,7 @@ function makeHost(over) {
     blitMon: (id, x, y, sc, fr, flip) => calls.push({ k: 'mon', id, x, y, fr, flip }),
     blitItem: (n, x, y, sc, flip) => calls.push({ k: 'item', n, x, y, flip }),
     blitShield97: (col, row) => calls.push({ k: 'shield97', col, row }),
-    blitResultMon: (id, col) => calls.push({ k: 'resultMon', id, col }),
+    blitResultMon: (id, col, frame) => calls.push({ k: 'resultMon', id, col, frame }),
     drawDots: (rows, col, row) => calls.push({ k: 'dots', rows, col, row }),
     attackItem: (id, v) => 'atk_' + id + (v ? '_' + v : ''),
     items: () => ({ ITEMS: {} }), animTick: () => 0,
@@ -68,15 +68,18 @@ function at(ms, fn) {
   const shots2 = h2.calls.filter((c) => c.k === 'item');
   eq(ms2.map((m) => [m.id, m.x]), [['gabumon', 0]], '1c: intro 500ms+ transitions to 4-icon wipe with guard whole at x=0 (v248)');
   eq(shots2.map((s) => [s.n, s.x, s.y]), [
-    ['atk_agumon', 16, 0], ['atk_gabumon', 16, 8],
-    ['atk_agumon', 24, 0], ['atk_gabumon', 24, 8]
-  ], '1d: entrance animation top 2 = shooter (agumon), bottom 2 = guard (gabumon)');
+    ['atk_agumon_strong', 16, 0], ['atk_agumon_weak', 16, 8],
+    ['atk_agumon_strong', 24, 0], ['atk_agumon_weak', 24, 8]
+  ], '1d: entrance animation top 2 = shooter (agumon) strong attack, bottom 2 = shooter weak attack (v249 t362u)');
 
   // 1e) Attack phase uses coloured SHIELD97 and shooter own attack effect
   const hShot = makeHost({ train: { mode: 'tag', pattern: 'ABABB', shot: 0, phase: 'shot', phaseAt: 1000, lastBtn: 'A', lastHit: true, guard: 'gabumon', shooter: 'agumon' } });
   at(1100, () => U.drawTag(hShot));
   eq(hShot.calls.find((c) => c.k === 'shield97'), { k: 'shield97', col: 8, row: 8 }, '1e: attack phase draws coloured SHIELD97');
-  eq(hShot.calls.find((c) => c.k === 'item'), { k: 'item', n: 'atk_agumon', x: 16, y: 0, flip: false }, '1f: attack phase fires shooter own attack effect');
+  eq(hShot.calls.find((c) => c.k === 'item'), { k: 'item', n: 'atk_agumon_strong', x: 16, y: 0, flip: false }, '1f: A fires shooter strong attack on the top row (v249 t362u)');
+  const hShotB = makeHost({ train: { mode: 'tag', pattern: 'ABABB', shot: 0, phase: 'shot', phaseAt: 1000, lastBtn: 'B', lastHit: true, guard: 'gabumon', shooter: 'agumon' } });
+  at(1100, () => U.drawTag(hShotB));
+  eq(hShotB.calls.find((c) => c.k === 'item'), { k: 'item', n: 'atk_agumon_weak', x: 16, y: 8, flip: false }, '1g: B fires shooter weak attack on the bottom row (v249 t362u)');
 }
 
 // 2) Scoreboard: coloured baby1 of player-controlled Digimon (shooter) + coloured SHIELD97
@@ -88,7 +91,7 @@ function at(ms, fn) {
   at(2200, () => U.drawTag(h));
   const rm = h.calls.find((c) => c.k === 'resultMon');
   const sh = h.calls.find((c) => c.k === 'shield97');
-  eq(rm, { k: 'resultMon', id: 'punimon', col: 3 }, '2a: scoreboard left icon uses shooter (gabumon) baby1 = punimon at col 3');
+  eq(rm, { k: 'resultMon', id: 'botamon', col: 3, frame: 'idle1' }, '2a: scoreboard left icon is always Botamon at col 3 (v249 t360u)');
   eq(sh, { k: 'shield97', col: 23, row: 0 }, '2b: scoreboard right icon uses coloured SHIELD97 at col 23, row 0');
 }
 
