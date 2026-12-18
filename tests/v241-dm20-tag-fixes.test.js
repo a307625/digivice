@@ -110,7 +110,7 @@ for (const btn of ['A', 'B']) {
   const hit = h.calls.filter((c) => c.k === 'item' && c.n === 'hit');
   const ms = mons(h);
   const shots = h.calls.filter((c) => c.k === 'item' && (c.n === 'atk_greymon' || c.n === 'atk_garurumon'));
-  ok(hit.length === 0 && ms.length === 1 && ms[0].id === 'garurumon' && ms[0].x === -8, '3: ' + btn + ' break has no hit burst and guard at x=-8');
+  ok(hit.length === 0 && ms.length === 1 && ms[0].id === 'garurumon' && ms[0].x === 0, '3: ' + btn + ' break has no hit burst and guard whole at x=0 (v248)');
   ok(shots.length === 4 &&
      shots.some((s) => s.n === 'atk_greymon' && s.x === 16 && s.y === 0) &&
      shots.some((s) => s.n === 'atk_greymon' && s.x === 24 && s.y === 0) &&

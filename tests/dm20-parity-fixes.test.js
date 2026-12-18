@@ -58,9 +58,9 @@ check(uiSrc.includes("var tg = train.guard; train.guard = train.shooter; train.s
   'startTrain randomizes guard/shooter side in DM20 tag training');
 
 
-check(dm20UiSrc.includes("blitMon(guardId, fx(-8), fy(0), H.MON, fr, true)") &&
-      dm20UiSrc.includes("blitMon(shotId, fx(24), fy(0), H.MON, fr, false)"),
-  'drawDm20Tag faces guard (x=-8) and shooter (x=24) toward each other on the 4-slot layout');
+check(dm20UiSrc.includes("blitMon(guardId, fx(0), fy(0), H.MON, fr, true)") &&
+      dm20UiSrc.includes("blitMon(shotId, fx(16), fy(0), H.MON, fr, false)"),
+  'drawDm20Tag faces guard (x=0) and shooter (x=16) toward each other, both whole on screen (v248)');
 check(dm20UiSrc.includes("drawPowerBar(fx(8), H.train.presses, 13)") &&
       dm20UiSrc.includes("blitMon(H.state.mon, fx(16), fy(0), H.MON, 'attack', false)") &&
       dm20UiSrc.includes("drawWallTier(0);") &&

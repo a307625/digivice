@@ -66,7 +66,7 @@ function at(ms, fn) {
   at(1600, () => U.drawTag(h2));
   const ms2 = h2.calls.filter((c) => c.k === 'mon');
   const shots2 = h2.calls.filter((c) => c.k === 'item');
-  eq(ms2.map((m) => [m.id, m.x]), [['gabumon', -8]], '1c: intro 500ms+ transitions to 4-icon wipe with guard at x=-8');
+  eq(ms2.map((m) => [m.id, m.x]), [['gabumon', 0]], '1c: intro 500ms+ transitions to 4-icon wipe with guard whole at x=0 (v248)');
   eq(shots2.map((s) => [s.n, s.x, s.y]), [
     ['atk_agumon', 16, 0], ['atk_gabumon', 16, 8],
     ['atk_agumon', 24, 0], ['atk_gabumon', 24, 8]

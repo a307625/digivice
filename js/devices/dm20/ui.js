@@ -396,7 +396,9 @@
     // the defending Digimon's (guard) own attack effect.
     var topShot = attackItem(shotId);
     var botShot = attackItem(guardId);
-    blitMon(guardId, fx(-8 + offset), fy(0), H.MON, 'idle0', true);
+    // v248: hardware shows the entrance's left Digimon whole inside cols 0-7
+    // area but fully on screen; our 16-dot cell starts at col 0 (v247 drew it at -8, half off).
+    blitMon(guardId, fx(0 + offset), fy(0), H.MON, 'idle0', true);
     for (var c = 16; c < 32; c += 8) {
       if (c + offset < 32) {
         blitItem(topShot, fx(c + offset), fy(0), H.ITEM, false);
@@ -463,8 +465,11 @@
     // Standoff: idle0 facing each other, no shield shown (do not telegraph guard choice).
     // Attack: both switch to attack pose on the 4-slot edges (x=-8 and x=24).
     var fr = (ph === 'shot') ? 'attack' : 'idle0';
-    blitMon(guardId, fx(-8), fy(0), H.MON, fr, true);
-    blitMon(shotId, fx(24), fy(0), H.MON, fr, false);
+    // v248: standoff / attack keep both Digimon whole on screen, one per
+    // 16-dot half (guard cols 0-15, shooter cols 16-31), as the hardware shows
+    // both fully inside the glass (v247 used -8 / 24 and cut them).
+    blitMon(guardId, fx(0), fy(0), H.MON, fr, true);
+    blitMon(shotId, fx(16), fy(0), H.MON, fr, false);
 
     if (ph === 'shot') {
       var elapsed = H.train.done
