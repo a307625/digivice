@@ -716,7 +716,10 @@
   // - 外框：左框 col 0、右框 col 30、上框 row 12、下框 row 15（佔 row 12..15）
   // - 框內 row 13..14、col 1..29 共 29 欄，從左邊開始連續填滿，沒有分格線、不是斜格
   // - 顏色與框、怪獸相同，都是 LCD 墨色 INK（實機影片中血條與怪獸同為深色）
-  // - 血量留在左邊，扣血從右邊減少；保留扣血閃爍邏輯
+  // v254: on the hardware the filled part is the HP already lost: the inside is
+  // empty at battle start and grows from the left after each hit (RcOqqEzddz8
+  // 22.1s empty -> 22.2s 8 cols -> 31.7s 15 cols -> 41.6s 21 cols), so fill = 10 - remaining.
+  // Blink: after a hit show post-hit ~250ms, then pre-hit ~250ms, then stay post-hit.
   function drawDm20LinkHpBar(prevSegs, postSegs, holdMs) {
     var totalSegs = 10;
     var innerCols = 29;  // col 1..29
@@ -725,13 +728,14 @@
     var safePost = Math.max(0, Math.min(totalSegs, Number(postSegs) || 0));
 
     // 扣血閃爍：holdMs (0..1000ms) 每 250ms 一拍 -> beat 0, 2 顯示扣血前格數；beat 1, 3 顯示扣血後格數
-    var blinkOn = false;
-    if (typeof holdMs === 'number' && holdMs >= 0 && holdMs < 1000 && safePrev > safePost) {
-      var beat = Math.floor(holdMs / 250);
-      blinkOn = (beat === 0 || beat === 2);
+    // v254 blink (hardware): 0..250ms after the hit shows post-hit, 250..500ms pre-hit, then post-hit
+    var showPrev = false;
+    if (typeof holdMs === 'number' && holdMs >= 250 && holdMs < 500 && safePrev > safePost) {
+      showPrev = true;
     }
-    var activeSegs = blinkOn ? safePrev : safePost;
-    var fillCols = activeSegs >= totalSegs ? innerCols : Math.round(activeSegs * innerCols / totalSegs);
+    var activeSegs = showPrev ? safePrev : safePost;
+    var lostSegs = totalSegs - activeSegs;
+    var fillCols = lostSegs <= 0 ? 0 : (activeSegs <= 0 ? innerCols : Math.round(lostSegs * innerCols / totalSegs));
 
     var D = H.DOT;
     H.ctx.save();

@@ -5001,20 +5001,26 @@
   }
   // Left-pointing arrow on the right edge (hardware pick screens).
   function dm20ColoLeftArrow() {
+    // v254: on the hardware pick screen the cursor is a diamond on the right,
+    // cols 25..29, rows 4..10 (RcOqqEzddz8 ~1.5-3.0 s), clear of the picture
+    // which sits on the left.
     ctx.fillStyle = INK;
-    var widths = [1, 2, 3, 4, 3, 2, 1];
-    for (var r = 0; r < widths.length; r++) {
-      var w = widths[r];
-      ctx.fillRect(fx(31 - w), fy(5 + r), w * DOT, DOT);
+    var spans = [[27, 1], [26, 2], [25, 4], [25, 5], [25, 4], [26, 2], [27, 1]];
+    for (var r = 0; r < spans.length; r++) {
+      ctx.fillRect(fx(spans[r][0]), fy(4 + r), spans[r][1] * DOT, DOT);
     }
   }
   function dm20ColoPicture(mon, topRow) {
     if (!mon) return;
     var c = spriteCanvas(mon, 'idle0', MON, false);
     var wDots = c ? c.width / DOT : 16;
-    // v253: on the hardware pick and なかま screens the 16-dot picture sits on
-    // the right, cols 16..31, beside the right-edge arrow (RcOqqEzddz8 ~7.5-13.5 s).
-    var x = Math.max(0, Math.min(FW - wDots, 16 + Math.round((16 - wDots) / 2)));
+    // v254: on the hardware pick screen the picture sits on the left (cols
+    // 0..15) and the diamond cursor on the right (RcOqqEzddz8 ~1.3-3.0 s);
+    // on the なかま partner screen the picture sits on the right, cols 16..31,
+    // with なかま down the left margin and no cursor (RcOqqEzddz8 ~9-11.5 s).
+    var x = dm20ColoStep === 'partner'
+      ? Math.max(0, Math.min(FW - wDots, 16 + Math.round((16 - wDots) / 2)))
+      : Math.max(0, Math.round((16 - wDots) / 2));
     blitMon(mon, fx(x), fy(topRow || 0), MON, 'idle0', false);
   }
   // なかま written top-to-bottom in the left margin (cols ~1..6), using the
@@ -5022,13 +5028,29 @@
   function dm20ColoPartnerLabel() {
     var K = kanaApi();
     var word = 'なかま';
-    var scale = Math.max(1, Math.round(DOT / 2));
-    var rows = [4.5, 8.75, 12.5];
+    // v254: on the hardware the なかま glyphs are wide and short, about 4.5
+    // dots wide and 3 dots tall, な spanning rows ~4.25..7.1 from col ~1.7
+    // (RcOqqEzddz8 ~9.3-10.5 s). The existing 5x7 glyphs are drawn with a
+    // separate horizontal and vertical scale so each glyph is ~4.5 x 3 dots.
+    var GW = 4.5;
+    var GH = 3.0;
+    var x0 = 1.7;
+    var tops = [4.25, 4.25 + 4.4, 4.25 + 8.8];
+    ctx.fillStyle = INK;
     for (var i = 0; i < word.length; i++) {
-      var ch = word.charAt(i);
-      var w = K.kanaDots(ch) * scale / DOT;
-      var x = fx(1) + Math.round((5.5 - w) * DOT / 2);
-      K.drawKana(ctx, ch, x, fy(rows[i]), scale, 0);
+      var g = K.GLYPHS && K.GLYPHS[word.charAt(i)];
+      if (!g) continue;
+      var top = tops[i];
+      for (var r = 0; r < g.h; r++) {
+        var ya = Math.round(fy(top) + r * GH * DOT / g.h);
+        var yb = Math.round(fy(top) + (r + 1) * GH * DOT / g.h);
+        for (var c = 0; c < g.w; c++) {
+          if (g.rows[r].charAt(c) !== '1') continue;
+          var xa = Math.round(fx(x0) + c * GW * DOT / g.w);
+          var xb = Math.round(fx(x0) + (c + 1) * GW * DOT / g.w);
+          ctx.fillRect(xa, ya, xb - xa, yb - ya);
+        }
+      }
     }
   }
   function drawDm20Colo() {
@@ -5046,9 +5068,9 @@
       // full-size picture, in the same place, as on the pick screen, and
       // なかま is written vertically down the left margin beside it
       // (RcOqqEzddz8 ~8.7-10 s), so the picture is never shifted or clipped.
-      // Arrow first: on the hardware the right-placed picture covers it where
-      // they overlap, so the arrow never paints over the monster art.
-      dm20ColoLeftArrow();
+      // v254: pick screen shows the diamond cursor (hardware); the なかま
+      // partner screen shows no cursor on the hardware.
+      if (dm20ColoStep !== 'partner') dm20ColoLeftArrow();
       dm20ColoPicture(o && o.mon, 0);
       if (dm20ColoStep === 'partner') dm20ColoPartnerLabel();
       return;
