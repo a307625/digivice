@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 'use strict';
 
-// DM20 wall training matches 1997 Ver.3 (Power 14-bar, coloured brick, 0.012 shot,
-// official hit burst). Tag training matches 1997 Ver.1 slots / intro / flight,
-// with the other pet as the left Digimon and the 4 entrance cells unchanged.
+// Verifies DM20 single training against the original 2-cut hardware layout
+// (PQgFMuwkpow, hu5ibonk64E, user LCD crops 2026-12-20):
+// 1) ready: Digimon on right (x=16), 8x8 "!" at x=8; go: stacked 6/4 bar at x=8, no wall.
+// 2) result: launch (no wall) → wall cut → spark/hit → 4-tier B/W damaged wall.
 
 const fs = require('fs');
 const path = require('path');
@@ -36,7 +37,7 @@ function makeHost(extra) {
     blitItem: (n, x, y) => calls.push({ k: 'item', n, x: x / DOT, y: y / DOT }),
     drawDots: (rows, col, row) => calls.push({ k: 'dots', rows, col, row }),
     drawBang: (x, y) => calls.push({ k: 'bang', x: x / DOT, y: y / DOT }),
-    drawPowerBar: (x, p, full) => calls.push({ k: 'bar', x: x / DOT, p, full }),
+    drawPowerBar: (x, p, full, remain) => calls.push({ k: 'bar', x: x / DOT, p, full, remain }),
     drawPowerHeader: () => calls.push({ k: 'power' }),
     drawV25Bar14: (level, col, row) => calls.push({ k: 'bar14', level, col, row }),
     drawV25Target: (ver, frame, col) => calls.push({ k: 'target', ver, frame, col }),
@@ -53,52 +54,128 @@ function makeHost(extra) {
 const realNow = Date.now;
 function at(ms, fn) { Date.now = () => ms; try { return fn(); } finally { Date.now = realNow; } }
 
-// 1. Single training ready / go layout (Ver.3 Power 14-bar, no pet on mash screen)
+// 1. Single training ready / go layout
 {
   const hReady = makeHost({ train: { mode: 'wall', phase: 'ready', presses: 0 } });
   Dm20UI.drawWall(hReady);
-  ok(!hReady.calls.some((c) => c.k === 'target' || c.k === 'dots'), '1a: ready phase does not draw wall');
-  ok(hReady.calls.some((c) => c.k === 'mon' && c.x === 16 && c.flip === false), '1b: ready puts Digimon on right facing left');
+  ok(!hReady.calls.some((c) => c.k === 'dots' || (c.k === 'item' && c.n === 'wall')), '1a: ready phase does not draw wall');
+  ok(hReady.calls.some((c) => c.k === 'mon' && c.x === 16 && c.flip === false && c.fr === 'idle1'), '1b: ready puts Digimon on right facing left, frozen on idle1');
+  ok(hReady.calls.some((c) => c.k === 'bang' && c.x === 8 && c.y === 0), '1b2: ready shows the 8x8 "!" cue at x=8, row 0');
+  ok(!hReady.calls.some((c) => c.k === 'bar'), '1b3: ready has no stacked power bar yet');
 
   const hGo = makeHost({ train: { mode: 'wall', phase: 'go', presses: 5 } });
   Dm20UI.drawWall(hGo);
-  ok(!hGo.calls.some((c) => c.k === 'mon'), '1c: go phase is the Ver.3 Power meter (no Digimon)');
-  ok(hGo.calls.some((c) => c.k === 'power') && hGo.calls.some((c) => c.k === 'bar14'), '1d: go phase draws Power header + 14-bar');
+  ok(!hGo.calls.some((c) => c.k === 'dots' || (c.k === 'item' && c.n === 'wall')), '1c: go phase does not draw wall');
+  ok(hGo.calls.some((c) => c.k === 'bar' && c.x === 8 && c.p === 5), '1d: go phase draws stacked power bar beside Digimon at x=8');
+  ok(hGo.calls.some((c) => c.k === 'mon' && c.x === 16 && c.fr === 'idle1'), '1d2: go phase holds Digimon still on idle1 while mashing');
   ok(!hGo.calls.some((c) => c.k === 'bang'), '1e: go phase has no "!" during wall mashing');
+  ok(!hGo.calls.some((c) => c.k === 'power' || c.k === 'bar14'), '1f: go phase is not the 1997 Ver.3 Power 14-bar');
 }
 
-// 2. Single training Ver.3 result: hold → 0.012 shot → hit burst → broken wall
+// 2. Single training 2-stage result cut (Launch -> Wall Impact -> Explosion -> Rubble)
 {
   const t0 = 10000;
-  const SHOT_MS = Math.round(8 / 0.012); // 667
+  const recoilMs = 500;
+  const hHop = makeHost({ train: { mode: 'wall', phase: 'result', done: true, doneAt: t0, tier: 3 } });
+  at(t0 + 100, () => Dm20UI.drawWall(hHop));
+  ok(hHop.calls.some((c) => c.k === 'mon' && c.x === 20 && c.flip === false), '2a0: launch wind-up hops Digimon back 4 dots to x=20');
+  ok(!hHop.calls.some((c) => c.k === 'item' && String(c.n).indexOf('atk_') === 0), '2a1: hop-back has no shot yet');
+
+  const hSlide = makeHost({ train: { mode: 'wall', phase: 'result', done: true, doneAt: t0, tier: 3 } });
+  at(t0 + 400, () => Dm20UI.drawWall(hSlide));
+  const slideMon = hSlide.calls.find((c) => c.k === 'mon');
+  ok(slideMon && slideMon.x > 16 && slideMon.x < 20, '2a2: after the hop, Digimon slides forward from x=20 toward x=16');
+  ok(!hSlide.calls.some((c) => c.k === 'item' && String(c.n).indexOf('atk_') === 0), '2a3: slide-home still has no shot');
+
+  const shotsOf = (h) => h.calls.filter((c) => c.k === 'item' && String(c.n).indexOf('atk_') === 0);
+  const hLaunch0 = makeHost({ train: { mode: 'wall', phase: 'result', done: true, doneAt: t0, tier: 3 } });
+  at(t0 + recoilMs, () => Dm20UI.drawWall(hLaunch0));
+  ok(hLaunch0.calls.some((c) => c.k === 'mon' && c.x === 16 && c.fr === 'attack'), '2a0b: attack pose starts with the launch shot');
+  ok(shotsOf(hLaunch0).length === 2 && shotsOf(hLaunch0).every((c) => c.x === 7), '2a0c: launch shots appear 1 dot left of the Digimon');
+
+  const hLaunch = makeHost({ train: { mode: 'wall', phase: 'result', done: true, doneAt: t0, tier: 3 } });
+  at(t0 + recoilMs + 100, () => Dm20UI.drawWall(hLaunch));
+  ok(hLaunch.calls.some((c) => c.k === 'mon' && c.x === 16 && c.fr === 'attack'), '2a: launch cut keeps Digimon on right in attack pose');
+  ok(!hLaunch.calls.some((c) => c.k === 'dots'), '2b: launch cut does not draw wall yet');
+  ok(shotsOf(hLaunch).length === 2 && shotsOf(hLaunch).every((c) => c.n === 'atk_strong'), '2c: tier 2-3 launch fires two large shots');
+  ok(hLaunch.calls.some((c) => c.k === 'item' && c.y === 0) && hLaunch.calls.some((c) => c.k === 'item' && c.y === 8), '2c2: stacked pair sits on rows 0 and 8');
+
+  const hNone = makeHost({ train: { mode: 'wall', phase: 'result', done: true, doneAt: t0, tier: 0 } });
+  at(t0 + recoilMs + 100, () => Dm20UI.drawWall(hNone));
+  const noneShots = shotsOf(hNone);
+  ok(noneShots.length === 1 && noneShots[0].n === 'atk_strong' && noneShots[0].y === 0, '2c3: untouched wall launch fires one large shot at the pair-top height');
+
+  const hWeakLaunch = makeHost({ train: { mode: 'wall', phase: 'result', done: true, doneAt: t0, tier: 1 } });
+  at(t0 + recoilMs + 100, () => Dm20UI.drawWall(hWeakLaunch));
+  const weakLaunch = shotsOf(hWeakLaunch);
+  ok(weakLaunch.length === 2 && weakLaunch.every((c) => c.n === 'atk_weak'), '2c3b: half-broken launch fires two small shots');
+
+  const hMid = makeHost({ train: { mode: 'wall', phase: 'result', done: true, doneAt: t0, tier: 1 } });
+  at(t0 + recoilMs + 500, () => Dm20UI.drawWall(hMid));
+  ok(hMid.calls.some((c) => c.k === 'mon' && c.fr === 'attack'), '2c4: 500 ms is still the launch cut at 0.012 格/ms (12 dots / 1000 ms)');
+  const midShot = shotsOf(hMid)[0];
+  ok(midShot && midShot.x === 1 && midShot.x === Math.floor(midShot.x), '2c5: launch shot steps whole LCD dots (col 7-6 at 500 ms)');
+
+  const launchMs = Math.round(7 / 0.012);
+  const wallAt = recoilMs + launchMs;
+  const waveMs = Math.round(21 / 0.012);
+  const gapMs = Math.round(8 / 0.012);
+  const inMs = 3 * gapMs + waveMs;
+  const blastHalf = gapMs / 2;
+  const hWall = makeHost({ train: { mode: 'wall', phase: 'result', done: true, doneAt: t0, tier: 3 } });
+  at(t0 + wallAt + 100, () => Dm20UI.drawWall(hWall));
+  ok(!hWall.calls.some((c) => c.k === 'mon'), '2d: wall cut removes Digimon (camera pans to wall)');
+  ok(hWall.ctx.fillStyle === '#312810' || hWall.ctx.fillStyle === '#a57d3a' || hWall.ctx.fillStyle === '#8c6121' || hWall.ctx.fillStyle === '#735519', '2e: wall cut draws the 1997 complete brick wall');
+  ok(shotsOf(hWall).length === 2 && shotsOf(hWall).every((c) => c.n === 'atk_strong'), '2f: first wall wave for a destroyed wall is two large shots');
+  ok(shotsOf(hWall).every((c) => c.x === 31 && (c.y === 0 || c.y === 8)), '2f1: first wave slides in from the right edge one dot at a time');
+
+  const hWave2 = makeHost({ train: { mode: 'wall', phase: 'result', done: true, doneAt: t0, tier: 0 } });
+  at(t0 + wallAt + gapMs + 200, () => Dm20UI.drawWall(hWave2));
+  const wave2 = shotsOf(hWave2);
+  ok(wave2.some((c) => c.n === 'atk_strong') && wave2.filter((c) => c.n === 'atk_weak').length === 2, '2f2: untouched wall second wave is two small, first large may still be flying');
+  ok(wave2.filter((c) => c.n === 'atk_strong').every((c) => c.y === 0), '2f2b: single large shot sits at the same height as the top of a pair');
+
+  const hWave3 = makeHost({ train: { mode: 'wall', phase: 'result', done: true, doneAt: t0, tier: 1 } });
+  at(t0 + wallAt + 2 * gapMs + 200, () => Dm20UI.drawWall(hWave3));
+  ok(shotsOf(hWave3).some((c) => c.n === 'atk_strong'), '2f3: half-broken later waves include large shots');
+
+  const hNear = makeHost({ train: { mode: 'wall', phase: 'result', done: true, doneAt: t0, tier: 3 } });
+  at(t0 + wallAt + waveMs - 1, () => Dm20UI.drawWall(hNear));
+  ok(shotsOf(hNear).filter((c) => c.x === 12).length === 2, '2g0: first wave reaches 4 dots right of the 8-dot wall');
+
+  const hSpark = makeHost({ train: { mode: 'wall', phase: 'result', done: true, doneAt: t0, tier: 3 } });
+  at(t0 + wallAt + waveMs + 10, () => Dm20UI.drawWall(hSpark));
+  ok(!hSpark.calls.some((c) => c.k === 'mon'), '2g: first blast has no Digimon');
+  ok(!shotsOf(hSpark).some((c) => c.x <= 12), '2g2: first wave vanishes at 4 dots right of the wall');
+  ok(hSpark.calls.some((c) => c.k === 'dots' && c.col === 3 && c.row === 3 && c.rows.length === 9), '2h: first hit starts the 9x9 small blast');
+
+  const hHit = makeHost({ train: { mode: 'wall', phase: 'result', done: true, doneAt: t0, tier: 3 } });
+  at(t0 + wallAt + waveMs + blastHalf + 10, () => Dm20UI.drawWall(hHit));
+  ok(hHit.calls.some((c) => c.k === 'item' && c.n === 'hit' && c.x === 0 && c.y === 0), '2i: small blast switches to the 16x16 large blast');
+  ok(shotsOf(hHit).length > 0, '2i2: second wave is still flying when the first large blast starts');
+
+  const hHit2 = makeHost({ train: { mode: 'wall', phase: 'result', done: true, doneAt: t0, tier: 3 } });
+  at(t0 + wallAt + waveMs + gapMs + 10, () => Dm20UI.drawWall(hHit2));
+  ok(hHit2.calls.some((c) => c.k === 'dots' && c.rows.length === 9), '2i3: second wave hit switches back to the small blast');
+
+  const rubbleAt = wallAt + inMs + gapMs;
+  const hRubble = makeHost({ train: { mode: 'wall', phase: 'result', done: true, doneAt: t0, tier: 2 } });
+  at(t0 + rubbleAt + 20, () => Dm20UI.drawWall(hRubble));
+  ok(!hRubble.calls.some((c) => c.k === 'mon'), '2j: post-impact rubble screen has no Digimon');
+  ok(hRubble.ctx.fillStyle === '#312810' || hRubble.ctx.fillStyle === '#735519' || hRubble.ctx.fillStyle === '#a57d3a' || hRubble.ctx.fillStyle === '#8c6121', '2k: wrecked tier draws the 1997 broken wall');
+
+  const hHalf = makeHost({ train: { mode: 'wall', phase: 'result', done: true, doneAt: t0, tier: 1 } });
+  at(t0 + rubbleAt + 20, () => Dm20UI.drawWall(hHalf));
+  ok(hHalf.ctx.fillStyle === '#312810' || hHalf.ctx.fillStyle === '#a57d3a' || hHalf.ctx.fillStyle === '#8c6121' || hHalf.ctx.fillStyle === '#735519', '2k2: half-broken tier fills the remaining 1997 wall');
+
+  const hDead = makeHost({ train: { mode: 'wall', phase: 'result', done: true, doneAt: t0, tier: 3 } });
+  at(t0 + rubbleAt + 20, () => Dm20UI.drawWall(hDead));
+  ok(hDead.ctx.fillStyle === '#312810' || hDead.ctx.fillStyle === '#735519', '2l: destroyed leftover dots keep the 1997 broken-wall tones');
+
   const hHold = makeHost({ train: { mode: 'wall', phase: 'result', done: true, doneAt: t0, tier: 3 } });
-  at(t0 + 100, () => Dm20UI.drawWall(hHold));
-  ok(hHold.calls.some((c) => c.k === 'mon' && c.x === 24 && c.fr === 'idle0'), '2a: hold keeps Digimon at Ver.3 slot x=24 idle');
-  ok(hHold.calls.some((c) => c.k === 'target' && c.ver === 3 && c.frame === 'idle0'), '2b: hold draws Ver.3 coloured brick wall');
-  ok(!hHold.calls.some((c) => c.k === 'item'), '2c: hold has not fired yet');
-
-  const hFly = makeHost({ train: { mode: 'wall', phase: 'result', done: true, doneAt: t0, tier: 3 } });
-  at(t0 + 500 + 100, () => Dm20UI.drawWall(hFly));
-  ok(hFly.calls.some((c) => c.k === 'mon' && c.x === 24 && c.fr === 'attack'), '2d: flight keeps Digimon at x=24 in attack pose');
-  ok(hFly.calls.filter((c) => c.k === 'item' && c.n === 'atk_strong').length === 2, '2e: tier 2-3 fires double stacked strong blast');
-  ok(hFly.calls.some((c) => c.k === 'item' && c.y === 0) && hFly.calls.some((c) => c.k === 'item' && c.y === 8), '2e2: stacked pair sits on rows 0 and 8');
-  ok(hFly.calls.every((c) => c.k !== 'item' || c.x === Math.round(c.x)), '2e3: shot column is a whole LCD 格');
-  ok(hFly.calls.some((c) => c.k === 'target' && c.ver === 3), '2f: wall stays on screen during the shot');
-
-  const hSingle = makeHost({ train: { mode: 'wall', phase: 'result', done: true, doneAt: t0, tier: 1 } });
-  at(t0 + 500 + 100, () => Dm20UI.drawWall(hSingle));
-  const singleShots = hSingle.calls.filter((c) => c.k === 'item' && String(c.n).indexOf('atk_') === 0);
-  ok(singleShots.length === 1 && singleShots[0].y === 4, '2e4: a single wall shot is centred on row 4 like DM20 battle');
-
-  const hBurst = makeHost({ train: { mode: 'wall', phase: 'result', done: true, doneAt: t0, tier: 3 } });
-  at(t0 + 500 + SHOT_MS + 100, () => Dm20UI.drawWall(hBurst));
-  ok(hBurst.calls.some((c) => c.k === 'burst'), '2g: impact uses official drawHitBurst');
-  ok(!hBurst.calls.some((c) => c.k === 'mon'), '2h: burst cut has no Digimon');
-
-  const hBroken = makeHost({ train: { mode: 'wall', phase: 'result', done: true, doneAt: t0, tier: 2 } });
-  at(t0 + 500 + SHOT_MS + 1000 + 100, () => Dm20UI.drawWall(hBroken));
-  ok(hBroken.calls.some((c) => c.k === 'target' && c.frame === 'broken'), '2i: post-impact draws Ver.3 broken wall');
-  ok(hBroken.calls.some((c) => c.k === 'mon' && c.x === 24 && c.fr === 'idle0'), '2j: broken wall keeps Digimon at x=24');
+  at(t0 + rubbleAt + 2500, () => Dm20UI.drawWall(hHold));
+  ok(!hHold.calls.some((c) => c.k === 'mon'), '2m: damaged wall stays on screen 2.5 s after the blast');
+  ok(hHold.ctx.fillStyle === '#312810' || hHold.ctx.fillStyle === '#735519', '2m2: 2.5 s later the destroyed leftover dots are still drawn');
 }
 
 // 3. Pure B/W drawPowerBar in js/ui.js
@@ -106,7 +183,9 @@ function at(ms, fn) { Date.now = () => ms; try { return fn(); } finally { Date.n
   const uiSrc = fs.readFileSync(path.join(ROOT, 'js/ui.js'), 'utf8');
   const barFn = (uiSrc.match(/function drawPowerBar\([\s\S]*?\n  \}/) || [''])[0];
   ok(!/rgba\(/.test(barFn), '3a: drawPowerBar uses pure B/W INK with no translucent rgba background');
-  ok(/5 \* DOT/.test(barFn) && /fy\(15\)/.test(barFn), '3b: drawPowerBar draws 5-dot wide stacked bar with row-15 baseline');
+  ok(/6 \* DOT/.test(barFn) && /4 \* DOT/.test(barFn) && /fy\(bot\)/.test(barFn), '3b: drawPowerBar stacks 2-dot units, bottom 6 wide, top 4 wide');
+  const bangFn = (uiSrc.match(/function drawBang\([\s\S]*?\n  \}/) || [''])[0];
+  ok(/#\.\.##\.#\./.test(uiSrc) && /DM20_BANG/.test(bangFn), '3c: drawBang uses the 8x8 rayed "!" sprite');
 }
 
 // 4. Tag training official 8x8 ringed shield & scoreboard spacing

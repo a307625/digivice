@@ -27,7 +27,44 @@
   var DM20_READY_MS = 800;
   var DM20_TRAIN_WINDOW_MS = 3000;
   var DM20_CHARGE_MS = 3000;
-  var DM20_RESULT_MS = 1400;
+  /* Official LCD shot step (TRAIN_SHOT_SPEED / battle): 0.012 格/ms, whole dots. */
+  var DM20_SHOT_SPEED = 0.012;
+  /* Launch shot: 8-dot attack appears 1 dot left of the Digimon (x=16)
+     when the attack pose starts, then steps left to col 0. */
+  var DM20_WALL_SHOT_DOTS = 8;
+  var DM20_WALL_LAUNCH_GAP = 1;
+  var DM20_WALL_LAUNCH_COL = 16 - DM20_WALL_LAUNCH_GAP - DM20_WALL_SHOT_DOTS; // 7
+  var DM20_WALL_LAUNCH_MS = Math.round(DM20_WALL_LAUNCH_COL / DM20_SHOT_SPEED);
+  /* Incoming 8-dot shots start fully off the right edge (col 32) and step
+     left one LCD 格 at a time, so they slide in instead of popping in whole.
+     Wall is cols 0-7. The first wave triggers the small blast when it
+     reaches 4 dots to the right of the wall: last visible col 12, vanish
+     on col 11. Later waves use the same hit column so blast groups stay
+     locked to the wave gap. */
+  var DM20_WALL_ENTER_COL = 32;
+  var DM20_WALL_HIT_COL = 11;
+  var DM20_WALL_WAVE_DOTS = DM20_WALL_ENTER_COL - DM20_WALL_HIT_COL; // 21
+  var DM20_WALL_WAVE_MS = Math.round(DM20_WALL_WAVE_DOTS / DM20_SHOT_SPEED);
+  /* Hardware wall cut (user video ~20.50–23.50): four waves enter from the
+     right in order, and the next wave starts while the previous is still
+     flying (about 8 dots apart). */
+  var DM20_WALL_WAVE_GAP_MS = Math.round(8 / DM20_SHOT_SPEED);
+  var DM20_WALL_WAVES = 4;
+  var DM20_WALL_IN_MS = (DM20_WALL_WAVES - 1) * DM20_WALL_WAVE_GAP_MS + DM20_WALL_WAVE_MS;
+  /* Each hit: small blast then large blast, equal halves of the gap until
+     the next wave hits. Wave 4 still plays its own small+large after impact. */
+  var DM20_WALL_BLAST_HALF_MS = DM20_WALL_WAVE_GAP_MS / 2;
+  var DM20_WALL_BLAST_MS = DM20_WALL_WAVES * DM20_WALL_WAVE_GAP_MS;
+  var DM20_WALL_RUBBLE_MS = 3000; // hardware holds the damaged wall ~3 s after the blast
+  /* Hardware launch wind-up (user video 2026-12-20): hop back 4 dots,
+     hold, then slide home, then fire. Right edge clips at the glass. */
+  var DM20_WALL_HOME_X = 16;
+  var DM20_WALL_HOP_DOTS = 4;
+  var DM20_WALL_HOP_MS = 200;
+  var DM20_WALL_HOLD_MS = 100;
+  var DM20_WALL_SLIDE_MS = 200;
+  var DM20_WALL_RECOIL_MS = DM20_WALL_HOP_MS + DM20_WALL_HOLD_MS + DM20_WALL_SLIDE_MS;
+  var DM20_RESULT_MS = DM20_WALL_RECOIL_MS + DM20_WALL_LAUNCH_MS + DM20_WALL_IN_MS + DM20_WALL_WAVE_GAP_MS + DM20_WALL_RUBBLE_MS;
 
   // Shared helpers owned by js/ui.js; reached through the host.
   function fx(d) { return H.fx.apply(H, arguments); }
@@ -74,7 +111,8 @@
 
 
   /* Real DM20 single-training 8x16 brick wall tiers & 7x7 impact spark
-     (verified frame-by-frame against Bandai DM20 hardware videos PQgFMuwkpow & hu5ibonk64E). */
+     (user LCD crops 2026-12-20; hardware videos PQgFMuwkpow & hu5ibonk64E).
+     Colour base is the 1997 Ver.3 wall; damage follows the 4 DM20 stages. */
   var DM20_WALL_TIERS = [
     [
       '########',
@@ -145,99 +183,232 @@
       '........',
       '........',
       '........',
-      '..#.....',
-      '##..#.#.'
+      '....#...',
+      '.#..##.#'
     ]
   ];
-  var DM20_SPARK = [
-    '...#...',
-    '..#.#..',
-    '.#...#.',
-    '#..#..#',
-    '.#...#.',
-    '..#.#..',
-    '...#...'
+  /* 9x9 small blast, centred in the left 16x16 box. Hardware art can be
+     swapped later; timing is small then large, each half a wave gap. */
+  var DM20_BLAST_SMALL = [
+    '....#....',
+    '...###...',
+    '..#####..',
+    '.#######.',
+    '#########',
+    '.#######.',
+    '..#####..',
+    '...###...',
+    '....#....'
   ];
 
-  function drawWallTier(tier) {
-    // 0 untouched, 1 half-broken, 2 wrecked, 3 destroyed (NHOKO Ver.20th table).
-    // Real DM20 hardware draws an 8x16 brick wall on the far left (cols 0-7).
-    var idx = Math.max(0, Math.min(3, tier || 0));
-    drawDots(DM20_WALL_TIERS[idx], 0, 0);
+  /* 1997 Ver.3 wall (DMC train_v3 / train_v3_broken). DM20 keeps 4 damage
+     stages: intact and half-broken use the complete wall; wrecked is the
+     1997 broken wall; destroyed leftover dots keep the same brick tones. */
+  var WALL_V3_PAL = ['#312810', '#a57d3a', '#8c6121', '#735519'];
+  var WALL_V3_IDLE = [
+    '11111111', '12331231', '14441441', '11111111',
+    '12123331', '14144441', '11111111', '12331231',
+    '14441441', '11111111', '12123331', '14144441',
+    '11111111', '12331231', '14441441', '11111111'
+  ];
+  var WALL_V3_BROKEN = [
+    '00000000', '00000000', '00000000', '00000000',
+    '00000000', '00000000', '00000000', '00000000',
+    '00000000', '00000000', '01000000', '12100000',
+    '11110110', '13441311', '12211221', '11111111'
+  ];
+  var WALL_V3_BROKEN_PAL = ['#312810', '#735519', '#a57d3a', '#8c6121'];
+
+  function wallRowSpan(row) {
+    var left = 8, right = -1, c;
+    if (!row) return { left: 0, right: -1 };
+    for (c = 0; c < row.length; c++) {
+      if (row.charAt(c) === '#') {
+        if (c < left) left = c;
+        if (c > right) right = c;
+      }
+    }
+    return { left: left, right: right };
   }
 
-  /* Wall training matches 1997 Ver.3 (brick wall): same 8x16 mortar lines as
-     COLOR train_v3, Power 14-bar while mashing, shot at 0.012 格/ms, then the
-     official hit-burst / broken-wall cuts. */
-  var DM20_SHOT_SPEED = 0.012;
-  var DM20_WALL_HOLD_MS = 500;
-  var DM20_WALL_FROM = 16;
-  var DM20_WALL_TO = 8;
-  var DM20_WALL_SHOT_MS = Math.round((DM20_WALL_FROM - DM20_WALL_TO) / DM20_SHOT_SPEED);
-  var DM20_WALL_BURST_MS = 1000;
-  var DM20_WALL_BROKEN_MS = 1000;
-  var DM20_WALL_RESULT_MS = DM20_WALL_HOLD_MS + DM20_WALL_SHOT_MS + DM20_WALL_BURST_MS + DM20_WALL_BROKEN_MS;
+  function paintWallDot(c, r, color) {
+    if (!H.ctx || !H.DOT || !color) return;
+    H.ctx.fillStyle = color;
+    H.ctx.fillRect(fx(c), fy(r), H.DOT, H.DOT);
+  }
+
+  function paintIndexedWall(src, pal, mask) {
+    var r, c, ch, pi, span, keep;
+    for (r = 0; r < 16; r++) {
+      keep = mask ? mask[r] : null;
+      span = keep ? wallRowSpan(keep) : { left: 0, right: 7 };
+      if (span.right < span.left) continue;
+      for (c = span.left; c <= span.right; c++) {
+        ch = src[r].charAt(c);
+        pi = ch ? parseInt(ch, 10) : 0;
+        if (!pi) continue;
+        paintWallDot(c, r, pal[pi - 1] || pal[0]);
+      }
+    }
+  }
+
+  function paintDestroyedDots() {
+    var mask = DM20_WALL_TIERS[3], r, c;
+    for (r = 0; r < 16; r++) {
+      for (c = 0; c < 8; c++) {
+        if (mask[r].charAt(c) !== '#') continue;
+        paintWallDot(c, r, ((r + c) % 2) ? WALL_V3_BROKEN_PAL[1] : WALL_V3_BROKEN_PAL[0]);
+      }
+    }
+  }
+
+  function drawWallTier(tier) {
+    // 0 untouched: 1997 complete wall.
+    // 1 half-broken: same wall, top broken off and remaining bricks filled.
+    // 2 wrecked: 1997 broken wall.
+    // 3 destroyed: leftover dots, coloured with the broken-wall tones.
+    var idx = Math.max(0, Math.min(3, tier || 0));
+    if (!H.ctx || !H.DOT) {
+      drawDots(DM20_WALL_TIERS[idx], 0, 0);
+      return;
+    }
+    if (idx === 0) paintIndexedWall(WALL_V3_IDLE, WALL_V3_PAL, null);
+    else if (idx === 1) paintIndexedWall(WALL_V3_IDLE, WALL_V3_PAL, DM20_WALL_TIERS[1]);
+    else if (idx === 2) paintIndexedWall(WALL_V3_BROKEN, WALL_V3_BROKEN_PAL, null);
+    else paintDestroyedDots();
+  }
 
   function dm20Clamp01(v) { return v < 0 ? 0 : (v > 1 ? 1 : v); }
   function dm20Lerp(a, b, t) { return a + (b - a) * t; }
 
-  function drawWallTarget(frame) {
-    if (H.drawV25Target) H.drawV25Target(3, frame || 'idle0', 0);
-    else drawWallTier(frame === 'broken' ? 3 : 0);
+  /* Launch + wall waves (Eric 2026-12-20):
+     無: launch 一大; wall 一大 二小 一大 二小
+     弱: launch 二小; wall 二小 一大 二大 二大
+     中/強: launch 二大; wall 二大 二大 二小 二大
+     一大 = one strong at the same height as the top shot of a pair;
+     二小 / 二大 = stacked pair on rows 0 and 8. */
+  var DM20_WALL_LAUNCH_WAVE = [
+    { n: 1, strong: true },
+    { n: 2, strong: false },
+    { n: 2, strong: true },
+    { n: 2, strong: true }
+  ];
+  var DM20_WALL_IN_WAVES = [
+    [{ n: 1, strong: true }, { n: 2, strong: false }, { n: 1, strong: true }, { n: 2, strong: false }],
+    [{ n: 2, strong: false }, { n: 1, strong: true }, { n: 2, strong: true }, { n: 2, strong: true }],
+    [{ n: 2, strong: true }, { n: 2, strong: true }, { n: 2, strong: false }, { n: 2, strong: true }],
+    [{ n: 2, strong: true }, { n: 2, strong: true }, { n: 2, strong: false }, { n: 2, strong: true }]
+  ];
+  function wallTierIdx(tier) {
+    var idx = tier || 0;
+    if (idx < 0) return 0;
+    if (idx > 3) return 3;
+    return idx;
+  }
+  function drawWallWave(monId, wave, xDot) {
+    var nm = attackItem(monId, wave.strong ? 'strong' : 'weak');
+    if (wave.n === 1) {
+      blitItem(nm, fx(xDot), fy(0), H.ITEM, false);
+    } else {
+      blitItem(nm, fx(xDot), fy(0), H.ITEM, false);
+      blitItem(nm, fx(xDot), fy(8), H.ITEM, false);
+    }
+  }
+  function drawWallVolley(monId, tier, wallDt) {
+    var waves = DM20_WALL_IN_WAVES[wallTierIdx(tier)], i, start, local, stepped, col;
+    for (i = 0; i < waves.length; i++) {
+      start = i * DM20_WALL_WAVE_GAP_MS;
+      if (wallDt < start) continue;
+      local = wallDt - start;
+      stepped = Math.floor(local * DM20_SHOT_SPEED);
+      col = DM20_WALL_ENTER_COL - stepped;
+      if (col <= DM20_WALL_HIT_COL) continue;
+      drawWallWave(monId, waves[i], col);
+    }
+  }
+  function wallBlastKind(wallDt) {
+    var t, local;
+    if (wallDt < DM20_WALL_WAVE_MS) return '';
+    t = wallDt - DM20_WALL_WAVE_MS;
+    if (t >= DM20_WALL_BLAST_MS) return '';
+    local = t % DM20_WALL_WAVE_GAP_MS;
+    return local < DM20_WALL_BLAST_HALF_MS ? 'small' : 'large';
+  }
+  function drawWallBlast(kind) {
+    if (kind === 'small') drawDots(DM20_BLAST_SMALL, 3, 3);
+    else if (kind === 'large') blitItem('hit', fx(0), fy(0), H.ITEM);
   }
 
-  function drawWallShot(monId, tier, xDot) {
-    // Same layout as DM20 battle: a single 8x8 cell is centred on row 4;
-    // a stacked pair sits on rows 0 and 8. X is already a whole LCD 格
-    // (shotDot97), so the sprite steps one 格 at a time at 0.012 格/ms.
-    var strong = (tier || 0) >= 2;
-    var nm = attackItem(monId, strong ? 'strong' : 'weak');
-    var col = Math.round(xDot);
-    if (strong) {
-      blitItem(nm, fx(col), fy(0), H.ITEM, false);
-      blitItem(nm, fx(col), fy(8), H.ITEM, false);
+  function wallLcdClip(on) {
+    var can = !!(H.ctx && H.ctx.save && H.ctx.beginPath && H.ctx.rect && H.ctx.clip && H.ctx.restore);
+    if (!can) return false;
+    if (on) {
+      H.ctx.save();
+      H.ctx.beginPath();
+      H.ctx.rect(fx(0), fy(0), 32 * H.DOT, 16 * H.DOT);
+      H.ctx.clip();
     } else {
-      blitItem(nm, fx(col), fy(4), H.ITEM, false);
+      H.ctx.restore();
     }
+    return true;
+  }
+
+  function wallRecoilX(dt) {
+    var back = DM20_WALL_HOME_X + DM20_WALL_HOP_DOTS;
+    if (dt < DM20_WALL_HOP_MS + DM20_WALL_HOLD_MS) return back;
+    var slideDt = dt - DM20_WALL_HOP_MS - DM20_WALL_HOLD_MS;
+    var step = Math.min(DM20_WALL_HOP_DOTS, Math.floor((slideDt / DM20_WALL_SLIDE_MS) * DM20_WALL_HOP_DOTS));
+    return back - step;
   }
 
   function drawDm20Wall() {
     var now = Date.now();
-    if (H.train.phase === 'ready') {
-      blitMon(H.state.mon, fx(16), fy(0), H.MON, (animTick() % 2) ? 'idle1' : 'idle0', false);
+    if (H.train.phase === 'ready' || H.train.phase === 'go') {
+      // Hardware: Digimon on the right facing left. Ready shows the 8x8 "!"
+      // at x=8 (rightmost ink 2 dots from the pet). Mash replaces it with the
+      // 6-dot stacked bar at x=8 (bottom-right 4 dots from the pet).
+      // Hardware mash / "!" hold: Digimon stays on idle1, no bob.
+      blitMon(H.state.mon, fx(16), fy(0), H.MON, 'idle1', false);
+      if (H.train.phase === 'ready') drawBang(fx(8), fy(0));
+      else drawPowerBar(fx(8), H.train.presses, 13);
       return;
     }
-    if (H.train.phase === 'go') {
-      // Ver.3 mash screen: "Power" header + 14-bar meter. 13 presses fill it.
-      if (H.drawPowerHeader) H.drawPowerHeader();
-      else if (H.drawDots) H.drawDots(['###....................'], 0, 1);
-      var bars = Math.max(0, Math.min(14, Math.round(14 * (H.train.presses || 0) / 13)));
-      if (H.drawV25Bar14) H.drawV25Bar14(Math.round(bars * 10 / 14), 0, 9);
-      else drawPowerBar(fx(0), H.train.presses, 13);
-      return;
-    }
+    // Real DM20 hardware 2-stage result cut. Shots step one whole LCD 格
+    // at official 0.012 格/ms (same as battle / tag / 1997 TRAIN_SHOT_SPEED):
+    //   recoil:  hop back 4 dots (x=20), hold, slide home to x=16.
+    //   launch:  Digimon attack pose; shot appears 1 dot left of the pet, col 7→0.
+    //   wall:    Digimon gone; 8x16 wall at x=0; four waves slide in from col 32.
+    //   blast:   each wave vanishes 4 dots right of the wall; small then large.
+    //            Next wave hits as the previous large blast starts.
+    //   rubble:  damaged wall alone for 3 s, then the result pose.
     var dt = Math.max(0, now - H.train.doneAt);
-    var flyStart = DM20_WALL_HOLD_MS;
-    var flyEnd = flyStart + DM20_WALL_SHOT_MS;
-    var burstEnd = flyEnd + DM20_WALL_BURST_MS;
-    if (dt < flyEnd) {
-      drawWallTarget('idle0');
-      if (dt < flyStart) {
-        blitMon(H.state.mon, fx(24), fy(0), H.MON, 'idle0', false);
-      } else {
-        var u = dm20Clamp01((dt - flyStart) / Math.max(1, DM20_WALL_SHOT_MS));
-        var col = shotDot97(dm20Lerp(DM20_WALL_FROM, DM20_WALL_TO, u), DM20_WALL_FROM, DM20_WALL_TO);
-        blitMon(H.state.mon, fx(24), fy(0), H.MON, 'attack', false);
-        drawWallShot(H.state.mon, H.train.tier, col);
-      }
+    var launchAt = DM20_WALL_RECOIL_MS;
+    var wallAt = launchAt + DM20_WALL_LAUNCH_MS;
+    var rubbleAt = wallAt + DM20_WALL_IN_MS + DM20_WALL_WAVE_GAP_MS;
+    if (dt < launchAt) {
+      var clipped = wallLcdClip(true);
+      blitMon(H.state.mon, fx(wallRecoilX(dt)), fy(0), H.MON, 'idle0', false);
+      if (clipped) wallLcdClip(false);
       return;
     }
-    if (dt < burstEnd) {
-      drawHitBurst((Math.floor((dt - flyEnd) / 500) % 2) === 1);
+    if (dt < wallAt) {
+      var launchDt = dt - launchAt;
+      var dOut = Math.min(DM20_WALL_LAUNCH_COL, Math.floor(launchDt * DM20_SHOT_SPEED));
+      blitMon(H.state.mon, fx(DM20_WALL_HOME_X), fy(0), H.MON, 'attack', false);
+      drawWallWave(H.state.mon, DM20_WALL_LAUNCH_WAVE[wallTierIdx(H.train.tier)], DM20_WALL_LAUNCH_COL - dOut);
       return;
     }
-    drawWallTarget('broken');
-    blitMon(H.state.mon, fx(24), fy(0), H.MON, 'idle0', false);
+    if (dt < rubbleAt) {
+      var wallDt = dt - wallAt;
+      var blast = wallBlastKind(wallDt);
+      var clippedWall = wallLcdClip(true);
+      if (!blast) drawWallTier(0);
+      drawWallVolley(H.state.mon, H.train.tier, wallDt);
+      if (blast) drawWallBlast(blast);
+      if (clippedWall) wallLcdClip(false);
+      return;
+    }
+    drawWallTier(H.train.tier);
   }
 
   /* Real DM20 tag training 8x8 pointed-bottom shield with inner cross,
@@ -395,10 +566,10 @@
     drawDots(DM20_TAG_SDIGIT[blocks], 24, 10);
   }
 
-  /* Tag training = 1997 Ver.1 shadow training (same 4 slots, same intro
-     hold + continuous 8-dot/250ms slide, same shot flight), except the
-     left Digimon is the other pet. The 4 entrance cells stay shooter
-     strong (top) / weak (bottom) as previously specified. */
+  /* Tag training fight = 1997 Ver.1 slots / timing. Intro is a camera pan
+     over a lineup already standing L→R: other pet, you (facing left), then
+     the 4 entrance cells (shooter strong top / weak bottom). The camera
+     starts on the right and slides left until both Digimon fill the glass. */
   var DM20_TAG_INTRO0_MS = 500;
   var DM20_TAG_SLIDE_STEP_MS = 250;
   var DM20_TAG_SLIDE_STEPS = 3;
@@ -418,10 +589,13 @@
     var p = elapsed < DM20_TAG_INTRO0_MS
       ? 0
       : dm20Clamp01((elapsed - DM20_TAG_INTRO0_MS) / (DM20_TAG_SLIDE_STEP_MS * DM20_TAG_SLIDE_STEPS));
+    // Camera pans right→left: content slides right 24 dots (v1 500ms + 3×250ms).
     var offset = p * (8 * DM20_TAG_SLIDE_STEPS);
     var topShot = attackItem(shotId, 'strong');
     var botShot = attackItem(shotId, 'weak');
-    blitMon(guardId, fx(DM20_TAG_SLOT.shadow + offset), fy(0), H.MON, 'idle0', true);
+    // Lineup L→R at offset 0: other at -24, you at -8 facing left, FX at 16 & 24.
+    blitMon(guardId, fx(-24 + offset), fy(0), H.MON, 'idle0', true);
+    blitMon(shotId, fx(-8 + offset), fy(0), H.MON, 'idle0', false);
     for (var c = 16; c < 32; c += 8) {
       var col = shotDot97(c + offset, c, c + 24);
       blitItem(topShot, fx(col), fy(0), H.ITEM, false);
@@ -543,21 +717,20 @@
     }
     var ph = H.charge.phase;
     var mashing = ph === 'go' || ph === 'meter';
-    blitMon(H.state.mon, fx(16), fy(0), H.MON, mashing ? ((animTick() % 2) ? 'train1' : 'train0') : 'idle0', false);
+    // Same as wall mash: charge holds idle1 still. Ready keeps idle0.
+    blitMon(H.state.mon, fx(16), fy(0), H.MON, mashing ? 'idle1' : 'idle0', false);
     if (H.charge.tag) {
       if (ph === 'meter') {
         drawMeterStops(H.charge.meterIdx || 0);
       } else if (ph === 'go') {
         drawMeterStops((H.charge.meter || 1) - 1);
-        drawPowerBar(fx(11), H.charge.presses, 12);
+        drawPowerBar(fx(10), H.charge.presses, 12);
       }
       return;
     }
-    // Single: the wall-training "go" layout without the wall.
-    if (ph === 'go') {
-      drawPowerBar(fx(4), H.charge.presses, 11);
-      drawBang(fx(12), fy(1));
-    }
+    // Single: the wall-training mash layout without the wall.
+    if (ph === 'ready') drawBang(fx(8), fy(0));
+    else if (ph === 'go') drawPowerBar(fx(8), H.charge.presses, 11);
   }
 
   function drawHpTicks(x, y, hp, maxHp) {
@@ -943,7 +1116,7 @@
     H.train.tier = (r && r.tier) || 0;
     H.train.success = !!(r && r.success);
     persist();
-    scheduleTrainResultPose(H.train.success, DM20_WALL_RESULT_MS, 1500);
+    scheduleTrainResultPose(H.train.success, DM20_RESULT_MS, 1500);
   }
 
   function finishDm20Tag() {
@@ -1023,8 +1196,8 @@
       return;
     }
     if (mode === 'wall') {
-      // Only A, only after "!" (Bandai manual). B / early presses do nothing.
-      if (btn === 'A' && H.train.phase === 'go') H.train.presses++;
+      // Only A. "!" is the mash signal, so ready and go both count (B never does).
+      if (btn === 'A' && (H.train.phase === 'go' || H.train.phase === 'ready')) H.train.presses++;
       return;
     }
   }
@@ -1160,7 +1333,6 @@
     TRAIN_WINDOW_MS: DM20_TRAIN_WINDOW_MS,
     CHARGE_MS: DM20_CHARGE_MS,
     RESULT_MS: DM20_RESULT_MS,
-    WALL_RESULT_MS: DM20_WALL_RESULT_MS,
     TAG_RESULT_MS: DM20_TAG_RESULT_MS,
     TAG_INTRO_MS: DM20_TAG_INTRO_MS,
     TAG_AFTER_MS: DM20_TAG_AFTER_MS,

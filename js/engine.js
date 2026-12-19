@@ -423,8 +423,10 @@
 
   // v176 (Eric 2026-12-05): on the 1997 bricks (Ver.1-5) an injured Digimon (the
   // skull icon) refuses food and training; only MEDICAL works until it is cured.
+  // v271 (Eric 2026-12-20): the DM20 does the same. Injured Digimon will not
+  // eat, train, or battle until MEDICAL clears the skull (Humulos / hardware).
   function injuredRefuses(state) {
-    return !!(state && state.injured && is1997Brick(state));
+    return !!(state && state.injured && (is1997Brick(state) || isDm20(state)));
   }
 
   function canTrain(state) {
@@ -1326,6 +1328,7 @@
     if (state.dead) return { ok: false };
     if (asleepInDark(state)) return { ok: false, reason: 'asleep-dark' };
     if (trainTooYoung(state)) return { ok: false, reason: 'too-young' };
+    if (injuredRefuses(state)) return { ok: false, reason: 'injured' };
     var m = mon(state);
     wakePenalty(state, 'train');
     var countsAny = m.trainCounts === 'any' || Number(m.version) === 1;

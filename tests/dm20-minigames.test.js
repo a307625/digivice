@@ -59,7 +59,7 @@ console.log('2) Single training: wall states (NHOKO table), 13 presses = destroy
   const b = draco({ mon: 'babydmon' });
   eq(E.finishDm20Training(b, 13).ok, true, 'v226: Baby II trains on the real DM20 (Humulos, Bandai manual); the egg cannot');
 }
-ok(/mode === 'wall'[\s\S]{0,200}btn === 'A' && H\.train\.phase === 'go'/.test(dm20ui), 'only A presses after "!" count (B and early presses ignored)');
+ok(/mode === 'wall'[\s\S]{0,280}btn === 'A' && \(H\.train\.phase === 'go' \|\| H\.train\.phase === 'ready'\)/.test(dm20ui), 'only A counts, including during the "!" mash cue (B never does)');
 ok(/DM20_READY_MS[\s\S]{0,400}DM20_TRAIN_WINDOW_MS/.test(dm20ui) && /H\.train\.phase === 'go' && nowW >= H\.train\.endAt/.test(dm20ui), 'training window is real time (ms), not frame count');
 ok(/drawBang\(/.test(dm20ui) && /drawWallTier\(/.test(dm20ui), '"!" cue and wall damage states drawn');
 ok(/view === 'train'\) \{\s*if \(window\.Engine && window\.Engine\.cancelTraining\)/.test(ui), 'C during training cancels with no benefit');

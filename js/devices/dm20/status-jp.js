@@ -274,7 +274,8 @@
       o.push({ k: 'dots', pts: meterDots(d.bars) });
     } else if (page === 'win' || page === 'winTag') {
       o.push({ k: 'dots', pts: artDots(LABELS.win) });
-      o.push({ k: 'dots', pts: artDots(page === 'win' ? LETTER_S : LETTER_T) });
+      // DM20: S = Single, T = Tag. 1997 only has one win-rate page, no letter.
+      if (!d.hideWinLetter) o.push({ k: 'dots', pts: artDots(page === 'win' ? LETTER_S : LETTER_T) });
       o.push({ k: 'number', n: clampN(page === 'win' ? d.pct : d.tagPct, 100), endCol: 22, row: 8 });
       o.push({ k: 'item', name: 'percent', col: 24, row: 8 });
     }

@@ -34,7 +34,7 @@ ok(U && typeof U === 'object', 'root.Dm20UI is exported');
 const API = ['drawWall', 'drawTag', 'drawCharge', 'drawBattle', 'drawLinkBattle', 'startWall', 'startTag', 'finishWall', 'finishTag',
   'trainInput', 'beginCharge', 'fightCpu', 'chargeA', 'chargeB', 'chargeC', 'tickMinigame'];
 API.forEach((n) => ok(U && typeof U[n] === 'function', 'Dm20UI.' + n + ' is a function'));
-eq([U.READY_MS, U.TRAIN_WINDOW_MS, U.CHARGE_MS, U.RESULT_MS], [800, 3000, 3000, 1400], 'DM20 timing constants unchanged');
+eq([U.READY_MS, U.TRAIN_WINDOW_MS, U.CHARGE_MS, U.RESULT_MS], [800, 3000, 3000, 8501], 'DM20 wall result waits for hop-back / slide-home + 0.012 格/ms launch + four sliding waves + four small/large blasts + 3 s damaged wall');
 ok(Array.isArray(U.BATTLE_BANNER) && U.BATTLE_BANNER.length === 16 && U.BATTLE_BANNER.every((r) => r.length === 32), 'banner is 32x16 dots');
 const nodeMod = require(path.join(ROOT, 'js/devices/dm20/ui.js'));
 ok(nodeMod && typeof nodeMod.drawWall === 'function', 'module.exports under Node');
@@ -128,14 +128,14 @@ console.log('5) training / charge / fight flow through a stub host');
   try {
     U.startWall(host);
     eq([vars.view, vars.train.mode, vars.train.phase, vars.train.goAt - vars.train.startAt, vars.train.endAt - vars.train.startAt], ['train', 'wall', 'ready', 800, 3800], 'startWall sets the wall session (800 ms ready + 3000 ms window)');
-    U.trainInput(host, 'A'); eq(vars.train.presses, 0, 'A before "!" does nothing');
+    U.trainInput(host, 'A'); eq(vars.train.presses, 1, 'A during "!" already fills the bar');
     nowMs += 800; U.tickMinigame(host); eq(vars.train.phase, 'go', 'tick moves ready -> go at 800 ms');
-    U.trainInput(host, 'B'); eq(vars.train.presses, 0, 'B never counts');
-    for (let i = 0; i < 13; i++) U.trainInput(host, 'A');
-    eq(vars.train.presses, 13, '13 A presses counted');
+    U.trainInput(host, 'B'); eq(vars.train.presses, 1, 'B never counts');
+    for (let i = 0; i < 12; i++) U.trainInput(host, 'A');
+    eq(vars.train.presses, 13, 'ready A + 12 go A = 13');
     nowMs += 3000; U.tickMinigame(host);
     ok(vars.train.done && vars.train.phase === 'result' && vars.train.tier === 3, 'window end finishes the wall at tier 3');
-    ok(log.some((l) => Array.isArray(l) && l[0] === 'pose' && l[2] === U.WALL_RESULT_MS && l[3] === 1500), 'result pose waits for the Ver.3 shot / burst / broken cuts');
+    ok(log.some((l) => Array.isArray(l) && l[0] === 'pose' && l[2] === U.RESULT_MS && l[3] === 1500), 'result pose waits for the 0.012 格/ms launch / wall / spark cuts');
     U.startTag(host, 'gabumon', 'agumon');
     eq([vars.train.mode, vars.train.pattern, vars.train.guard], ['tag', 'ABABB', 'gabumon'], 'startTag session');
     // Tag training opens on the Ver.1 intro; presses count only in the

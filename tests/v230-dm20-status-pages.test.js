@@ -221,6 +221,9 @@ eq(rows('hunger')[0], '................................', 'おなか starts on r
   const s100 = rows('win', Object.assign({}, VIDEO, { pct: 100 }));
   ok(s100[8].slice(12, 23).indexOf('#') === 0 || s100[9].slice(12, 23).indexOf('#') >= 0, '100% right-aligned to col 22');
   eq(rows('winTag', Object.assign({}, VIDEO, { tagPct: 50 }))[8].slice(14, 23), '####..##.', 'Tag page shows its own % (50)');
+  const noS = rows('win', Object.assign({}, VIDEO, { hideWinLetter: true }));
+  eq(noS[9].slice(0, 6), '......', '1997 win page has no S');
+  eq(noS[8].slice(19, 23), '.##.', '1997 win page still shows the % on the right');
 }
 {
   const n = rows('name');

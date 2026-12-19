@@ -2,8 +2,8 @@
 /**
  * v247 (Eric t357u): DM20 tag-training intro & scoreboard parity:
  * 1) Intro matches 1997 Ver.1: 500ms hold then a continuous 8-dot/250ms slide,
- *    other pet at the shadow slot, 4 entrance cells = shooter strong (top) /
- *    weak (bottom).
+ *    lineup L→R other / you (facing left) / 4 cells = shooter strong (top) /
+ *    weak (bottom); camera pans right→left.
  * 2) Inter-round break keeps the hardware 2x2 4-icon wipe.
  * 3) Scoreboard draws the coloured 1997 Ver.1 shield (blitShield97 at col 23)
  *    and the coloured baby1 sprite of the player-controlled Digimon (shooter)
@@ -65,7 +65,7 @@ function at(ms, fn) {
   const h1 = makeHost({ train: { mode: 'tag', pattern: 'ABABB', shot: 0, phase: 'intro', phaseAt: 1000, guard: 'gabumon', shooter: 'agumon' } });
   at(1200, () => U.drawTag(h1));
   const ms1 = h1.calls.filter((c) => c.k === 'mon');
-  eq(ms1.map((m) => [m.id, m.x, m.flip]), [['gabumon', -8, true]], '1a: intro hold puts the other pet at Ver.1 shadow slot x=-8');
+  eq(ms1.map((m) => [m.id, m.x, m.flip]), [['gabumon', -24, true], ['agumon', -8, false]], '1a: intro hold is other at x=-24, you at x=-8 facing left');
   eq(h1.calls.filter((c) => c.k === 'item').map((s) => [s.n, s.x, s.y]), [
     ['atk_agumon_strong', 16, 0], ['atk_agumon_weak', 16, 8],
     ['atk_agumon_strong', 24, 0], ['atk_agumon_weak', 24, 8]
@@ -74,8 +74,17 @@ function at(ms, fn) {
   const h2 = makeHost({ train: { mode: 'tag', pattern: 'ABABB', shot: 0, phase: 'intro', phaseAt: 1000, guard: 'gabumon', shooter: 'agumon' } });
   at(1000 + 500 + 125, () => U.drawTag(h2));
   const ms2 = h2.calls.filter((c) => c.k === 'mon');
-  ok(ms2.length === 1 && ms2[0].id === 'gabumon' && ms2[0].x > -8 && ms2[0].x < 0,
-    '1c: after 500ms the other pet slides continuously (not an 8px jump)');
+  const you = ms2.find((m) => m.id === 'agumon');
+  const other = ms2.find((m) => m.id === 'gabumon');
+  ok(ms2.length === 2 && you && you.x > -8 && you.x < 0 && you.flip === false &&
+    other && other.x > -24 && other.x < -8 && other.flip === true,
+    '1c: after 500ms the lineup slides continuously (camera right→left, you facing left)');
+
+  const hEnd = makeHost({ train: { mode: 'tag', pattern: 'ABABB', shot: 0, phase: 'intro', phaseAt: 1000, guard: 'gabumon', shooter: 'agumon' } });
+  at(1000 + 500 + 750, () => U.drawTag(hEnd));
+  eq(hEnd.calls.filter((c) => c.k === 'mon').map((m) => [m.id, m.x, m.flip]),
+    [['gabumon', 0, true], ['agumon', 16, false]],
+    '1d: intro end fills the glass with both Digimon (other left, you right facing left)');
 
   const hShot = makeHost({ train: { mode: 'tag', pattern: 'ABABB', shot: 0, phase: 'shot', phaseAt: 1000, lastBtn: 'A', lastHit: true, guard: 'gabumon', shooter: 'agumon' } });
   at(1100, () => U.drawTag(hShot));

@@ -96,7 +96,7 @@ for (const page of ['hunger', 'strength', 'effort']) {
   ['age', 'hunger', 'strength', 'dp', 'win'].forEach((p) => ok(S.PAGES.indexOf(p) >= 0, '1997 page ' + p + ' exists on DM20'));
   const fn = ui.match(/  function drawStatusDm20Jp\([\s\S]*?\n  \}\n/)[0];
   ok(/S\.colourDots\(op\)/.test(fn), 'page code draws the coloured pet / scale / hearts');
-  ok(!/name' &&|dm20TagPct\(\)[^;]*is1997/.test(fn), 'no 1997-specific copy of the layout');
+  ok(/hideWinLetter: is1997Brick\(\)/.test(fn), '1997 win-rate page hides the DM20 S letter');
   const prof = read('js/devices/dm1997/profiles.js');
   ok(/statusPages: \['age', 'hunger', 'strength', 'dp', 'win'\]/.test(prof), '1997 profile has no name / effort / Tag page');
   const lines = require('child_process').execSync('git -C ' + ROOT + ' diff --name-only HEAD~0 -- js/attack-dots.js js/sprites.js js/lcd-kana.js').toString().trim();

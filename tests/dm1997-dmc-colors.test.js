@@ -101,6 +101,8 @@ check(uiSrc.includes('#a57d3aff'), 'ui.js train_v3 uses official brick brown #a5
 check(uiSrc.includes('#ad9e42ff'), 'ui.js train_v4 uses official ochre rock #ad9e42ff');
 check(uiSrc.includes('#106908ff'), 'ui.js train_v5 uses official forest green #106908ff');
 check(uiSrc.includes('dpFillColor'), 'ui.js draws 1997 DP bar using dpFillColor');
+check(/page === 'dp' && S\.dpFillColor/.test(uiSrc) && !/page === 'dp' && is1997Brick\(\) && S\.dpFillColor/.test(uiSrc),
+  'DP / たいりょく bar fill colour is the 1997 red-yellow-green on both 1997 and DM20');
 
 // 4. Load js/sprites.js and verify egg_v1..v5 + zurumon, giromon, bakemon, unimon
 const SPRITES = require(path.join(ROOT, 'js/sprites.js')).SPRITES;

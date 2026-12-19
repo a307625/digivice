@@ -20,7 +20,7 @@ function host(extra) {
   const h = Object.assign({
     DOT, MON: 1, ITEM: 1, INK: '#000', ctx,
     fx: (d) => d * DOT, fy: (d) => d * DOT,
-    blitMon: (id, x, y, s, fr, flip) => calls.push({ k: 'mon', id, x: x / DOT, y: y / DOT, fr }),
+    blitMon: (id, x, y, s, fr, flip) => calls.push({ k: 'mon', id, x: x / DOT, y: y / DOT, fr, flip: !!flip }),
     blitItem: (n, x, y) => calls.push({ k: 'item', n, x: x / DOT, y: y / DOT }),
     drawShot: (fromRight, u, yDot, mon, variant) => calls.push({ k: 'shot', fromRight, yDot, mon, variant }),
     drawBang: () => calls.push({ k: 'bang' }), drawPowerBar: () => calls.push({ k: 'bar' }),
@@ -105,7 +105,7 @@ ok(!/selfHits % 2|foeHits % 2/.test(src), '2: hit-count front/back swap removed'
 const battleFn = (src.match(/function drawDm20Battle\([\s\S]*?\n  \}/) || [''])[0];
 ok(battleFn.length > 0 && !/fx\(-4\)|fx\(24\), fy\(0\)/.test(battleFn), '2: tag battle draws no Digimon at x=-4 or x=24');
 
-// 3. inter-round entrance matches Ver.1 intro: other pet at x=-8, 4 cells =
+// 3. inter-round entrance: lineup L→R other / you (facing left) / 4 cells =
 // shooter strong (top) / weak (bottom) on cols 16 & 24, no hit burst.
 for (const btn of ['A', 'B']) {
   const h = host({
@@ -116,7 +116,10 @@ for (const btn of ['A', 'B']) {
   const hit = h.calls.filter((c) => c.k === 'item' && c.n === 'hit');
   const ms = mons(h);
   const shots = h.calls.filter((c) => c.k === 'item');
-  ok(hit.length === 0 && ms.length === 1 && ms[0].id === 'garurumon' && ms[0].x === -8, '3: ' + btn + ' intro has no hit burst and the other pet at x=-8');
+  ok(hit.length === 0 && ms.length === 2 &&
+     ms.some((m) => m.id === 'garurumon' && m.x === -24 && m.flip === true) &&
+     ms.some((m) => m.id === 'greymon' && m.x === -8 && m.flip === false),
+     '3: ' + btn + ' intro has no hit burst; other at x=-24, you at x=-8 facing left');
   ok(shots.length === 4 &&
      shots.some((s) => s.n === 'atk_greymon_strong' && s.x === 16 && s.y === 0) &&
      shots.some((s) => s.n === 'atk_greymon_strong' && s.x === 24 && s.y === 0) &&

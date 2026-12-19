@@ -44,7 +44,7 @@ for (const tag of [false, true]) {
   for (const phase of tag ? ['ready', 'meter', 'go'] : ['ready', 'go']) {
     const h = host({ charge: { on: true, tag, phase, presses: 6, meter: 3, meterIdx: 2, foe: 'devimon', partner: 'garurumon', foePartner: 'meramon' } });
     UI.drawCharge(h);
-    eq(mons(h).map((m) => [m.id, m.x, m.flip]), [['greymon', 16, false]], (tag ? 'tag' : 'single') + ' ' + phase + ': only your Digimon, x = 16, facing left');
+    eq(mons(h).map((m) => [m.id, m.x, m.flip, m.fr]), [['greymon', 16, false, (phase === 'go' || phase === 'meter') ? 'idle1' : 'idle0']], (tag ? 'tag' : 'single') + ' ' + phase + ': only your Digimon, x = 16, facing left');
     const bars = h.calls.filter((c) => c.k === 'bar');
     if (phase === 'go') ok(bars.length === 1 && bars[0].x + 2 <= 16, (tag ? 'tag' : 'single') + ' go: mash bar on the left half');
     else ok(bars.length === 0, (tag ? 'tag' : 'single') + ' ' + phase + ': no mash bar yet');
@@ -53,7 +53,8 @@ for (const tag of [false, true]) {
 {
   const h = host({ charge: { on: true, tag: false, phase: 'go', presses: 6 } });
   UI.drawCharge(h);
-  eq([h.calls.filter((c) => c.k === 'bar')[0].x, h.calls.filter((c) => c.k === 'bang')[0].x], [4, 12], 'single go = wall-training go layout (bar x = 4, "!" x = 12)');
+  eq(h.calls.filter((c) => c.k === 'bar').map((c) => c.x), [8], 'single go = wall-training go layout (bar x = 8, no "!")');
+  ok(h.calls.filter((c) => c.k === 'bang').length === 0, 'single go: "!" is gone once mashing starts');
 }
 for (let idx = 0; idx < 4; idx++) {
   const h = host({ charge: { on: true, tag: true, phase: 'meter', meterIdx: idx } });

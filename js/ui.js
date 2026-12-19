@@ -682,14 +682,13 @@
      (neighbouring half-dot rows / columns differ, outline one half-dot thick),
      so on screen their pixels are half the size of an LCD dot. The 1997 eggs
      (Eric's PNGs and the built-in cells) are whole LCD dots, and so is the real
-     DM20 egg. Each DM20 egg picture is therefore snapped to the LCD dot grid
-     when it is drawn: one LCD dot = a 2x2 block of the 32x32 cell. A dark
-     outline pixel (lum <= 48) in the block becomes a true-black wrap like
-     Ver.1-5; otherwise the most common fill colour. One inked half-dot is
-     enough to keep a thin outline. Empty blocks stay empty. Only the picture
-     on screen changes; no art file is touched. Ver.1-5 Digitama (egg_v1..egg_v5)
-     get the same black wrap / snap so the picker matches the LCD. Pendulum
-     and Digivice 1999 eggs are left alone. */
+     DM20 egg. Each picture is snapped to the LCD dot grid when drawn: one LCD
+     dot = a 2x2 block of the 32x32 cell. Silhouette-edge dots become a true-
+     black wrap like Ver.1-5; interior dots keep their majority fill so the
+     lower-right grey drop-shadow is not eaten into black. Empty blocks stay
+     empty. Only the picture on screen changes; no art file is touched.
+     Ver.1-5 Digitama (egg_v1..egg_v5) get the same wrap so the picker matches
+     the LCD. Pendulum and Digivice 1999 eggs are left alone. */
   function isDm20EggSprite(id) {
     id = String(id || '');
     return id.indexOf('egg_') === 0 && id.indexOf('egg_v') !== 0 &&
@@ -708,10 +707,18 @@
     var g = c.getContext('2d');
     var img;
     try { img = g.getImageData(0, 0, w, h); } catch (e) { return c; }
-    var d = img.data, bx, by, x, y, i, k;
+    var d = img.data, bx, by, x, y, i, k, cx, cy;
     var area = b * b;
-    for (by = 0; by + b <= h; by += b) {
-      for (bx = 0; bx + b <= w; bx += b) {
+    var cellsX = w / b, cellsY = Math.floor(h / b);
+    var occ = new Array(cellsX * cellsY);
+    var fillR = new Array(cellsX * cellsY);
+    var fillG = new Array(cellsX * cellsY);
+    var fillB = new Array(cellsX * cellsY);
+    var fillA = new Array(cellsX * cellsY);
+    for (cy = 0; cy < cellsY; cy++) {
+      by = cy * b;
+      for (cx = 0; cx < cellsX; cx++) {
+        bx = cx * b;
         var keys = [], counts = [], inked = 0;
         for (y = by; y < by + b; y++) for (x = bx; x < bx + b; x++) {
           i = (y * w + x) * 4;
@@ -724,27 +731,33 @@
         var best = -1;
         for (k = 0; k < keys.length; k++) if (best < 0 || counts[k] > counts[best]) best = k;
         var on = best >= 0 && inked * 4 >= area;
-        var r = 0, gg = 0, bb = 0, aa = 0;
+        var idx = cy * cellsX + cx;
+        occ[idx] = on;
         if (on) {
-          /* v256: 1997 Ver.1-5 eggs wrap in true black. DM20 cells store a
-             thin dark-brown outline in half-dots; majority-vote used to eat
-             that line and leave a muddy shadow. Any dark ink in the LCD dot
-             becomes #000; otherwise the most common fill colour. */
-          var minLum = 255, kr, kg, kb, lum;
-          for (k = 0; k < keys.length; k++) {
-            kr = (keys[k] >>> 24) & 255;
-            kg = (keys[k] >>> 16) & 255;
-            kb = (keys[k] >>> 8) & 255;
-            lum = (kr * 299 + kg * 587 + kb * 114) / 1000;
-            if (lum < minLum) minLum = lum;
-          }
-          if (minLum <= 48) {
+          /* Interior keeps the majority fill (1997 lower-right grey shadow).
+             A dark half-dot must not paint the whole LCD cell black. */
+          fillR[idx] = (keys[best] >>> 24) & 255;
+          fillG[idx] = (keys[best] >>> 16) & 255;
+          fillB[idx] = (keys[best] >>> 8) & 255;
+          fillA[idx] = keys[best] & 255;
+        }
+      }
+    }
+    for (cy = 0; cy < cellsY; cy++) {
+      by = cy * b;
+      for (cx = 0; cx < cellsX; cx++) {
+        bx = cx * b;
+        var idx2 = cy * cellsX + cx;
+        var r = 0, gg = 0, bb = 0, aa = 0;
+        if (occ[idx2]) {
+          var edge = (cx === 0 || !occ[idx2 - 1]) ||
+            (cx === cellsX - 1 || !occ[idx2 + 1]) ||
+            (cy === 0 || !occ[idx2 - cellsX]) ||
+            (cy === cellsY - 1 || !occ[idx2 + cellsX]);
+          if (edge) {
             r = 0; gg = 0; bb = 0; aa = 255;
           } else {
-            r = (keys[best] >>> 24) & 255;
-            gg = (keys[best] >>> 16) & 255;
-            bb = (keys[best] >>> 8) & 255;
-            aa = keys[best] & 255;
+            r = fillR[idx2]; gg = fillG[idx2]; bb = fillB[idx2]; aa = fillA[idx2];
           }
         }
         for (y = by; y < by + b; y++) for (x = bx; x < bx + b; x++) {
@@ -1791,7 +1804,9 @@
   function drawMonAt(x, y, fr, flip) {
     if (!state || !state.mon) return;
     blitMon(state.mon, x, y, MON, fr, flip);
-    if (state.injured && !isHealingMore() && view !== 'dying' && view !== 'grave' && !state.dead && !is1997Brick()) {
+    // v272 (Eric 2026-12-20): head-shake refuse shows only the Digimon.
+    // Skull / other status marks stay off until the refuse pose ends.
+    if (state.injured && !isHealingMore() && !isRefusePose() && view !== 'dying' && view !== 'grave' && !state.dead && !is1997Brick()) {
       var bob = (animTick() % 2) ? DOT : 0;
       blitItem('skull', x + 8 * DOT, y + bob, ITEM);
     }
@@ -2365,13 +2380,14 @@
       bars: energyBars(s.dp, s.dpMax),
       pct: Math.round((s.winRate || 0) * 100),
       tagPct: dm20TagPct(),
+      hideWinLetter: is1997Brick(),
       nameOffset: S.nameOffset(S.textW(nm, I.ITEMS), now - dm20NameT0)
     };
     var list = S.ops(page, d);
     for (var i = 0; i < list.length; i++) {
       var op = list[i], j;
       if (op.k === 'dots') {
-        var dpFill = (page === 'dp' && is1997Brick() && S.dpFillColor) ? S.dpFillColor(d.bars) : null;
+        var dpFill = (page === 'dp' && S.dpFillColor) ? S.dpFillColor(d.bars) : null;
         for (j = 0; j < op.pts.length; j++) {
           var px = op.pts[j][0], py = op.pts[j][1];
           ctx.fillStyle = (dpFill && py >= 12 && py <= 13 && px >= 2 && px <= 28) ? dpFill : INK;
@@ -3316,21 +3332,36 @@
     }
   }
 
+  var DM20_BANG = [
+    '.#.##.#.',
+    '...##...',
+    '#..##..#',
+    '...##...',
+    '#..##..#',
+    '........',
+    '.#.##.#.',
+    '...##...'
+  ];
   function drawBang(x, y) {
-    // "!" cue (3 dots wide, 7 tall): bar + dot, in LCD ink.
+    // DM20 "!" cue: 8x8, 2-dot stem, rays on rows 0/2/4/6 (user LCD crop).
     ctx.fillStyle = INK;
-    ctx.fillRect(x + DOT, y, DOT, 5 * DOT);
-    ctx.fillRect(x + DOT, y + 6 * DOT, DOT, DOT);
+    for (var r = 0; r < 8; r++) {
+      for (var c = 0; c < 8; c++) {
+        if (DM20_BANG[r].charAt(c) === '#') ctx.fillRect(x + c * DOT, y + r * DOT, DOT, DOT);
+      }
+    }
   }
   function drawPowerBar(x, presses, full) {
-    // Real DM20 B/W LCD stacked power meter (5 dots wide, pure INK, no translucent track):
-    // 1-dot baseline at row 15, plus up to 7 stacked 5x1 bars rising from row 13 to row 1.
+    // Real DM20 stacked charge: each level is 2 dots tall, top 4 wide, bottom 6 wide.
+    // Up to 7 levels rise from row 15. x is the left of the 6-dot base.
     var p = presses || 0;
-    var levels = p > 0 ? Math.min(7, Math.max(1, Math.round(7 * p / full))) : 0;
+    var cap = full || 13;
+    var levels = p > 0 ? Math.min(7, Math.max(1, Math.round(7 * p / cap))) : 0;
     ctx.fillStyle = INK;
-    ctx.fillRect(x, fy(15), 5 * DOT, DOT);
     for (var i = 0; i < levels; i++) {
-      ctx.fillRect(x, fy(13 - i * 2), 5 * DOT, DOT);
+      var bot = 15 - i * 2;
+      ctx.fillRect(x + DOT, fy(bot - 1), 4 * DOT, DOT);
+      ctx.fillRect(x, fy(bot), 6 * DOT, DOT);
     }
   }
 
@@ -4995,7 +5026,12 @@
     if (!state || state.dead) return;
     if (dm20Asleep()) return;
     disturb('battle');
-    if (!window.Engine.canBattle(state) && !(dm20Both() && window.Engine.dm20PetCanFight && window.Engine.dm20PetCanFight(state, 1))) {
+    // Injured / no DP / too young: refuse unless the other on-screen pet can fight.
+    var coloCan = window.Engine.canBattle(state);
+    if (!coloCan && dm20Both() && window.Engine.dm20PetCanFight) {
+      coloCan = window.Engine.dm20PetCanFight(state, 0) || window.Engine.dm20PetCanFight(state, 1);
+    }
+    if (!coloCan) {
       playPose('refuse', 2000); return;
     }
     dm20Colo = null;

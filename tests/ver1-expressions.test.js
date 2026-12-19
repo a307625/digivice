@@ -38,7 +38,7 @@ function varBlock(name, endMark) {
   return src.slice(start, src.indexOf(endMark, start) + endMark.length);
 }
 const NAMES = ['walkMaxX', 'walkUpdate', 'drawMonAt', 'drawPlay', 'flush97WaveCol', 'flush97TriggerCol', 'flush97Shift', 'monVisibleRight', 'drawFlushSweep97',
-  'poopCount', 'poopCols', 'drawPoop', 'glyph97', 'blitGlyph97', 'v1HatchFrame', 'evo97Pick', 'drawEvo',
+  'poopCount', 'poopCols', 'isRefusingFood', 'drawPoop', 'glyph97', 'blitGlyph97', 'v1HatchFrame', 'evo97Pick', 'drawEvo',
   'battle97Phase', 'shotDot97', 'zig', 'drawHitBurst', 'drawBattle1997', 'battleHoldAlerts',
   // v176: the real pose logic (4 times = 8 beats) runs in this sandbox too
   'poseBeatNow', 'isHealingMore', 'isRefusePose', 'monFrame', 'fillBitmap97', 'drawTrainLoseBeats97', 'normalizeBattleResult'];
@@ -69,6 +69,9 @@ function world(opts) {
     fillRectLog: [],
     animTick: () => w.tick, is1997Brick: () => w.family === 'dm1997', isCalling: () => w.calling,
     isEggStage: () => false, idleFrame: () => 'idle0', ANIM_MS: 500, brickThreeBite: () => false, lcdBg() { w.log.push({ k: 'bg' }); },
+    dm20DualOn: () => false, drawDm20Dual: () => false, drawDm20ViewMark() {},
+    currentDevice: () => ({ family: w.family }), dm20MonCol: (c) => c,
+    backdropVersion: () => 1,
     is1997PlayDark: () => false, drawGrave() {}, drawSleepZ() {}, drawDarkSleepZ() {}, eatFoodSprite: () => null,
     draw1997Backdrop() { w.log.push({ k: 'backdrop' }); }, drawDots(rows, c, r) { w.log.push({ k: 'dots', c, r }); },
     drawBattleBanner() {}, attackItem: () => 'shot',
@@ -131,6 +134,10 @@ console.log('2) Injury skull: DMC dark skull, top right, blinking');
   const d = world({ family: 'dm20' }); d.sb.state.injured = true; d.tick = 1;
   const dl = d.draw();
   eq(d.items(dl, 'skull').length, 1, 'DM20 keeps its own skull');
+  d.sb.poseFx = { name: 'refuse', until: 1e12, extra: null, started: 0 };
+  eq(d.items(d.draw(), 'skull').length, 0, 'DM20 refuse head-shake hides the skull');
+  d.sb.poseFx = { name: null, until: 0, extra: null };
+  eq(d.items(d.draw(), 'skull').length, 1, 'DM20 skull returns after the refuse pose');
   w.sb.poseFx = { name: 'angry', until: 5000, extra: 'battle' };
   w.tick = 0;
   eq(w.items(w.draw(), 'skull97').length, 0, 'skull waits until the win/loss face finishes');

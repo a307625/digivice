@@ -61,11 +61,23 @@ check(uiSrc.includes("var tg = train.guard; train.guard = train.shooter; train.s
 check(dm20UiSrc.includes("blitMon(guardId, fx(DM20_TAG_SLOT.shadow), fy(0), H.MON, fr, true)") &&
       dm20UiSrc.includes("blitMon(shotId, fx(DM20_TAG_SLOT.self), fy(0), H.MON, fr, false)"),
   'drawDm20Tag faces guard (x=-8) and shooter (x=24) as 1997 Ver.1');
-check(dm20UiSrc.includes("H.drawV25Bar14") &&
-      dm20UiSrc.includes("H.drawV25Target(3, frame") &&
-      dm20UiSrc.includes("DM20_SHOT_SPEED = 0.012") &&
-      dm20UiSrc.includes("drawHitBurst("),
-  'drawDm20Wall uses Ver.3 Power bar, coloured brick wall, 0.012 shot, and official hit burst');
+check(dm20UiSrc.includes("blitMon(shotId, fx(-8 + offset), fy(0), H.MON, 'idle0', false)") &&
+      dm20UiSrc.includes("blitMon(guardId, fx(-24 + offset), fy(0), H.MON, 'idle0', true)"),
+  'tag intro lineup is other at -24, you at -8 facing left, camera pans right→left');
+check(dm20UiSrc.includes("drawPowerBar(fx(8), H.train.presses, 13)") &&
+      dm20UiSrc.includes("drawBang(fx(8), fy(0))") &&
+      dm20UiSrc.includes("var DM20_WALL_HOP_DOTS = 4;") &&
+      dm20UiSrc.includes("blitMon(H.state.mon, fx(wallRecoilX(dt)), fy(0), H.MON, 'idle0', false)") &&
+      dm20UiSrc.includes("blitMon(H.state.mon, fx(DM20_WALL_HOME_X), fy(0), H.MON, 'attack', false)") &&
+      dm20UiSrc.includes("wallLcdClip(true)") &&
+      dm20UiSrc.includes("drawWallTier(0);") &&
+      dm20UiSrc.includes("drawDots(DM20_BLAST_SMALL, 3, 3);") &&
+      dm20UiSrc.includes("DM20_WALL_ENTER_COL = 32;") &&
+      dm20UiSrc.includes("var WALL_V3_PAL = ['#312810', '#a57d3a', '#8c6121', '#735519'];") &&
+      dm20UiSrc.includes("paintIndexedWall(WALL_V3_IDLE, WALL_V3_PAL, DM20_WALL_TIERS[1])") &&
+      dm20UiSrc.includes("paintIndexedWall(WALL_V3_BROKEN, WALL_V3_BROKEN_PAL, null)") &&
+      dm20UiSrc.includes("paintDestroyedDots()"),
+  'drawDm20Wall is the original DM20 2-cut (stacked bar, hop-back, slide home, launch then wall) with 1997 wall stages');
 check(dm20UiSrc.includes("blitItem(shotNm, fx(shotCol), fy(high ? 0 : 8), H.ITEM, false)") &&
       dm20UiSrc.includes("attackItem(shotId, high ? 'strong' : 'weak')"),
   'drawDm20Tag fires shooter strong attack on A (top) and weak attack on B (bottom), unflipped (v249 t362u)');

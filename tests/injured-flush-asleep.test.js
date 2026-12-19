@@ -52,12 +52,14 @@ for (const mon of [1, 2, 3, 4, 5].map(rookieOf)) {
   ok(Engine.feedMeat(s).ok === true && Engine.canTrain(s) === true, mon + ': after the cure feeding and training work again');
 }
 {
-  // Other lines are untouched: a DM20-line save (SPECIAL_EGGS) keeps feeding while injured.
+  // v271: a DM20-line save (SPECIAL_EGGS) also refuses training and food while injured.
   const eggs = global.EvolutionData.SPECIAL_EGGS || {};
   const kind = Object.keys(eggs)[0];
   if (kind) {
-    const s = mk('agumon', { eggKind: kind, injured: true });
-    ok(Engine.canTrain(s) === (Engine.canTrain(Object.assign({}, s, { injured: false }))), 'special-egg (non-1997) line: injury does not change canTrain');
+    const s = mk('agumon', { eggKind: kind, injured: true, hunger: 2, strength: 1 });
+    ok(Engine.canTrain(s) === false, 'special-egg / DM20 line: injured cannot train');
+    const meal = Engine.feedMeat(s);
+    ok(meal && meal.ok === false && meal.reason === 'injured', 'special-egg / DM20 line: injured refuses food');
   } else ok(true, 'no special egg data');
 }
 
@@ -71,6 +73,7 @@ console.log('2b) UI: a refused meal / training uses the normal refuse behaviour'
     playPose(n, ms) { w.pose.push([n, ms]); },
     setTimeout(f, ms) { w.timers.push([f, ms]); }, performance: { now: () => 0 },
     selectable: () => ['STATUS', 'FEED', 'TRAIN'], dm20Asleep: () => false, disturb() {},
+    dm20DualOn: () => false, dm20Both: () => false, dm20Ui: () => null, is1997Brick: () => true,
     mon: () => ({ stage: 'rookie' }), currentDevice: () => ({ family: 'dm1997', version: 1 }),
     noteTrainingOpened() {}, nextTrainGen() {}
   };

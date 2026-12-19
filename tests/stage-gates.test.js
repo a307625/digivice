@@ -90,7 +90,7 @@ console.log('2) Egg cannot train or battle');
   ok(!Engine.canBattle(s), 'egg canBattle false');
 }
 
-console.log('3) DP = 0 blocks battle, not training; injury blocks battle and (v176, 1997 bricks) training and feeding');
+console.log('3) DP = 0 blocks battle, not training; injury blocks battle and (v176 1997 / v271 DM20) training and feeding');
 {
   const s = form('agumon', { dp: 0 });
   ok(Engine.canTrain(s), 'Child can still train at 0 DP');
@@ -109,6 +109,13 @@ console.log('3) DP = 0 blocks battle, not training; injury blocks battle and (v1
   const s = form('wargreymon', { eggKind: 'anime_agumon', dp: 0 });
   ok(Engine.canTrain(s), 'Mega can train');
   ok(!Engine.canBattle(s), 'Mega cannot battle at 0 DP');
+}
+{
+  const s = form('agumon', { eggKind: 'zuba', deviceFamily: 'dm20', dp: 8, injured: true, injuredAt: 0, hunger: 2 });
+  ok(!Engine.canTrain(s), 'v271: an injured DM20 Child refuses training');
+  ok(!Engine.canBattle(s), 'injured DM20 cannot battle');
+  const meal = Engine.feedMeat(s);
+  ok(meal && meal.ok === false && meal.reason === 'injured', 'injured DM20 refuses food');
 }
 
 console.log('4) Jogress: babies / 1997-too-young refused; pairs are DM20');

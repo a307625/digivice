@@ -76,6 +76,7 @@
     }
     function finishDm20Training(state, presses) {
       if (!state || state.dead) return { ok: false };
+      if (state.injured) return { ok: false, reason: 'injured' };
       var m = mon(state);
       if (!m || !dm20CanTrainStage(m.stage)) return { ok: false, reason: 'too-young' };
       var tier = dm20TrainTier(presses);
@@ -105,6 +106,7 @@
     }
     function finishDm20TagTraining(state, hits) {
       if (!state || state.dead) return { ok: false };
+      if (state.injured) return { ok: false, reason: 'injured' };
       var m = mon(state);
       if (!m || !dm20CanTrainStage(m.stage)) return { ok: false, reason: 'too-young' };
       var pattern = dm20TagPattern(state.dm20TagRound || 0);
