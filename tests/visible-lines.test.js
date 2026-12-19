@@ -37,6 +37,8 @@ for (const hid of ['pen_1_0', 'pen_1_5', 'pen_2_0', 'pen_3_5', 'pen_5_5', 'pen_z
 eq(PICKER.length, 30, 'hidden eggs are still defined (not deleted): 5 + 10 DM20 + 15 hidden');
 eq(visible.length, 15, '15 visible cards (5 + 10 DM20)');
 ok(/items\(\)\.EGG_PICKER\.filter\(function \(egg\) \{ return eggAllowed\(egg\.dataEgg\); \}\)/.test(ui), 'fillEggGrid draws only allowed eggs');
+ok(/isDigitamaEggSprite\(egg\.id\)\) snapDm20EggDots\(c\)/.test(ui), 'picker applies the black-wrap snap to Ver.1-5 and every DM20 Digitama');
+ok(/function isDigitamaEggSprite\(id\) \{[\s\S]{0,220}egg_v\[1-5\]/.test(ui), 'isDigitamaEggSprite covers egg_v1..egg_v5 plus DM20 specials');
 
 console.log('3) Saves: hidden lines detected, enabled ones load');
 ok(D.isStateEnabled({ eggKind: 'ver3', version: 3 }), '1997 save allowed');

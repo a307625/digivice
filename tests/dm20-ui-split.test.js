@@ -76,7 +76,8 @@ console.log('4) host getters are live, setters reassign the closure variables');
 {
   const hostText = ui.slice(ui.indexOf('function dm20Ui() {'), hostEnd) + '    return dm20HostObj;\n  }';
   const names = ['ctx', 'DOT', 'ITEM', 'MON', 'INK', 'EMO20_MS', 'state', 'train', 'charge', 'battleFx', 'view', 'linkEnded', 'linkResultWon', 'linkBattleDone', 'linkEndPose'];
-  const fnNames = ['fx', 'fy', 'blitMon', 'blitItem', 'blitShield97', 'blitResultMon', 'items', 'animTick', 'drawBang', 'drawPowerBar', 'drawShot', 'lcdBg', 'drawDots', 'battle97Phase', 'drawBattle1997',
+  const fnNames = ['fx', 'fy', 'blitMon', 'blitItem', 'blitShield97', 'blitResultMon', 'blitSun97', 'items', 'animTick', 'drawBang', 'drawPowerBar', 'drawShot', 'lcdBg', 'drawDots',
+    'drawV25Target', 'drawV25Bar14', 'drawTrainLoseBeats97', 'battle97Phase', 'drawBattle1997',
     'attackItem', 'shotDot97', 'drawHitBurst', 'endLinkFight', 'finishLinkToPlay', 'nextTrainGen', 'persist', 'scheduleTrainResultPose', 'hideAllOverlays', 'cpuBattle'];
   const body = names.map((n) => 'var ' + n + ' = ' + (n === 'DOT' || n === 'ITEM' ? '4' : 'null') + ';').join('\n') + '\n' +
     fnNames.map((n) => 'function ' + n + '() { return "' + n + '"; }').join('\n') + '\n' +
@@ -134,18 +135,20 @@ console.log('5) training / charge / fight flow through a stub host');
     eq(vars.train.presses, 13, '13 A presses counted');
     nowMs += 3000; U.tickMinigame(host);
     ok(vars.train.done && vars.train.phase === 'result' && vars.train.tier === 3, 'window end finishes the wall at tier 3');
-    ok(log.some((l) => Array.isArray(l) && l[0] === 'pose' && l[2] === 1400 && l[3] === 1500), 'result pose scheduled 1400 / 1500 ms');
+    ok(log.some((l) => Array.isArray(l) && l[0] === 'pose' && l[2] === U.WALL_RESULT_MS && l[3] === 1500), 'result pose waits for the Ver.3 shot / burst / broken cuts');
     U.startTag(host, 'gabumon', 'agumon');
     eq([vars.train.mode, vars.train.pattern, vars.train.guard], ['tag', 'ABABB', 'gabumon'], 'startTag session');
-    // Tag training opens on the intro break; presses count only in the
-    // standoff. Let intro (1250 ms) and each round's shot (1000 ms) + break
-    // (1250 ms) play out before the next press.
+    // Tag training opens on the Ver.1 intro; presses count only in the
+    // standoff. Let intro (1250 ms) and each round's shot (~667+690 ms on
+    // a hit) + after pose (4000 ms) play out before the next press.
     nowMs += 1250; U.tickMinigame(host);
-    ['A', 'B', 'A', 'B', 'B'].forEach((b, i) => {
+    ['A', 'B', 'A', 'B', 'B'].forEach((b) => {
       U.trainInput(host, b);
-      if (i < 4) { nowMs += 1000; U.tickMinigame(host); nowMs += 1250; U.tickMinigame(host); }
+      nowMs += 1400; U.tickMinigame(host);
+      nowMs += 4000; U.tickMinigame(host);
+      if (!vars.train.done) { nowMs += 1250; U.tickMinigame(host); }
     });
-    ok(vars.train.shot === 5 && vars.train.hits === 5, 'tag chart hits counted, 5 shots end it');
+    ok(vars.train.done && vars.train.hits === 5, 'tag chart hits counted, 5 shots end it');
     // charge
     log.length = 0; vars.state.dm20TagActive = false;
     U.beginCharge(host, false);

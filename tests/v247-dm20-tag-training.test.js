@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 /**
  * v247 (Eric t357u): DM20 tag-training intro & scoreboard parity:
- * 1) Intro opens with both Digimon facing each other (guard x=0, shooter x=16),
- *    then plays the hardware 4-icon wipe into Round 1 standoff.
+ * 1) Intro matches 1997 Ver.1: 500ms hold then a continuous 8-dot/250ms slide,
+ *    other pet at the shadow slot, 4 entrance cells = shooter strong (top) /
+ *    weak (bottom).
  * 2) Inter-round break keeps the hardware 2x2 4-icon wipe.
  * 3) Scoreboard draws the coloured 1997 Ver.1 shield (blitShield97 at col 23)
  *    and the coloured baby1 sprite of the player-controlled Digimon (shooter)
@@ -42,6 +43,11 @@ function makeHost(over) {
     blitResultMon: (id, col, frame) => calls.push({ k: 'resultMon', id, col, frame }),
     drawDots: (rows, col, row) => calls.push({ k: 'dots', rows, col, row }),
     attackItem: (id, v) => 'atk_' + id + (v ? '_' + v : ''),
+    shotDot97: (c, from, to) => {
+      const lo = Math.min(from, to), hi = Math.max(from, to);
+      const n = Math.round(c);
+      return n < lo ? lo : (n > hi ? hi : n);
+    },
     items: () => ({ ITEMS: {} }), animTick: () => 0,
     calls
   }, over || {});
@@ -54,32 +60,33 @@ function at(ms, fn) {
   try { return fn(); } finally { ctx.Date.now = realNow; }
 }
 
-// 1) Intro: 0..499ms shows two Digimon (x=0 flip=true, x=16 flip=false); 500ms+ shows 4-icon wipe
+// 1) Intro: Ver.1 500ms hold then continuous slide; 4 cells = shooter strong/weak
 {
   const h1 = makeHost({ train: { mode: 'tag', pattern: 'ABABB', shot: 0, phase: 'intro', phaseAt: 1000, guard: 'gabumon', shooter: 'agumon' } });
   at(1200, () => U.drawTag(h1));
   const ms1 = h1.calls.filter((c) => c.k === 'mon');
-  eq(ms1.map((m) => [m.id, m.x, m.flip]), [['gabumon', 0, true], ['agumon', 16, false]], '1a: intro 0..500ms shows both Digimon left & right');
-  eq(h1.calls.filter((c) => c.k === 'item').length, 0, '1b: intro face-off has no 4-icon grid yet');
-
-  const h2 = makeHost({ train: { mode: 'tag', pattern: 'ABABB', shot: 0, phase: 'intro', phaseAt: 1000, guard: 'gabumon', shooter: 'agumon' } });
-  at(1600, () => U.drawTag(h2));
-  const ms2 = h2.calls.filter((c) => c.k === 'mon');
-  const shots2 = h2.calls.filter((c) => c.k === 'item');
-  eq(ms2.map((m) => [m.id, m.x]), [['gabumon', 0]], '1c: intro 500ms+ transitions to 4-icon wipe with guard whole at x=0 (v248)');
-  eq(shots2.map((s) => [s.n, s.x, s.y]), [
+  eq(ms1.map((m) => [m.id, m.x, m.flip]), [['gabumon', -8, true]], '1a: intro hold puts the other pet at Ver.1 shadow slot x=-8');
+  eq(h1.calls.filter((c) => c.k === 'item').map((s) => [s.n, s.x, s.y]), [
     ['atk_agumon_strong', 16, 0], ['atk_agumon_weak', 16, 8],
     ['atk_agumon_strong', 24, 0], ['atk_agumon_weak', 24, 8]
-  ], '1d: entrance animation top 2 = shooter (agumon) strong attack, bottom 2 = shooter weak attack (v249 t362u)');
+  ], '1b: entrance cells are shooter strong (top) / weak (bottom) at cols 16 & 24');
 
-  // 1e) Attack phase uses coloured SHIELD97 and shooter own attack effect
+  const h2 = makeHost({ train: { mode: 'tag', pattern: 'ABABB', shot: 0, phase: 'intro', phaseAt: 1000, guard: 'gabumon', shooter: 'agumon' } });
+  at(1000 + 500 + 125, () => U.drawTag(h2));
+  const ms2 = h2.calls.filter((c) => c.k === 'mon');
+  ok(ms2.length === 1 && ms2[0].id === 'gabumon' && ms2[0].x > -8 && ms2[0].x < 0,
+    '1c: after 500ms the other pet slides continuously (not an 8px jump)');
+
   const hShot = makeHost({ train: { mode: 'tag', pattern: 'ABABB', shot: 0, phase: 'shot', phaseAt: 1000, lastBtn: 'A', lastHit: true, guard: 'gabumon', shooter: 'agumon' } });
   at(1100, () => U.drawTag(hShot));
   eq(hShot.calls.find((c) => c.k === 'shield97'), { k: 'shield97', col: 8, row: 8 }, '1e: attack phase draws coloured SHIELD97');
-  eq(hShot.calls.find((c) => c.k === 'item'), { k: 'item', n: 'atk_agumon_strong', x: 16, y: 0, flip: false }, '1f: A fires shooter strong attack on the top row (v249 t362u)');
+  const shotA = hShot.calls.find((c) => c.k === 'item');
+  ok(shotA && shotA.n === 'atk_agumon_strong' && shotA.y === 0 && shotA.x <= 16 && shotA.x >= 8,
+    '1f: A fires shooter strong attack on the top row and it flies at Ver.1 speed');
   const hShotB = makeHost({ train: { mode: 'tag', pattern: 'ABABB', shot: 0, phase: 'shot', phaseAt: 1000, lastBtn: 'B', lastHit: true, guard: 'gabumon', shooter: 'agumon' } });
   at(1100, () => U.drawTag(hShotB));
-  eq(hShotB.calls.find((c) => c.k === 'item'), { k: 'item', n: 'atk_agumon_weak', x: 16, y: 8, flip: false }, '1g: B fires shooter weak attack on the bottom row (v249 t362u)');
+  const shotB = hShotB.calls.find((c) => c.k === 'item');
+  ok(shotB && shotB.n === 'atk_agumon_weak' && shotB.y === 8, '1g: B fires shooter weak attack on the bottom row');
 }
 
 // 2) Scoreboard: coloured baby1 of player-controlled Digimon (shooter) + coloured SHIELD97

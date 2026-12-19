@@ -38,7 +38,7 @@ for (let m = 1; m <= 4; m++) {
 
 // 2. Tag training standoff -> shot -> result & 2v2 battle wiring
 check(dm20UiSrc.includes("H.train.phase = 'shot'"), 'Dm20UI tag training enters shot phase');
-check(dm20UiSrc.includes("H.train.phase = 'result'"), 'Dm20UI tag training enters result phase');
+check(dm20UiSrc.includes("H.train.phase = 'after'"), 'Dm20UI tag training enters Ver.1 after pose');
 check(dm20UiSrc.includes("H.battleFx.tag && H.battleFx.partner"), 'Dm20UI battle draws player tag partner');
 check(dm20UiSrc.includes("H.battleFx.tag && H.battleFx.foePartner"), 'Dm20UI battle draws foe tag partner');
 check(!/function drawDm20Tag\(\)[\s\S]{0,1200}drawNumber/.test(dm20UiSrc), 'drawDm20Tag does not call drawNumber');
@@ -58,14 +58,14 @@ check(uiSrc.includes("var tg = train.guard; train.guard = train.shooter; train.s
   'startTrain randomizes guard/shooter side in DM20 tag training');
 
 
-check(dm20UiSrc.includes("blitMon(guardId, fx(0), fy(0), H.MON, fr, true)") &&
-      dm20UiSrc.includes("blitMon(shotId, fx(16), fy(0), H.MON, fr, false)"),
-  'drawDm20Tag faces guard (x=0) and shooter (x=16) toward each other, both whole on screen (v248)');
-check(dm20UiSrc.includes("drawPowerBar(fx(8), H.train.presses, 13)") &&
-      dm20UiSrc.includes("blitMon(H.state.mon, fx(16), fy(0), H.MON, 'attack', false)") &&
-      dm20UiSrc.includes("drawWallTier(0);") &&
-      dm20UiSrc.includes("drawDots(DM20_SPARK, 4, 4);"),
-  'drawDm20Wall matches real DM20 hardware: stacked power bar at x=8, 2-stage launch -> wall impact cut');
+check(dm20UiSrc.includes("blitMon(guardId, fx(DM20_TAG_SLOT.shadow), fy(0), H.MON, fr, true)") &&
+      dm20UiSrc.includes("blitMon(shotId, fx(DM20_TAG_SLOT.self), fy(0), H.MON, fr, false)"),
+  'drawDm20Tag faces guard (x=-8) and shooter (x=24) as 1997 Ver.1');
+check(dm20UiSrc.includes("H.drawV25Bar14") &&
+      dm20UiSrc.includes("H.drawV25Target(3, frame") &&
+      dm20UiSrc.includes("DM20_SHOT_SPEED = 0.012") &&
+      dm20UiSrc.includes("drawHitBurst("),
+  'drawDm20Wall uses Ver.3 Power bar, coloured brick wall, 0.012 shot, and official hit burst');
 check(dm20UiSrc.includes("blitItem(shotNm, fx(shotCol), fy(high ? 0 : 8), H.ITEM, false)") &&
       dm20UiSrc.includes("attackItem(shotId, high ? 'strong' : 'weak')"),
   'drawDm20Tag fires shooter strong attack on A (top) and weak attack on B (bottom), unflipped (v249 t362u)');

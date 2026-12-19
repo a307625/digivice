@@ -25,7 +25,12 @@ function host(extra) {
     drawShot: (fromRight, u, yDot, mon, variant) => calls.push({ k: 'shot', fromRight, yDot, mon, variant }),
     drawBang: () => calls.push({ k: 'bang' }), drawPowerBar: () => calls.push({ k: 'bar' }),
     items: () => ({ drawNumber() {} }), animTick: () => 0, lcdBg() {},
-    attackItem: (m, v) => 'atk_' + v,
+    attackItem: (m, v) => 'atk_' + (v || m),
+    shotDot97: (c, from, to) => {
+      const lo = Math.min(from, to), hi = Math.max(from, to);
+      const n = Math.round(c);
+      return n < lo ? lo : (n > hi ? hi : n);
+    },
     state: { mon: 'greymon', strength: 4 }, train: {}, charge: {}, battleFx: {}
   }, extra || {});
   h.calls = calls;
@@ -100,25 +105,24 @@ ok(!/selfHits % 2|foeHits % 2/.test(src), '2: hit-count front/back swap removed'
 const battleFn = (src.match(/function drawDm20Battle\([\s\S]*?\n  \}/) || [''])[0];
 ok(battleFn.length > 0 && !/fx\(-4\)|fx\(24\), fy\(0\)/.test(battleFn), '2: tag battle draws no Digimon at x=-4 or x=24');
 
-// 3. inter-round entrance/break screen (v247, Eric t358u):
-// no hit burst between rounds; guard at x=-8 with top 2 = shooter's own attack effect
-// and bottom 2 = guard's own attack effect on cols 16 & 24.
+// 3. inter-round entrance matches Ver.1 intro: other pet at x=-8, 4 cells =
+// shooter strong (top) / weak (bottom) on cols 16 & 24, no hit burst.
 for (const btn of ['A', 'B']) {
   const h = host({
-    attackItem: (id) => 'atk_' + id,
-    train: { mode: 'tag', pattern: 'ABABB', shot: 0, hits: 1, done: false, phase: 'result', phaseAt: 1000, lastBtn: btn, lastHit: true, guard: 'garurumon', shooter: 'greymon' }
+    attackItem: (id, v) => 'atk_' + id + '_' + (v || 'weak'),
+    train: { mode: 'tag', pattern: 'ABABB', shot: 0, hits: 1, done: false, phase: 'intro', phaseAt: 1000, lastBtn: btn, lastHit: true, guard: 'garurumon', shooter: 'greymon' }
   });
   at(1000, () => UI.drawTag(h));
   const hit = h.calls.filter((c) => c.k === 'item' && c.n === 'hit');
   const ms = mons(h);
-  const shots = h.calls.filter((c) => c.k === 'item' && (c.n === 'atk_greymon' || c.n === 'atk_garurumon'));
-  ok(hit.length === 0 && ms.length === 1 && ms[0].id === 'garurumon' && ms[0].x === 0, '3: ' + btn + ' break has no hit burst and guard whole at x=0 (v248)');
+  const shots = h.calls.filter((c) => c.k === 'item');
+  ok(hit.length === 0 && ms.length === 1 && ms[0].id === 'garurumon' && ms[0].x === -8, '3: ' + btn + ' intro has no hit burst and the other pet at x=-8');
   ok(shots.length === 4 &&
-     shots.some((s) => s.n === 'atk_greymon' && s.x === 16 && s.y === 0) &&
-     shots.some((s) => s.n === 'atk_greymon' && s.x === 24 && s.y === 0) &&
-     shots.some((s) => s.n === 'atk_garurumon' && s.x === 16 && s.y === 8) &&
-     shots.some((s) => s.n === 'atk_garurumon' && s.x === 24 && s.y === 8),
-     '3: ' + btn + ' break draws top 2 shooter + bottom 2 guard attack effects on cols 16 & 24');
+     shots.some((s) => s.n === 'atk_greymon_strong' && s.x === 16 && s.y === 0) &&
+     shots.some((s) => s.n === 'atk_greymon_strong' && s.x === 24 && s.y === 0) &&
+     shots.some((s) => s.n === 'atk_greymon_weak' && s.x === 16 && s.y === 8) &&
+     shots.some((s) => s.n === 'atk_greymon_weak' && s.x === 24 && s.y === 8),
+     '3: ' + btn + ' intro draws top 2 shooter strong + bottom 2 shooter weak on cols 16 & 24');
 }
 
 // 4. input ignored mid-animation
@@ -129,12 +133,17 @@ for (const btn of ['A', 'B']) {
   eq([h.train.phase, h.train.shot, h.train.hits], ['shot', 0, 1], '4: standoff press fires round 1');
   UI.trainInput(h, 'B'); UI.trainInput(h, 'A');
   eq([h.train.phase, h.train.shot, h.train.hits], ['shot', 0, 1], '4: presses during the shot are ignored');
-  h.train.phase = 'result';
+  h.train.phase = 'after';
   UI.trainInput(h, 'B');
-  eq([h.train.phase, h.train.shot, h.train.hits], ['result', 0, 1], '4: presses during the hit / block are ignored');
+  eq([h.train.phase, h.train.shot, h.train.hits], ['after', 0, 1], '4: presses during the after pose are ignored');
   h.view = 'train';
-  at(realNow() + 10 * 60 * 1000, () => { h.train.phaseAt = Date.now() - 1250; UI.tickMinigame(h); });
-  eq([h.train.phase, h.train.shot], ['standoff', 1], '4: round 2 opens only after the animation');
+  at(realNow() + 10 * 60 * 1000, () => { h.train.phaseAt = Date.now() - 4000; UI.tickMinigame(h); });
+  eq([h.train.phase, h.train.shot], ['intro', 1], '4: round 2 intro opens only after the 4000ms after pose');
+  at(realNow() + 10 * 60 * 1000 + 2000, () => { h.train.phaseAt = Date.now() - 1250; UI.tickMinigame(h); });
+  eq([h.train.phase, h.train.shot], ['standoff', 1], '4: round 2 standoff follows the Ver.1 intro');
   UI.trainInput(h, 'B');
   eq([h.train.phase, h.train.hits], ['shot', 2], '4: round 2 accepts its press');
 }
+
+console.log('v241-dm20-tag-fixes: ' + pass + ' passed, ' + fail + ' failed');
+process.exit(fail ? 1 : 0);

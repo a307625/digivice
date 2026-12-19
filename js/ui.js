@@ -656,7 +656,7 @@
       var famU = (currentDevice() && currentDevice().family) || 'dm1997';
       var userC = keepOfficialEggCell(US, famU, id, sp, frameName) ? null :
         US.canvasFor(famU, id, frameName || 'idle0', sp.w * scale, sp.h * scale, flip);
-      if (userC) { if (isDm20EggSprite(id)) snapDm20EggDots(userC); cache[key] = userC; return userC; }
+      if (userC) { if (isDigitamaEggSprite(id)) snapDm20EggDots(userC); cache[key] = userC; return userC; }
     }
     var img = atlas.renderToImageData(sp, fr, 1);
     var w = sp.w, h = sp.h;
@@ -672,7 +672,7 @@
     // Official sleep1 is a 1-px shift of sleep0 when only one sleep cell exists.
     if (shiftSleep) o.drawImage(img, 0, 1 * scale, out.width, out.height);
     else o.drawImage(img, 0, 0, out.width, out.height);
-    if (isDm20EggSprite(id)) snapDm20EggDots(out);
+    if (isDigitamaEggSprite(id)) snapDm20EggDots(out);
     cache[key] = out;
     return out;
   }
@@ -683,13 +683,22 @@
      so on screen their pixels are half the size of an LCD dot. The 1997 eggs
      (Eric's PNGs and the built-in cells) are whole LCD dots, and so is the real
      DM20 egg. Each DM20 egg picture is therefore snapped to the LCD dot grid
-     when it is drawn: one LCD dot = a 2x2 block of the 32x32 cell, filled with
-     the colour most of its inked half-dots have when at least half of them are
-     inked, else left empty. Only the picture on screen changes; no art file is
-     touched. 1997 eggs (egg_v1..egg_v5) are never changed. */
+     when it is drawn: one LCD dot = a 2x2 block of the 32x32 cell. A dark
+     outline pixel (lum <= 48) in the block becomes a true-black wrap like
+     Ver.1-5; otherwise the most common fill colour. One inked half-dot is
+     enough to keep a thin outline. Empty blocks stay empty. Only the picture
+     on screen changes; no art file is touched. Ver.1-5 Digitama (egg_v1..egg_v5)
+     get the same black wrap / snap so the picker matches the LCD. Pendulum
+     and Digivice 1999 eggs are left alone. */
   function isDm20EggSprite(id) {
     id = String(id || '');
-    return id.indexOf('egg_') === 0 && id.indexOf('egg_v') !== 0;
+    return id.indexOf('egg_') === 0 && id.indexOf('egg_v') !== 0 &&
+      id.indexOf('egg_pen') !== 0 && id.indexOf('egg_dv') !== 0;
+  }
+  function isDigitamaEggSprite(id) {
+    id = String(id || '');
+    if (id.indexOf('egg_v') === 0 && /^egg_v[1-5]$/.test(id)) return true;
+    return isDm20EggSprite(id);
   }
   function snapDm20EggDots(c) {
     if (!c || !c.getContext || typeof document === 'undefined') return c;
@@ -714,9 +723,30 @@
         }
         var best = -1;
         for (k = 0; k < keys.length; k++) if (best < 0 || counts[k] > counts[best]) best = k;
-        var on = best >= 0 && inked * 2 >= area;
-        var r = on ? (keys[best] >>> 24) & 255 : 0, gg = on ? (keys[best] >>> 16) & 255 : 0,
-            bb = on ? (keys[best] >>> 8) & 255 : 0, aa = on ? keys[best] & 255 : 0;
+        var on = best >= 0 && inked * 4 >= area;
+        var r = 0, gg = 0, bb = 0, aa = 0;
+        if (on) {
+          /* v256: 1997 Ver.1-5 eggs wrap in true black. DM20 cells store a
+             thin dark-brown outline in half-dots; majority-vote used to eat
+             that line and leave a muddy shadow. Any dark ink in the LCD dot
+             becomes #000; otherwise the most common fill colour. */
+          var minLum = 255, kr, kg, kb, lum;
+          for (k = 0; k < keys.length; k++) {
+            kr = (keys[k] >>> 24) & 255;
+            kg = (keys[k] >>> 16) & 255;
+            kb = (keys[k] >>> 8) & 255;
+            lum = (kr * 299 + kg * 587 + kb * 114) / 1000;
+            if (lum < minLum) minLum = lum;
+          }
+          if (minLum <= 48) {
+            r = 0; gg = 0; bb = 0; aa = 255;
+          } else {
+            r = (keys[best] >>> 24) & 255;
+            gg = (keys[best] >>> 16) & 255;
+            bb = (keys[best] >>> 8) & 255;
+            aa = keys[best] & 255;
+          }
+        }
         for (y = by; y < by + b; y++) for (x = bx; x < bx + b; x++) {
           i = (y * w + x) * 4;
           d[i] = r; d[i + 1] = gg; d[i + 2] = bb; d[i + 3] = aa;
@@ -2853,6 +2883,9 @@
     if (view === 'train' && train && train.mode === 'highlow' && !train.done && train.phase === 'after') {
       return true;
     }
+    if (view === 'train' && train && train.mode === 'tag' && !train.done && train.phase === 'after') {
+      return true;
+    }
     if (view === 'play' && poseFx && poseFx.name && performance.now() < poseFx.until) {
       return poseFx.name === 'happy' || poseFx.name === 'angry';
     }
@@ -2891,6 +2924,16 @@
       } else {
         train.guard = Math.random() < 0.5 ? 1 : 0;
         setVer1Phase('intro');
+      }
+      return true;
+    }
+    if (view === 'train' && train && train.mode === 'tag' && !train.done && train.phase === 'after') {
+      train.shot = (train.shot || 0) + 1;
+      if (train.shot >= 5) {
+        if (dm20Ui()) dm20Ui().finishTag(dm20Host());
+      } else {
+        train.phase = 'intro';
+        train.phaseAt = Date.now();
       }
       return true;
     }
@@ -4229,10 +4272,15 @@
       setView: function (v) { view = v; },
       setLinkEndPose: function (v) { linkEndPose = v; },
       fx: fx, fy: fy, blitMon: blitMon, blitItem: blitItem,
-      blitShield97: blitShield97, blitResultMon: blitResultMon,
+      blitShield97: blitShield97, blitResultMon: blitResultMon, blitSun97: blitSun97,
       items: items, animTick: animTick,
       drawBang: drawBang, drawPowerBar: drawPowerBar, drawShot: drawShot,
       lcdBg: lcdBg, drawDots: drawDots,
+      drawV25Target: drawV25Target, drawV25Bar14: drawV25Bar14,
+      drawPowerHeader: function () { drawDots(POWER97_ROWS, 0, 1); },
+      drawTrainLoseBeats97: drawTrainLoseBeats97,
+      get EMO97_BEAT_MS() { return EMO97_BEAT_MS; },
+      get EMO97_BEATS() { return EMO97_BEATS; },
       battle97Phase: battle97Phase, drawBattle1997: drawBattle1997,
       attackItem: attackItem, shotDot97: shotDot97, drawHitBurst: drawHitBurst,
       endLinkFight: endLinkFight, finishLinkToPlay: finishLinkToPlay,
@@ -6437,8 +6485,11 @@
           cx.fillStyle = '#c4d6c4';
           cx.fillRect(0, 0, 32, 32);
         }
-        cx.drawImage(src, 0, 0, 32, 32);
-        if (isDm20EggSprite(egg.id)) snapDm20EggDots(c);
+        var US = window.UserSprites;
+        var userEgg = (US && US.canvasFor) ? US.canvasFor('dm1997', egg.id, 'idle0', 32, 32, false) : null;
+        if (userEgg && userEgg.getContext) cx.drawImage(userEgg, 0, 0, 32, 32);
+        else cx.drawImage(src, 0, 0, 32, 32);
+        if (isDigitamaEggSprite(egg.id)) snapDm20EggDots(c);
       } else if (/^dv1999/.test(String(egg.dataEgg))) {
         // Start-unit icon for the 神聖計畫 picker cell: a small oval
         // communicator, no partner roster (no spoilers).
@@ -7148,7 +7199,7 @@
 
     // v35: user sprite overrides (assets/user-sprites/manifest.json).
     if (window.UserSprites && window.UserSprites.load) {
-      window.UserSprites.onChange(function () { cache = {}; });
+      window.UserSprites.onChange(function () { cache = {}; fillEggGrid(); });
       try { window.UserSprites.load(); } catch (e) {}
     }
     if ('serviceWorker' in navigator && !shotMode) {

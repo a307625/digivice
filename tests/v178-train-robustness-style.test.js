@@ -35,8 +35,9 @@ console.log('1) train result timeouts are pinned to a session token');
   ok(/function startDm20Tag\([^)]*\) \{\s*nextTrainGen\(\);/.test(dm20ui), 'startDm20Tag bumps the token');
   ok(/function loadGame\(s\) \{\s*nextTrainGen\(\);/.test(ui), 'loadGame bumps the token');
   ok(/function newEgg\([^)]*\) \{\s*nextTrainGen\(\);/.test(ui), 'newEgg bumps the token');
-  ok(/scheduleTrainResultPose\(H\.train\.success, DM20_RESULT_MS, 1500\)/.test(dm20ui), 'both DM20 finishers use the helper at 1400 ms / 1500 ms pose');
-  eq((dm20ui.match(/scheduleTrainResultPose\(H\.train\.success, DM20_RESULT_MS, 1500\)/g) || []).length, 2, 'wall and tag both schedule through the helper');
+  ok(/scheduleTrainResultPose\(H\.train\.success, DM20_WALL_RESULT_MS, 1500\)/.test(dm20ui), 'wall finisher uses the helper after the Ver.3-style shot / burst / broken cuts');
+  ok(/scheduleTrainResultPose\(H\.train\.success, DM20_TAG_RESULT_MS, 1500\)/.test(dm20ui), 'tag finisher uses the helper after the Ver.1-style scoreboard');
+  eq((dm20ui.match(/scheduleTrainResultPose\(H\.train\.success, DM20_\w+_RESULT_MS, 1500\)/g) || []).length, 2, 'wall and tag both schedule through the helper');
   ok(/scheduleTrainResultPose\(train\.success, 700, 2000\)/.test(ui), 'unknown-mode fallback finishTrainRound also uses the helper');
   // The old unguarded pattern must not remain in those three finishers.
   const wall = dm20ui.match(/function finishDm20Wall\(\) \{[\s\S]*?\n  \}/)[0];

@@ -138,7 +138,7 @@ eq(E.dm20TagPattern(6), 'ABABB', 'round 7 repeats round 1');
   E.finishDm20TagTraining(five, 5);
   eq(five.strength, 4, '5 hits add two strength hearts');
 }
-ok(/function drawDm20Tag\(\)[\s\S]{0,1200}fx\(16\)/.test(dm20ui), 'tag training puts the shooter on the right half');
+ok(/DM20_TAG_SLOT = \{[\s\S]*?self: 24/.test(dm20ui) && /function drawDm20Tag\(\)[\s\S]{0,2200}DM20_TAG_SLOT\.self/.test(dm20ui), 'tag training puts the shooter on the Ver.1 right slot (x=24)');
 ok(!/function drawDm20Tag\(\)[\s\S]{0,800}drawNumber/.test(dm20ui), 'tag training does not print a score over the sprites');
 ok(!/trainPick/.test(ui), 'no 1/2 training menu; one Digimon on screen is the wall');
 eq(JSON.stringify(B.dm20TagShots(3, 9)), JSON.stringify([12, 8, 6, 8, 12]), 'tag row: 3rd stop, 9 presses');
