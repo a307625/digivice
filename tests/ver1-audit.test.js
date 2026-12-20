@@ -133,7 +133,7 @@ console.log('6) Cross-checked rules (v36 round 2): Perfect roll, starvation, Mer
   for (const id in bases) eq(M[id].injuryBase, bases[id], id + ' injury base matches the ROM table');
 
   // Mega: Eric's choice keeps BlitzGreymon / BanchoMamemon on Ver.1
-  // (deliberate deviation; the ROM ends at Perfect). Monzaemon has none.
+  // (deliberate deviation; the ROM ends at Perfect). Color adds ShinMonzaemon.
   for (const [id, to] of [['metalgreymon', 'blitzgreymon'], ['mamemon', 'banchomamemon']]) {
     const s = form(id);
     s.calls = 0; s.awakeInStage = 48 * 3600; s.gameTime = 48 * 3600; s.stageEnteredGame = 0;
@@ -144,9 +144,11 @@ console.log('6) Cross-checked rules (v36 round 2): Perfect roll, starvation, Mer
   {
     const s = form('monzaemon');
     s.calls = 0; s.awakeInStage = 300 * 3600; s.gameTime = 300 * 3600; s.stageEnteredGame = 0;
-    s.evoDueAt = 104 * 60; s.clockInitialized = true;
+    s.evoDueAt = 104 * 60; s.clockInitialized = true; s.megaChecked = false;
+    s.battles = 15; s.wins = 15; s.stageWins = 15; s.stageLosses = 0;
+    s.lifeBattles = 15; s.lifeWins = 15;
     const ev = Engine.tryEvolve(s, () => 0);
-    ok(!ev && s.mon === 'monzaemon', 'Ver.1 Monzaemon has no Mega');
+    ok(ev && s.mon === 'shinmonzaemon', 'Ver.1 Monzaemon → ShinMonzaemon (got ' + s.mon + ')');
   }
 
   // Lights-off: no sleep disturbance, no wake, no action.

@@ -609,7 +609,7 @@ console.log('8) Save migration');
   ok(ev && s.mon === 'metalgreymon', 'migrated overdue Greymon evolves on the next check (got ' + s.mon + ')');
 }
 
-console.log('9) Mega: 48 h awake, 0–2 calls; 3 stays; Monzaemon has no mega');
+console.log('9) Mega: 48 h awake, 0–2 calls; 3 stays; 1997 Monzaemon → ShinMonzaemon');
 // v36: Eric's choice (2026-11-28) keeps the Megas on 1997 Ver.1, a
 // deliberate deviation from the ROM (which ends at Perfect). v35 behaviour.
 {
@@ -647,11 +647,12 @@ console.log('9) Mega: 48 h awake, 0–2 calls; 3 stays; Monzaemon has no mega');
 {
   const s = form('monzaemon', {
     calls: 0, awakeInStage: 200 * 3600, gameTime: 200 * 3600,
-    evoDueAt: 104 * 60, clockOffset: 10 * 3600
+    evoDueAt: 104 * 60, clockOffset: 10 * 3600,
+    battles: 15, wins: 15, stageWins: 15, stageLosses: 0,
+    lifeBattles: 15, lifeWins: 15
   });
   const ev = Engine.tryEvolve(s);
-  ok(!ev && s.mon === 'monzaemon', 'Monzaemon has no Mega');
-  ok(s.lifespanElapsed, 'no-mega Perfect starts old-age after its window');
+  ok(ev && s.mon === 'shinmonzaemon', '1997 Monzaemon → ShinMonzaemon (got ' + s.mon + ')');
 }
 
 console.log('10) Ver.1 training open counts; cancel does not double-count');

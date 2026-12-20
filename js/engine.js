@@ -463,7 +463,11 @@
   // KEEP the Megas on Ver.1 so it can reach Ultimate. Deliberate deviation
   // from the original brick; v35 behaviour is unchanged.
   function megaAllowed(state, m) {
-    return !!(m && hasMegaBranch(m) && !m.noMega);
+    if (!m || !hasMegaBranch(m)) return false;
+    // 20th: Monzaemon / Vademon / Giromon / Piccolomon / Nanomon have no Mega.
+    // 1997 bricks also carry the matching Digital Monster Color Mega.
+    if (m.noMega && !is1997Brick(state)) return false;
+    return true;
   }
 
   function hasMegaBranch(m) {
@@ -612,6 +616,12 @@
     return true;
   }
 
+  function applyResolvedEvolution(state, stats) {
+    var r = evo.resolveEvolution(data, state.mon, stats);
+    if (!r.stayed && r.to && r.to !== state.mon) return evolveTo(state, r.to, r.reason);
+    return false;
+  }
+
   function stageMinsForEvo(state, m) {
     if (m.stage === 'ultimate' && megaAllowed(state, m)) {
       return (state.awakeInStage || 0) / 60;
@@ -647,10 +657,7 @@
         state.megaChecked = true;
         // Engine already gated on 48 h awake; bypass lifespanMin (1997 Perfect window is longer).
         var megaStats = buildStats(state, 999999);
-        var megaR = evo.resolveEvolution(data, state.mon, megaStats);
-        if (!megaR.stayed && megaR.to && megaR.to !== state.mon) {
-          return evolveTo(state, megaR.to, megaR.reason);
-        }
+        if (applyResolvedEvolution(state, megaStats)) return true;
         // Failed (calls > 2): stay. Old-age still uses the 1997 Perfect window.
       }
     }
@@ -699,7 +706,7 @@
       stats.perfectEligible = !!(state.perfectQualified && (state.battles || 0) >= 15);
     }
 
-    var r = evo.resolveEvolution(data, state.mon, stats);
+    var evolved = applyResolvedEvolution(state, stats);
 
     if (!isDm20(state) && m.stage === 'rookie' && (state.battles || 0) >= 15 && !state.perfectQualified) {
       // III→IV qualifying roll, carried into Adult. Runs whether or not
@@ -707,9 +714,7 @@
       if (rollPerfect(state.winScore || 0, rng)) state.perfectQualified = true;
     }
 
-    if (!r.stayed && r.to && r.to !== state.mon) {
-      return evolveTo(state, r.to, r.reason);
-    }
+    if (evolved) return true;
 
     // Stay: Champion that failed Perfect, or a no-mega Ultimate at its window,
     // or a failed-mega Ultimate at its 1997 window.
@@ -735,8 +740,12 @@
       battles: battles,
       wins: wins,
       winRate: winRate(battles, wins),
+      stageBattles: (state.stageWins || 0) + (state.stageLosses || 0),
+      stageWins: state.stageWins || 0,
+      lifeWinRate: winRate(state.lifeBattles, state.lifeWins),
       timeInStage: mins,
       eggKind: state.eggKind || null,
+      family: isDm20(state) ? 'dm20' : (is1997Brick(state) ? 'dm1997' : (state.family || null)),
       lifeSteps: (state.steps && state.steps.lifetime) || 0,
       perfectEligible: !!state.perfectQualified
     };

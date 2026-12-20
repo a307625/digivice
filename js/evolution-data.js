@@ -29,6 +29,7 @@
     monzaemon: { id: "monzaemon", version: 1, stage: "ultimate", nameZh: "熊仔獸", nameEn: "Monzaemon", lifespanMin: 2880, weight: 35, canBattle: true, trainCounts: "any", rank: "S", tribe: null, egg: "ver1", noMega: true },
     blitzgreymon: { id: "blitzgreymon", version: 1, stage: "mega", nameZh: "電光暴龍獸", nameEn: "BlitzGreymon", lifespanMin: 5760, weight: 45, canBattle: true, trainCounts: "any", rank: "M", tribe: "A", egg: "ver1" },
     banchomamemon: { id: "banchomamemon", version: 1, stage: "mega", nameZh: "番長豆豆獸", nameEn: "BanchoMamemon", lifespanMin: 5760, weight: 22, canBattle: true, trainCounts: "any", rank: "M", tribe: "A", egg: "ver1" },
+    shinmonzaemon: { id: "shinmonzaemon", version: 1, stage: "mega", nameZh: "惡夢熊仔獸", nameEn: "ShinMonzaemon", lifespanMin: 5760, weight: 40, canBattle: true, trainCounts: "any", rank: "M", tribe: null, egg: "ver1" },
     punimon: { id: "punimon", version: 2, stage: "baby1", nameZh: "普尼獸", nameEn: "Punimon", lifespanMin: 60, weight: 5, canBattle: false, trainCounts: "success", rank: null, tribe: null, egg: "ver2" },
     tsunomon: { id: "tsunomon", version: 2, stage: "baby2", nameZh: "獨角獸", nameEn: "Tsunomon", lifespanMin: 1440, weight: 10, canBattle: false, trainCounts: "success", rank: null, tribe: null, egg: "ver2" },
     gabumon: { id: "gabumon", version: 2, stage: "rookie", nameZh: "加布獸", nameEn: "Gabumon", lifespanMin: 4320, weight: 15, canBattle: true, trainCounts: "success", rank: "S", tribe: "A", egg: "ver2" },
@@ -45,6 +46,7 @@
     vademon: { id: "vademon", version: 2, stage: "ultimate", nameZh: "入侵者獸", nameEn: "Vademon", lifespanMin: 2880, weight: 25, canBattle: true, trainCounts: "success", rank: "S", tribe: null, egg: "ver2", noMega: true },
     skullmammon: { id: "skullmammon", version: 2, stage: "mega", nameZh: "喪屍長毛象獸", nameEn: "SkullMammon", lifespanMin: 5760, weight: 50, canBattle: true, trainCounts: "success", rank: "M", tribe: "A", egg: "ver2" },
     cresgarurumon: { id: "cresgarurumon", version: 2, stage: "mega", nameZh: "偃月加魯魯獸", nameEn: "CresGarurumon", lifespanMin: 5760, weight: 40, canBattle: true, trainCounts: "success", rank: "M", tribe: "A", egg: "ver2" },
+    ebemon: { id: "ebemon", version: 2, stage: "mega", nameZh: "伊巴獸", nameEn: "Ebemon", lifespanMin: 5760, weight: 30, canBattle: true, trainCounts: "success", rank: "M", tribe: null, egg: "ver2" },
     poyomon: { id: "poyomon", version: 3, stage: "baby1", nameZh: "浮游獸", nameEn: "Poyomon", lifespanMin: 60, weight: 5, canBattle: false, trainCounts: "success", rank: null, tribe: null, egg: "ver3" },
     tokomon: { id: "tokomon", version: 3, stage: "baby2", nameZh: "迪哥獸", nameEn: "Tokomon", lifespanMin: 1440, weight: 10, canBattle: false, trainCounts: "success", rank: null, tribe: null, egg: "ver3" },
     patamon: { id: "patamon", version: 3, stage: "rookie", nameZh: "巴達獸", nameEn: "Patamon", lifespanMin: 4320, weight: 15, canBattle: true, trainCounts: "success", rank: "S", tribe: "A", egg: "ver3" },
@@ -61,6 +63,9 @@
     etemon: { id: "etemon", version: 3, stage: "ultimate", nameZh: "悟空獸", nameEn: "Etemon", lifespanMin: 2880, weight: 28, canBattle: true, trainCounts: "success", rank: "S", tribe: null, egg: "ver3" },
     hiandromon: { id: "hiandromon", version: 3, stage: "mega", nameZh: "高級安杜路獸", nameEn: "HiAndromon", lifespanMin: 5760, weight: 45, canBattle: true, trainCounts: "success", rank: "M", tribe: "A", egg: "ver3" },
     kingetemon: { id: "kingetemon", version: 3, stage: "mega", nameZh: "大王悟空獸", nameEn: "KingEtemon", lifespanMin: 5760, weight: 30, canBattle: true, trainCounts: "success", rank: "M", tribe: null, egg: "ver3" },
+    chimairamon: { id: "chimairamon", version: 3, stage: "ultimate", nameZh: "奇美拉獸", nameEn: "Chimairamon", lifespanMin: 2880, weight: 20, canBattle: true, trainCounts: "success", rank: "S", tribe: "A", egg: "ver3" },
+    gokumon: { id: "gokumon", version: 3, stage: "mega", nameZh: "獄門獸", nameEn: "Gokumon", lifespanMin: 5760, weight: 30, canBattle: true, trainCounts: "success", rank: "M", tribe: "A", egg: "ver3" },
+    bancholeomon: { id: "bancholeomon", version: 3, stage: "mega", nameZh: "番長獅子獸", nameEn: "BanchoLeomon", lifespanMin: 5760, weight: 25, canBattle: true, trainCounts: "success", rank: "M", tribe: null, egg: "ver3" },
     yuramon: { id: "yuramon", version: 4, stage: "baby1", nameZh: "浮球獸", nameEn: "Yuramon", lifespanMin: 60, weight: 5, canBattle: false, trainCounts: "success", rank: null, tribe: null, egg: "ver4" },
     tanemon: { id: "tanemon", version: 4, stage: "baby2", nameZh: "種子獸", nameEn: "Tanemon", lifespanMin: 1440, weight: 10, canBattle: false, trainCounts: "success", rank: null, tribe: null, egg: "ver4" },
     piyomon: { id: "piyomon", version: 4, stage: "rookie", nameZh: "比丘獸", nameEn: "Piyomon", lifespanMin: 4320, weight: 15, canBattle: true, trainCounts: "success", rank: "S", tribe: "A", egg: "ver4" },
@@ -77,6 +82,9 @@
     digitamamon: { id: "digitamamon", version: 4, stage: "ultimate", nameZh: "蛋蛋獸", nameEn: "Digitamamon", lifespanMin: 2880, weight: 22, canBattle: true, trainCounts: "success", rank: "S", tribe: null, egg: "ver4" },
     aegisdramon: { id: "aegisdramon", version: 4, stage: "mega", nameZh: "聖盾龍獸", nameEn: "Aegisdramon", lifespanMin: 5760, weight: 50, canBattle: true, trainCounts: "success", rank: "M", tribe: "A", egg: "ver4" },
     titamon: { id: "titamon", version: 4, stage: "mega", nameZh: "泰坦獸", nameEn: "Titamon", lifespanMin: 5760, weight: 45, canBattle: true, trainCounts: "success", rank: "M", tribe: null, egg: "ver4" },
+    darkdramon: { id: "darkdramon", version: 4, stage: "mega", nameZh: "黑暗龍獸", nameEn: "Darkdramon", lifespanMin: 5760, weight: 32, canBattle: true, trainCounts: "success", rank: "M", tribe: "A", egg: "ver4" },
+    bloomlordmon: { id: "bloomlordmon", version: 4, stage: "mega", nameZh: "布魯姆羅德獸", nameEn: "BloomLordmon", lifespanMin: 5760, weight: 30, canBattle: true, trainCounts: "success", rank: "M", tribe: "A", egg: "ver4" },
+    gankoomon: { id: "gankoomon", version: 4, stage: "mega", nameZh: "頑固獸", nameEn: "Gankoomon", lifespanMin: 5760, weight: 28, canBattle: true, trainCounts: "success", rank: "M", tribe: null, egg: "ver4" },
     zurumon: { id: "zurumon", version: 5, stage: "baby1", nameZh: "狡猾獸", nameEn: "Zurumon", lifespanMin: 60, weight: 5, canBattle: false, trainCounts: "success", rank: null, tribe: null, egg: "ver5" },
     pagumon: { id: "pagumon", version: 5, stage: "baby2", nameZh: "柏古獸", nameEn: "Pagumon", lifespanMin: 1440, weight: 10, canBattle: false, trainCounts: "success", rank: null, tribe: null, egg: "ver5" },
     gazimon: { id: "gazimon", version: 5, stage: "rookie", nameZh: "加支獸", nameEn: "Gazimon", lifespanMin: 4320, weight: 15, canBattle: true, trainCounts: "success", rank: "S", tribe: "A", egg: "ver5" },
@@ -93,6 +101,8 @@
     extyranomon: { id: "extyranomon", version: 5, stage: "ultimate", nameZh: "巨龍獸EX", nameEn: "ExTyranomon", lifespanMin: 2880, weight: 35, canBattle: true, trainCounts: "success", rank: "S", tribe: null, egg: "ver5" },
     mugendramon: { id: "mugendramon", version: 5, stage: "mega", nameZh: "機械邪龍獸", nameEn: "Mugendramon", lifespanMin: 5760, weight: 50, canBattle: true, trainCounts: "success", rank: "M", tribe: "A", egg: "ver5" },
     pinochimon: { id: "pinochimon", version: 5, stage: "mega", nameZh: "木偶獸", nameEn: "Pinochimon", lifespanMin: 5760, weight: 22, canBattle: true, trainCounts: "success", rank: "M", tribe: null, egg: "ver5" },
+    raidenmon: { id: "raidenmon", version: 5, stage: "mega", nameZh: "雷電獸", nameEn: "Raidenmon", lifespanMin: 5760, weight: 50, canBattle: true, trainCounts: "success", rank: "M", tribe: "A", egg: "ver5" },
+    gaioumon: { id: "gaioumon", version: 5, stage: "mega", nameZh: "鎧王獸", nameEn: "Gaioumon", lifespanMin: 5760, weight: 38, canBattle: true, trainCounts: "success", rank: "M", tribe: null, egg: "ver5" },
     omegamon_alters: { id: "omegamon_alters", version: 0, stage: "super", nameZh: "奧米加獸 Alter-S", nameEn: "Omegamon Alter-S", lifespanMin: 5760, weight: 50, canBattle: true, trainCounts: "success", rank: "X", tribe: null, egg: "jogress" },
     lasttyranomon: { id: "lasttyranomon", version: 0, stage: "super", nameZh: "終極巨龍獸", nameEn: "LastTyranomon", lifespanMin: 5760, weight: 52, canBattle: true, trainCounts: "success", rank: "X", tribe: null, egg: "jogress" },
     greymon_anime: { id: "greymon_anime", version: "special", stage: "champion", nameZh: "暴龍獸 (太一)", nameEn: "Taichi's Greymon", lifespanMin: 4320, weight: 30, canBattle: true, trainCounts: "success", rank: "S", tribe: "A", egg: "anime_agumon" },
@@ -340,14 +350,17 @@
       { to: null, leftover: true, stay: true, reason: "ultimate-requirements-not-met" },
     ],
     unimon: [
+      { to: "chimairamon", leftover: false, stay: false, train: [32, null], battles: [15, null], winRate: [0.8, 1], family: "dm1997" },
       { to: "andromon", leftover: false, stay: false, perfectRoll: true },
       { to: null, leftover: true, stay: true, reason: "ultimate-requirements-not-met" },
     ],
     ogremon: [
+      { to: "chimairamon", leftover: false, stay: false, train: [32, null], battles: [15, null], winRate: [0.8, 1], family: "dm1997" },
       { to: "andromon", leftover: false, stay: false, perfectRoll: true },
       { to: null, leftover: true, stay: true, reason: "ultimate-requirements-not-met" },
     ],
     shellmon: [
+      { to: "chimairamon", leftover: false, stay: false, train: [32, null], battles: [15, null], winRate: [0.8, 1], family: "dm1997" },
       { to: "andromon", leftover: false, stay: false, perfectRoll: true },
       { to: null, leftover: true, stay: true, reason: "ultimate-requirements-not-met" },
     ],
@@ -364,6 +377,7 @@
       { to: null, leftover: true, stay: true, reason: "ultimate-requirements-not-met" },
     ],
     sukamon: [
+      { to: "chimairamon", leftover: false, stay: false, train: [40, null], battles: [15, null], winRate: [0.8, 1], family: "dm1997" },
       { to: "etemon", leftover: false, stay: false, perfectRoll: true },
       { to: null, leftover: true, stay: true, reason: "ultimate-requirements-not-met" },
     ],
@@ -432,6 +446,7 @@
       { to: null, leftover: true, stay: true, reason: "mega-requirements-not-met" },
     ],
     monzaemon: [
+      { to: "shinmonzaemon", leftover: false, stay: false, calls: [0, 1], battles: [15, null], winRate: [0.8, 1], family: "dm1997" },
       { to: null, leftover: true, stay: true, reason: "no-mega-from-this-ultimate" },
     ],
     skullgreymon: [
@@ -443,6 +458,7 @@
       { to: null, leftover: true, stay: true, reason: "mega-requirements-not-met" },
     ],
     vademon: [
+      { to: "ebemon", leftover: false, stay: false, calls: [0, 1], battles: [15, null], winRate: [0.8, 1], family: "dm1997" },
       { to: null, leftover: true, stay: true, reason: "no-mega-from-this-ultimate" },
     ],
     andromon: [
@@ -450,20 +466,29 @@
       { to: null, leftover: true, stay: true, reason: "mega-requirements-not-met" },
     ],
     giromon: [
+      { to: "gokumon", leftover: false, stay: false, calls: [0, 1], battles: [15, null], winRate: [0.8, 1], family: "dm1997" },
       { to: null, leftover: true, stay: true, reason: "no-mega-from-this-ultimate" },
     ],
     etemon: [
+      { to: "bancholeomon", leftover: false, stay: false, calls: [0, 1], battles: [15, null], winRate: [0.8, 1], family: "dm1997" },
       { to: "kingetemon", leftover: false, stay: false, calls: [0, 2] },
       { to: null, leftover: true, stay: true, reason: "mega-requirements-not-met" },
     ],
+    chimairamon: [
+      { to: "bancholeomon", leftover: false, stay: false, calls: [0, 1], battles: [15, null], winRate: [0.8, 1], family: "dm1997" },
+      { to: null, leftover: true, stay: true, reason: "mega-requirements-not-met" },
+    ],
     megadramon: [
+      { to: "darkdramon", leftover: false, stay: false, calls: [0, 1], battles: [15, null], winRate: [0.8, 1], family: "dm1997" },
       { to: "aegisdramon", leftover: false, stay: false, calls: [0, 2] },
       { to: null, leftover: true, stay: true, reason: "mega-requirements-not-met" },
     ],
     piccolomon: [
+      { to: "bloomlordmon", leftover: false, stay: false, calls: [0, 1], battles: [15, null], winRate: [0.8, 1], family: "dm1997" },
       { to: null, leftover: true, stay: true, reason: "no-mega-from-this-ultimate" },
     ],
     digitamamon: [
+      { to: "gankoomon", leftover: false, stay: false, calls: [0, 1], battles: [15, null], winRate: [0.8, 1], family: "dm1997" },
       { to: "titamon", leftover: false, stay: false, calls: [0, 2] },
       { to: null, leftover: true, stay: true, reason: "mega-requirements-not-met" },
     ],
@@ -472,9 +497,11 @@
       { to: null, leftover: true, stay: true, reason: "mega-requirements-not-met" },
     ],
     nanomon: [
+      { to: "raidenmon", leftover: false, stay: false, calls: [0, 1], battles: [15, null], winRate: [0.8, 1], family: "dm1997" },
       { to: null, leftover: true, stay: true, reason: "no-mega-from-this-ultimate" },
     ],
     extyranomon: [
+      { to: "gaioumon", leftover: false, stay: false, calls: [0, 1], battles: [15, null], winRate: [0.8, 1], family: "dm1997" },
       { to: "pinochimon", leftover: false, stay: false, calls: [0, 2] },
       { to: null, leftover: true, stay: true, reason: "mega-requirements-not-met" },
     ],
@@ -668,10 +695,11 @@
     "Lifespan is a per-species 8-hour dice window rolled at stage entry (firmware §17), not a flat 72 h / 24 h. Old-age death is the 5th care mistake after the window elapsed, not lifespan×1.6. Baby I is 50–59 minutes, or 60–69 if a tens die is ≥ 5.",
     "Ultimate → Mega (究極體): Digital Monster Ver.20th — 育成ミス 2回以下 (0–2 care mistakes) during the Ultimate stage, after 48 hours AWAKE (timers pause in DM20 sleep). Japanese 20th guide wording (2回以下) is used. Battle count is not required for standard Ver.1–5 megas.",
     "These ultimates have no Mega in Ver.20th: Monzaemon, Vademon, Giromon, Piccolomon, Nanomon. They use the 1997 Perfect lifespan window, then 5 care mistakes.",
+    "Digital Monster Color extras are merged separately onto the matching 1997 Ver.1–5 brick: Ver.1 ShinMonzaemon; Ver.2 Ebemon; Ver.3 Chimairamon / Gokumon / BanchoLeomon; Ver.4 Darkdramon / BloomLordmon / Gankoomon; Ver.5 Raidenmon / Gaioumon. Original 1997 / 20th routes keep their own conditions. Color extras use official Color conditions and are checked first when they are stricter: Perfect extras need 15+ battles and 80%+ win ratio (Chimairamon also 32+ train from Unimon / Ogremon / Shellmon, 40+ from Sukamon); Color Megas need 0–1 care mistakes, 15+ battles, and 80%+ win ratio. If the Color extra does not match, the original 1997 / 20th destination still uses its own gate (Perfect die, or 0–2 care mistakes). Brick timers stay 1997. DM20 Ver.1–5 stays 20th-only. Color Jogress is not added to 1997.",
     "Standard Ver.1 Mega is BlitzGreymon (not WarGreymon). Standard Ver.2 Mega from MetalMamemon is CresGarurumon (not MetalGarurumon). WarGreymon / MetalGarurumon appear on optional 20th exclusive anime Digitama.",
     "Jogress (optional, DM20): tag-battle 5 wins with the official partner (BlitzGreymon+CresGarurumon→Omegamon Alter-S; Aegisdramon+Mugendramon→LastTyranomon/RustTyranomon; WarGreymon+MetalGarurumon→Omegamon; Slayerdramon+Breakdramon→Examon; Apollomon+Dianamon→GraceNovamon).",
     "20th special Digitama (Zuba/Hack/Slayerdra/Breakdra/Doru) and exclusive Digitama (anime Agumon/Gabumon, Corona, Luna, Meicoo) use eggKind on shared babies. Special-line Rookie→Champion is unconditional. Champion→Ultimate on the 20th brick uses that device's Perfect check, not the 1997 win-score die: 15 battles in the Adult form, judged on the latest 15 only (NHOKO citing the Bandai post; Humulos states the same endpoints). Under 39% (0–5 wins) stays; 40–69% (6–10) is 1/4; 70–79% (11) is 1/2; 80%+ (12–15) is certain. Child battles do not count. Ultimate→Mega is 0–2 care mistakes after 48 h awake. Hidden: Wingdramon→WarGreymon and Groundramon→MetalGarurumon if 3–4 care mistakes and 100+ battles during that Perfect form (Japan wave-2 colors only; overseas / NEW WAVE all colors).",
-    "20th official raisable count is 134 (nhoko / Humulos IDs 0–133). Colosseum-only and Digital Monster Color-only forms are documented in roster-audit.md and are not in this table.",
+    "20th official raisable count is 134 (nhoko / Humulos IDs 0–133). Colosseum-only forms stay out. Digital Monster Color extras are on the matching 1997 Ver.1–5 trees only.",
     "Weight is reserved in the condition schema; official Ver.1–5 and 20th Ver.1–5 egg lines do not use weight as an evolution gate.",
     "Per-species care (sleep hours, 満腹, parameter cycle, Energy/体力, injury base, heal doses) comes from firmware windows where measured, otherwise the NHOKO community table (rules-audit appendix A), labelled. Some Ver.3–5 windows are extrapolated ±4 h from an NHOKO midpoint and are labelled. 20th-only Rookies with no measured row take 20: every tabulated Child (slots A and B, Ver.1–5) is 20. Champions, Ultimates, Megas and Super Ultimates with no measured row keep a labelled placeholder (see CARE apply).",
     "1997 battles use the official 12×12 slot table (appendix B) plus boost difference for every slotted pairing, including cross-stage. The device that presses Battle is the initiator. Forms with no 1997 slot (Mega and later) are not on that table: same stage is a 0.5 placeholder, and a stage gap uses 8% / 2% / 0.5%. There is no 1997 attribute triangle."
@@ -757,7 +785,18 @@
     digitamamon: { lifespanMin:6240, lifespanMax:6720, lifespanSource:"humulos-108h-eric-v101-±4h", sleepStart:21, sleepEnd:9, sleepSource:"nhoko", cycleMin:73, cycleSource:"nhoko", satiety:16, satietySource:"nhoko", weight:10, weightSource:"nhoko", dpMax:50, dpSource:"nhoko-体力", injuryBase:0, injurySource:"firmware-slot", healDoses:1, healSource:"nhoko", slot:"L", megaAwakeMin:2880, megaAwakeSource:"DM20" },
     metaltyranomon:{lifespanMin:6240,lifespanMax:6720, lifespanSource:"firmware", sleepStart:21, sleepEnd:8, sleepSource:"nhoko", cycleMin:89, cycleSource:"nhoko", satiety:32, satietySource:"nhoko", weight:40, weightSource:"nhoko", dpMax:40, dpSource:"nhoko-体力", injuryBase:1, injurySource:"firmware-slot", healDoses:1, healSource:"nhoko", slot:"J", megaAwakeMin:2880, megaAwakeSource:"DM20" },
     nanomon:     { lifespanMin:4320, lifespanMax:4800, lifespanSource:"firmware", sleepStart:19, sleepEnd:7, sleepSource:"nhoko", cycleMin:89, cycleSource:"nhoko", satiety:12, satietySource:"nhoko", weight:5, weightSource:"nhoko", dpMax:45, dpSource:"nhoko-体力", injuryBase:0, injurySource:"firmware-slot", healDoses:1, healSource:"nhoko", slot:"K" },
-    extyranomon: { lifespanMin:6240, lifespanMax:6720, lifespanSource:"humulos-108h-eric-v101-±4h", sleepStart:21, sleepEnd:9, sleepSource:"nhoko", cycleMin:73, cycleSource:"nhoko", satiety:24, satietySource:"nhoko", weight:40, weightSource:"nhoko", dpMax:50, dpSource:"nhoko-体力", injuryBase:0, injurySource:"firmware-slot", healDoses:1, healSource:"nhoko", slot:"L", megaAwakeMin:2880, megaAwakeSource:"DM20" }
+    extyranomon: { lifespanMin:6240, lifespanMax:6720, lifespanSource:"humulos-108h-eric-v101-±4h", sleepStart:21, sleepEnd:9, sleepSource:"nhoko", cycleMin:73, cycleSource:"nhoko", satiety:24, satietySource:"nhoko", weight:40, weightSource:"nhoko", dpMax:50, dpSource:"nhoko-体力", injuryBase:0, injurySource:"firmware-slot", healDoses:1, healSource:"nhoko", slot:"L", megaAwakeMin:2880, megaAwakeSource:"DM20" },
+    /* Digital Monster Color extras merged onto the matching 1997 version. */
+    shinmonzaemon: { lifespanMin:5760, lifespanMax:5760, lifespanSource:"dmc-nhoko", sleepStart:23, sleepEnd:8, sleepSource:"nhoko-dmc", cycleMin:48, cycleSource:"nhoko-dmc", satiety:24, satietySource:"placeholder", weight:40, weightSource:"nhoko-dmc", dpMax:50, dpSource:"nhoko-体力", injuryBase:0, injurySource:"dmc-counterpart", healDoses:2, healSource:"nhoko-dmc" },
+    ebemon:        { lifespanMin:5760, lifespanMax:5760, lifespanSource:"dmc-nhoko", sleepStart:23, sleepEnd:8, sleepSource:"nhoko-dmc", cycleMin:48, cycleSource:"nhoko-dmc", satiety:24, satietySource:"placeholder", weight:30, weightSource:"nhoko-dmc", dpMax:50, dpSource:"nhoko-体力", injuryBase:0, injurySource:"dmc-counterpart", healDoses:2, healSource:"nhoko-dmc" },
+    chimairamon:   { lifespanMin:2880, lifespanMax:2880, lifespanSource:"nhoko-dmc-48h", sleepStart:23, sleepEnd:8, sleepSource:"nhoko-dmc", cycleMin:59, cycleSource:"nhoko-dmc", satiety:24, satietySource:"placeholder", weight:20, weightSource:"nhoko-dmc", dpMax:40, dpSource:"nhoko-体力", injuryBase:1, injurySource:"dmc-counterpart", healDoses:2, healSource:"nhoko-dmc", megaAwakeMin:2880, megaAwakeSource:"DM20" },
+    gokumon:       { lifespanMin:5760, lifespanMax:5760, lifespanSource:"dmc-nhoko", sleepStart:23, sleepEnd:8, sleepSource:"nhoko-dmc", cycleMin:48, cycleSource:"nhoko-dmc", satiety:24, satietySource:"placeholder", weight:30, weightSource:"nhoko-dmc", dpMax:50, dpSource:"nhoko-体力", injuryBase:0, injurySource:"dmc-counterpart", healDoses:2, healSource:"nhoko-dmc" },
+    bancholeomon:  { lifespanMin:5760, lifespanMax:5760, lifespanSource:"dmc-nhoko", sleepStart:23, sleepEnd:8, sleepSource:"nhoko-dmc", cycleMin:59, cycleSource:"nhoko-dmc", satiety:24, satietySource:"placeholder", weight:25, weightSource:"nhoko-dmc", dpMax:50, dpSource:"nhoko-体力", injuryBase:0, injurySource:"dmc-counterpart", healDoses:2, healSource:"nhoko-dmc" },
+    darkdramon:    { lifespanMin:5760, lifespanMax:5760, lifespanSource:"dmc-nhoko", sleepStart:23, sleepEnd:8, sleepSource:"nhoko-dmc", cycleMin:59, cycleSource:"nhoko-dmc", satiety:24, satietySource:"placeholder", weight:32, weightSource:"nhoko-dmc", dpMax:50, dpSource:"nhoko-体力", injuryBase:1, injurySource:"dmc-counterpart", healDoses:1, healSource:"nhoko-dmc" },
+    bloomlordmon:  { lifespanMin:5760, lifespanMax:5760, lifespanSource:"dmc-nhoko", sleepStart:23, sleepEnd:8, sleepSource:"nhoko-dmc", cycleMin:59, cycleSource:"nhoko-dmc", satiety:24, satietySource:"placeholder", weight:30, weightSource:"nhoko-dmc", dpMax:50, dpSource:"nhoko-体力", injuryBase:0, injurySource:"dmc-counterpart", healDoses:1, healSource:"nhoko-dmc" },
+    gankoomon:     { lifespanMin:5760, lifespanMax:5760, lifespanSource:"dmc-nhoko", sleepStart:23, sleepEnd:8, sleepSource:"nhoko-dmc", cycleMin:48, cycleSource:"nhoko-dmc", satiety:24, satietySource:"placeholder", weight:28, weightSource:"nhoko-dmc", dpMax:50, dpSource:"nhoko-体力", injuryBase:0, injurySource:"dmc-counterpart", healDoses:1, healSource:"nhoko-dmc" },
+    raidenmon:     { lifespanMin:5760, lifespanMax:5760, lifespanSource:"dmc-nhoko", sleepStart:23, sleepEnd:8, sleepSource:"nhoko-dmc", cycleMin:59, cycleSource:"nhoko-dmc", satiety:24, satietySource:"placeholder", weight:50, weightSource:"nhoko-dmc", dpMax:50, dpSource:"nhoko-体力", injuryBase:0, injurySource:"dmc-counterpart", healDoses:1, healSource:"nhoko-dmc" },
+    gaioumon:      { lifespanMin:5760, lifespanMax:5760, lifespanSource:"dmc-nhoko", sleepStart:23, sleepEnd:8, sleepSource:"nhoko-dmc", cycleMin:48, cycleSource:"nhoko-dmc", satiety:24, satietySource:"placeholder", weight:38, weightSource:"nhoko-dmc", dpMax:50, dpSource:"nhoko-体力", injuryBase:0, injurySource:"dmc-counterpart", healDoses:2, healSource:"nhoko-dmc" }
   };
   /* Anime exclusive Perfects copy 1997 counterparts (labelled). */
   CARE.greymon_anime = Object.assign({}, CARE.greymon, { lifespanSource:"counterpart-greymon" });

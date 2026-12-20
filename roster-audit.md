@@ -1,6 +1,6 @@
 # 數碼怪獸對打機名冊核對（roster audit）
 
-對照來源：Wikimon *Digital Monster Ver.1–5*、*Digital Monster Ver.20th*；日文進化表 [nhoko 20th-evo-list](https://nhoko.xxxxxxxx.jp/20th-evo-list.html)；Humulos [dm20 list](https://humulos.com/digimon/dm20/list/)（官方可育成 134 體，ID 0–133）。Digital Monster Color 追加個體列於附錄，**不**當作 20th 官方名冊加入遊戲。
+對照來源：Wikimon *Digital Monster Ver.1–5*、*Digital Monster Ver.20th*；日文進化表 [nhoko 20th-evo-list](https://nhoko.xxxxxxxx.jp/20th-evo-list.html)；Humulos [dm20 list](https://humulos.com/digimon/dm20/list/)（官方可育成 134 體，ID 0–133）。Digital Monster Color 追加個體**分別併入對應的 1997 Ver.1–5**，不當成 20th 官方名冊。
 
 欄位：version | stage | 繁中（台灣） | English | 遊戲中？ | 進化自 | 進化至
 
@@ -22,7 +22,8 @@
 | 20th Ver.5 追加究極體 | 0 | 0 | 0 | 0 | 0 | 0 | 2 | 0 | 2 |
 | 20th 特殊／限定蛋與路線（含動畫共用個體不重複計入） | 10 | 5 | 5 | 7 | 8 | 10 | 10 | 0 | 55 |
 | 20th 合體超究極體 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 5 | 5 |
-| 遊戲內全部條目（含蛋、含重複列出的合體） | 15 | 10 | 10 | 17 | 43 | 25 | 20 | 5 | 145 |
+| Color 追加（分別併入 1997 Ver.1–5） | 0 | 0 | 0 | 0 | 0 | 1 | 9 | 0 | 10 |
+| 遊戲內全部條目（含蛋、含重複列出的合體） | 15 | 10 | 10 | 17 | 43 | 26 | 29 | 5 | 155 |
 
 原機 Ver.1–5（1997–1998）收錄到完全體為止，沒有究極體。本表「Ver.n」列同時列出 20th 為該版本追加的 Mega。經核對 Wikimon / nhoko，原機到完全體的名單已全部在遊戲中。
 
@@ -49,9 +50,10 @@
 | 1 | 成熟期 | 巨龍獸 | Tyranomon | 是 | agumon | mamemon |
 | 1 | 完全體 | 豆豆獸 | Mamemon | 是 | meramon, seadramon, tyranomon | banchomamemon |
 | 1 | 完全體 | 機械暴龍獸 (病毒種) | MetalGreymon (Virus) | 是 | airdramon, devimon, greymon | blitzgreymon |
-| 1 | 完全體 | 熊仔獸 | Monzaemon | 是 | numemon | — |
+| 1 | 完全體 | 熊仔獸 | Monzaemon | 是 | numemon | shinmonzaemon（僅 1997） |
 | 1 | 究極體 | 番長豆豆獸 | BanchoMamemon | 是 | mamemon | — |
 | 1 | 究極體 | 電光暴龍獸 | BlitzGreymon | 是 | metalgreymon | jogress:omegamon_alters |
+| 1 | 究極體 | 惡夢熊仔獸 | ShinMonzaemon | 是 | monzaemon（僅 1997 Color） | — |
 | 2 | 數碼蛋 | 版本二數碼蛋 | Ver.2 Digitama | 是 | — | punimon |
 | 2 | 幼年期Ⅰ | 普尼獸 | Punimon | 是 | egg_anime_gabumon, egg_v2 | tsunomon |
 | 2 | 幼年期Ⅱ | 獨角獸 | Tsunomon | 是 | punimon | elecmon, gabumon, gabumon@anime_gabumon |
@@ -66,9 +68,10 @@
 | 2 | 成熟期 | 雪人獸 | Yukidarumon | 是 | elecmon, gabumon | metalmamemon |
 | 2 | 完全體 | 鋼鐵豆豆獸 | MetalMamemon | 是 | garurumon, whamon, yukidarumon | cresgarurumon |
 | 2 | 完全體 | 喪屍暴龍獸 | SkullGreymon | 是 | angemon, birdramon, kabuterimon | skullmammon |
-| 2 | 完全體 | 入侵者獸 | Vademon | 是 | vegimon | — |
+| 2 | 完全體 | 入侵者獸 | Vademon | 是 | vegimon | ebemon（僅 1997） |
 | 2 | 究極體 | 偃月加魯魯獸 | CresGarurumon | 是 | metalmamemon | jogress:omegamon_alters |
 | 2 | 究極體 | 喪屍長毛象獸 | SkullMammon | 是 | skullgreymon | — |
+| 2 | 究極體 | 伊巴獸 | Ebemon | 是 | vademon（僅 1997 Color） | — |
 | 3 | 數碼蛋 | 版本三數碼蛋 | Ver.3 Digitama | 是 | — | poyomon |
 | 3 | 幼年期Ⅰ | 浮游獸 | Poyomon | 是 | egg_v3 | tokomon |
 | 3 | 幼年期Ⅱ | 迪哥獸 | Tokomon | 是 | poyomon | kunemon, patamon |
@@ -77,14 +80,17 @@
 | 3 | 成熟期 | 猛鬼獸 | Bakemon | 是 | kunemon, patamon | giromon |
 | 3 | 成熟期 | 人馬獸 | Centalmon | 是 | patamon | giromon |
 | 3 | 成熟期 | 鑽地獸 | Drimogemon | 是 | kunemon | giromon |
-| 3 | 成熟期 | 奧加獸 | Ogremon | 是 | kunemon, patamon | andromon |
-| 3 | 成熟期 | 貝殼獸 | Shellmon | 是 | kunemon | andromon |
-| 3 | 成熟期 | 大便獸 | Sukamon | 是 | kunemon, patamon | etemon |
-| 3 | 成熟期 | 獨角馬獸 | Unimon | 是 | patamon | andromon |
+| 3 | 成熟期 | 奧加獸 | Ogremon | 是 | kunemon, patamon | chimairamon（僅 1997，訓練 32+、本階段 15 戰、勝率 80%+）；andromon |
+| 3 | 成熟期 | 貝殼獸 | Shellmon | 是 | kunemon | chimairamon（僅 1997，訓練 32+、本階段 15 戰、勝率 80%+）；andromon |
+| 3 | 成熟期 | 大便獸 | Sukamon | 是 | kunemon, patamon | chimairamon（僅 1997，訓練 40+、本階段 15 戰、勝率 80%+）；etemon |
+| 3 | 成熟期 | 獨角馬獸 | Unimon | 是 | patamon | chimairamon（僅 1997，訓練 32+、本階段 15 戰、勝率 80%+）；andromon |
 | 3 | 完全體 | 安杜路獸 | Andromon | 是 | ogremon, shellmon, unimon | hiandromon |
-| 3 | 完全體 | 悟空獸 | Etemon | 是 | sukamon | kingetemon |
-| 3 | 完全體 | 砲彈獸 | Giromon | 是 | bakemon, centalmon, drimogemon | — |
+| 3 | 完全體 | 奇美拉獸 | Chimairamon | 是 | ogremon, shellmon, unimon, sukamon（僅 1997 Color） | bancholeomon |
+| 3 | 完全體 | 悟空獸 | Etemon | 是 | sukamon | bancholeomon（僅 1997，失誤 0–1、本階段 15 戰、勝率 80%+）；kingetemon |
+| 3 | 完全體 | 砲彈獸 | Giromon | 是 | bakemon, centalmon, drimogemon | gokumon（僅 1997） |
+| 3 | 究極體 | 番長獅子獸 | BanchoLeomon | 是 | etemon, chimairamon（僅 1997 Color） | — |
 | 3 | 究極體 | 高級安杜路獸 | HiAndromon | 是 | andromon | — |
+| 3 | 究極體 | 獄門獸 | Gokumon | 是 | giromon（僅 1997 Color） | — |
 | 3 | 究極體 | 大王悟空獸 | KingEtemon | 是 | etemon | — |
 | 4 | 數碼蛋 | 版本四數碼蛋 | Ver.4 Digitama | 是 | — | yuramon |
 | 4 | 幼年期Ⅰ | 浮球獸 | Yuramon | 是 | egg_v4 | tanemon |
@@ -98,10 +104,13 @@
 | 4 | 成熟期 | 毛人獸 | Mojyamon | 是 | palmon | piccolomon |
 | 4 | 成熟期 | 角龍獸 | Monochromon | 是 | piyomon | megadramon |
 | 4 | 成熟期 | 亞伯獸 | Nanimon | 是 | palmon, piyomon | digitamamon |
-| 4 | 完全體 | 蛋蛋獸 | Digitamamon | 是 | nanimon | titamon |
-| 4 | 完全體 | 超蛇龍獸 | Megadramon | 是 | coelamon, leomon, monochromon | aegisdramon |
-| 4 | 完全體 | 妖精獸 | Piccolomon | 是 | cockatrimon, kuwagamon, mojyamon | — |
+| 4 | 完全體 | 蛋蛋獸 | Digitamamon | 是 | nanimon | gankoomon（僅 1997，失誤 0–1、本階段 15 戰、勝率 80%+）；titamon |
+| 4 | 完全體 | 超蛇龍獸 | Megadramon | 是 | coelamon, leomon, monochromon | darkdramon（僅 1997，失誤 0–1、本階段 15 戰、勝率 80%+）；aegisdramon |
+| 4 | 完全體 | 妖精獸 | Piccolomon | 是 | cockatrimon, kuwagamon, mojyamon | bloomlordmon（僅 1997） |
 | 4 | 究極體 | 聖盾龍獸 | Aegisdramon | 是 | megadramon | jogress:lasttyranomon |
+| 4 | 究極體 | 布魯姆羅德獸 | BloomLordmon | 是 | piccolomon（僅 1997 Color） | — |
+| 4 | 究極體 | 黑暗龍獸 | Darkdramon | 是 | megadramon（僅 1997 Color） | — |
+| 4 | 究極體 | 頑固獸 | Gankoomon | 是 | digitamamon（僅 1997 Color） | — |
 | 4 | 究極體 | 泰坦獸 | Titamon | 是 | digitamamon | — |
 | 5 | 數碼蛋 | 版本五數碼蛋 | Ver.5 Digitama | 是 | — | zurumon |
 | 5 | 幼年期Ⅰ | 狡猾獸 | Zurumon | 是 | egg_v5 | pagumon |
@@ -115,11 +124,13 @@
 | 5 | 成熟期 | 黃蜂獸 | Flymon | 是 | gizamon | metaltyranomon |
 | 5 | 成熟期 | 爛泥獸 | Raremon | 是 | gazimon, gizamon | extyranomon |
 | 5 | 成熟期 | 大角獸 | Tuskmon | 是 | gazimon, gizamon | nanomon |
-| 5 | 完全體 | 巨龍獸EX | ExTyranomon | 是 | raremon | pinochimon |
+| 5 | 完全體 | 巨龍獸EX | ExTyranomon | 是 | raremon | gaioumon（僅 1997，失誤 0–1、本階段 15 戰、勝率 80%+）；pinochimon |
 | 5 | 完全體 | 鋼鐵巨龍獸 | MetalTyranomon | 是 | darktyranomon, devidramon, flymon | mugendramon |
-| 5 | 完全體 | 分子獸 | Nanomon | 是 | cyclomon, deltamon, tuskmon | — |
+| 5 | 完全體 | 分子獸 | Nanomon | 是 | cyclomon, deltamon, tuskmon | raidenmon（僅 1997） |
+| 5 | 究極體 | 鎧王獸 | Gaioumon | 是 | extyranomon（僅 1997 Color） | — |
 | 5 | 究極體 | 機械邪龍獸 | Mugendramon | 是 | metaltyranomon | jogress:lasttyranomon |
 | 5 | 究極體 | 木偶獸 | Pinochimon | 是 | extyranomon | — |
+| 5 | 究極體 | 雷電獸 | Raidenmon | 是 | nanomon（僅 1997 Color） | — |
 | 20th | 數碼蛋 | 動畫亞古獸數碼蛋 | Anime Agumon Digitama | 是 | — | botamon |
 | 20th | 數碼蛋 | 動畫加布獸數碼蛋 | Anime Gabumon Digitama | 是 | — | punimon |
 | 20th | 數碼蛋 | 日冕數碼蛋 | Corona Digitama | 是 | — | pichimon |
@@ -198,7 +209,7 @@
 
 合體（標籤對戰 5 勝）：電光暴龍獸＋偃月加魯魯獸＝奧米加獸 Alter-S；聖盾龍獸＋機械邪龍獸＝終極巨龍獸（官方圖鑑重定向為鏽腐巨龍獸 RustTyranomon）；戰鬥暴龍獸＋鋼鐵加魯魯獸＝奧米加獸；斬龍獸＋破壞龍獸＝艾克薩獸；阿波羅獸＋狄安娜獸＝優雅新星獸。
 
-無 Mega 的完全體（20th 官方）：熊仔獸、入侵者獸、砲彈獸、妖精獸、分子獸。
+無 Mega 的完全體（20th 官方）：熊仔獸、入侵者獸、砲彈獸、妖精獸、分子獸。1997 磚上這五隻改走對應 Color 究極體。
 
 隱藏 Mega 機體限制：日本初版棕／灰不可從翔龍獸／地龍獸隱藏進化，後發三色（α／茲巴／奧米加）可以；海外與 NEW WAVE 全色可以。本遊戲實作該進化條件，不依機體配色鎖定。
 
@@ -210,7 +221,7 @@ Lucemon: Falldown Mode、Beelzebumon、Belphemon: Rage Mode、Lilithmon、Demon�
 
 ### Digital Monster Color 追加（非 20th 官方）
 
-Color 在 Ver.1–5 樹上加了許多 20th 沒有的完全體／究極體（例）：真熊仔獸（ShinMonzaemon）、超惡魔獸系、Keemon、Chimairamon、Ebemon、Gokumon、BanchoLeomon、Darkdramon、BloomLordmon、Gankoomon（Color 可育成，20th 僅競技場）、Raidenmon、Gaioumon、MaloMyotismon 等。這些是 Color 機體名冊，**本遊戲目前不收入**。若之後要做 Color 模式，應另開表，不要與 20th 條件混寫。
+Color 在 Ver.1–5 樹上加了許多 20th 沒有的完全體／究極體。本遊戲把對應版本的 Color 追加**分別併入 1997 Ver.1–5**：Ver.1 惡夢熊仔獸、Ver.2 伊巴獸、Ver.3 奇美拉獸／獄門獸／番長獅子獸、Ver.4 黑暗龍獸／布魯姆羅德獸／頑固獸、Ver.5 雷電獸／鎧王獸。原本 1997／20th 路線維持各自條件。Color 多出來的分支用官方 Color 條件，較嚴的先判斷：完全體要本階段 15 戰以上與勝率 80% 以上（奇美拉獸另要訓練次數）；究極體要失誤 0–1、本階段 15 戰以上、勝率 80% 以上。Color 條件沒過時，仍走原本 1997／20th 路線。DM20 仍維持 20th 名冊。1997 照顧、計時、完全體檢定仍用原機；Color 合體不併入 1997。
 
 ## 無法完全核對／注意事項
 

@@ -47,7 +47,7 @@ for (const v of [1, 2, 3, 4, 5]) {
   const babies = Object.keys(D.MONSTERS).filter((k) => D.MONSTERS[k].version === v && D.MONSTERS[k].stage === 'baby1');
   eq(babies, [BABY[v]], `Ver.${v}: Baby I is ${BABY[v]}`);
   const megas = Object.keys(D.MONSTERS).filter((k) => D.MONSTERS[k].version === v && D.MONSTERS[k].stage === 'mega');
-  ok(megas.length === 2, `Ver.${v}: both Megas kept (${megas.join(', ')})`);
+  ok(megas.length >= 2, `Ver.${v}: 20th Megas kept (${megas.join(', ')})`);
   // Egg really hatches at 5 min, not 1.
   const s = Engine.defaultState(v);
   s.clockInitialized = true; s.evoDueAt = Engine.eggHatchMinutes(s);

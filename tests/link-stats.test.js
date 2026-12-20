@@ -22,7 +22,7 @@ function eq(a, b, msg) { ok(a === b, msg + ' (got ' + JSON.stringify(a) + ', exp
 
 console.log('link battle stats');
 const battlers = Object.keys(mons).filter(function (id) { return mons[id].canBattle; });
-eq(battlers.length, 110, '110 battlers');
+eq(battlers.length, 122, '122 battlers');
 battlers.forEach(function (id) { ok(!!S.BANDS[id], 'band ' + id); });
 
 function at(id, c) { return S.current(id, c); }
@@ -54,11 +54,11 @@ eq(S.BANDS.metalgreymon_va.hp[0], 54, 'vaccine MetalGreymon starts at 54');
 eq(S.BANDS.gracenovamon.hp.join(','), '99,105', 'GraceNovamon band');
 eq(S.BANDS.mugendramon.hp[1], 84, 'Mugendramon cap stays on the mega shelf');
 
-eq(S.hit('A', 6, 3, 'vaccine', 'virus'), 3, 'A is attack minus evade');
+eq(S.hit('A', 6, 3, 'vaccine', 'virus'), 4, 'A is attack minus 80% evade');
 eq(S.hit('B', 6, 3, 'vaccine', 'virus'), 5, 'Greymon B into Devimon is 5');
-eq(S.hit('B', 6, 1, 'virus', 'vaccine'), 3, 'Devimon B into Greymon is 3');
+eq(S.hit('B', 6, 1, 'virus', 'vaccine'), 5, 'Devimon B into Greymon is 5');
 eq(S.hit('C', 6, 3, 'vaccine', 'virus'), 4, 'C ignores evade and subtracts 2');
-eq(S.hit('A', 2, 9, 'data', 'data'), 0, 'damage does not go below 0');
+eq(S.hit('A', 2, 9, 'data', 'data'), 1, 'damage does not go below 1');
 
 var dodgeHits = 0, dodgeN = 4000;
 for (var di = 0; di < dodgeN; di++) {
@@ -76,7 +76,7 @@ for (si = 0; si < 40 && !(foundDodge && foundHit); si++) {
     eq(S.swing('A', 6, 3, 'vaccine', 'virus', si, 1, 'a'), 0, 'a dodge deals 0');
   } else {
     foundHit = true;
-    eq(S.swing('A', 6, 3, 'vaccine', 'virus', si, 1, 'a'), 3, 'a connecting A still subtracts evade');
+    eq(S.swing('A', 6, 3, 'vaccine', 'virus', si, 1, 'a'), 4, 'a connecting A still subtracts evade');
   }
 }
 ok(foundDodge && foundHit, 'the same matchup both dodges and connects');

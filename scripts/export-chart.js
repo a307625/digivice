@@ -35,6 +35,8 @@ function fmtRule(rule) {
     parts.push(b == null || b === 1 ? `勝率 ${pct(a)}+` : `勝率 ${pct(a)}–${pct(b)}`);
   }
   if (rule.timeInStage) parts.push(`本階段時間 ${fmtRange(rule.timeInStage, ' 分')}`);
+  if (rule.family === 'dm1997') parts.push('僅 1997 磚（Digital Monster Color 併入）');
+  if (rule.eggKind) parts.push('僅 ' + rule.eggKind + ' 蛋');
   return parts.length ? parts.join('；') : '時間到達即可（無其他條件）';
 }
 

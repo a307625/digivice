@@ -164,7 +164,21 @@ for (const [from, to] of megaYes) {
 const noMega = ['monzaemon', 'vademon', 'giromon', 'piccolomon', 'nanomon'];
 for (const from of noMega) {
   const r = resolve(from, { calls: 0, train: 0, battles: 40, wins: 40, winRate: 1, timeInStage: 99999 });
-  ok(r.stayed && r.to === from, `${from} has no Mega even with perfect care (got ${r.to})`);
+  ok(r.stayed && r.to === from, `${from} has no 20th Mega even with perfect care (got ${r.to})`);
+}
+const dmcMega = [
+  ['monzaemon', 'shinmonzaemon'],
+  ['vademon', 'ebemon'],
+  ['giromon', 'gokumon'],
+  ['piccolomon', 'bloomlordmon'],
+  ['nanomon', 'raidenmon'],
+  ['chimairamon', 'bancholeomon'],
+];
+for (const [from, to] of dmcMega) {
+  const r = resolve(from, { calls: 0, train: 0, battles: 15, wins: 15, winRate: 1, timeInStage: 99999, family: 'dm1997' });
+  ok(r.to === to, `1997 ${from} → Color ${to} (got ${r.to})`);
+  const dm20 = resolve(from, { calls: 0, train: 0, battles: 15, wins: 15, winRate: 1, timeInStage: 99999, family: 'dm20' });
+  ok(dm20.stayed && dm20.to === from, `DM20 ${from} stays without Color Mega (got ${dm20.to})`);
 }
 
 // ---------- 5. Too-early (time in stage) ----------
@@ -181,7 +195,7 @@ console.log('\n6) Priority / non-overlap of witness stats');
 for (const [fromId, rules] of Object.entries(data.BRANCHES)) {
   const mon = data.MONSTERS[fromId];
   const official = rules.filter((r) => !r.leftover && !r.stay);
-  official.forEach((rule, i) => {
+    official.forEach((rule, i) => {
     const stats = evo.witnessStats(rule, mon);
     official.forEach((other, j) => {
       if (j >= i) return;
