@@ -118,11 +118,11 @@ function at(ms, fn) { Date.now = () => ms; try { return fn(); } finally { Date.n
 
   const launchMs = Math.round(7 / 0.012);
   const wallAt = recoilMs + launchMs;
-  const waveMs = 21 / 0.012; // first wave gone, blast starts
+  const waveMs = 20 / 0.012; // first wave exactly 4 dots from the wall
   const pitchMs = 11 / 0.012; // 8-dot shot + 3-dot gap
   const goneMs = 57 / 0.012; // wave 4 fully inside the 16x16
-  const blastMs = goneMs - waveMs; // 3000
-  const blastFrame = blastMs / 8; // 375
+  const blastMs = goneMs - waveMs; // 37 dots
+  const blastFrame = blastMs / 8;
   const hWall = makeHost({ train: { mode: 'wall', phase: 'result', done: true, doneAt: t0, tier: 3 } });
   at(t0 + wallAt + 100, () => Dm20UI.drawWall(hWall));
   ok(!hWall.calls.some((c) => c.k === 'mon'), '2d: wall cut removes Digimon (camera pans to wall)');
@@ -144,14 +144,20 @@ function at(ms, fn) { Date.now = () => ms; try { return fn(); } finally { Date.n
   ok(shotsOf(hWave3).some((c) => c.n === 'atk_strong'), '2f3: half-broken later waves include large shots');
 
   const hNear = makeHost({ train: { mode: 'wall', phase: 'result', done: true, doneAt: t0, tier: 3 } });
-  at(t0 + wallAt + waveMs - 1, () => Dm20UI.drawWall(hNear));
-  ok(shotsOf(hNear).filter((c) => c.x === 12).length === 2, '2g0: first wave reaches 4 dots right of the 8-dot wall');
+  at(t0 + wallAt + waveMs, () => Dm20UI.drawWall(hNear));
+  ok(shotsOf(hNear).filter((c) => c.x === 12).length === 2, '2g0: first wave is exactly 4 dots right of the 8-dot wall');
+  ok(hNear.calls.some((c) => c.k === 'dots' && c.col === 3 && c.row === 3 && c.rows.length === 9), '2g1: small blast starts at that 4-dot mark');
 
   const hSpark = makeHost({ train: { mode: 'wall', phase: 'result', done: true, doneAt: t0, tier: 3 } });
   at(t0 + wallAt + waveMs + 10, () => Dm20UI.drawWall(hSpark));
   ok(!hSpark.calls.some((c) => c.k === 'mon'), '2g: first blast has no Digimon');
-  ok(!shotsOf(hSpark).some((c) => c.x <= 12), '2g2: first wave vanishes at 4 dots right of the wall');
+  ok(shotsOf(hSpark).some((c) => c.x === 12), '2g2: first wave stays drawn; only pixels inside the 16x16 vanish');
   ok(hSpark.calls.some((c) => c.k === 'dots' && c.col === 3 && c.row === 3 && c.rows.length === 9), '2h: first hit starts the 9x9 small blast');
+
+  const firstEatenMs = (32 - 8) / 0.012; // first wave fully inside cols 8-15
+  const hFirstEaten = makeHost({ train: { mode: 'wall', phase: 'result', done: true, doneAt: t0, tier: 3 } });
+  at(t0 + wallAt + firstEatenMs + 10, () => Dm20UI.drawWall(hFirstEaten));
+  ok(!shotsOf(hFirstEaten).some((c) => c.x <= 8 && c.n === 'atk_strong'), '2h2: first wave is gone only after every pixel enters the 16x16');
 
   const hHit = makeHost({ train: { mode: 'wall', phase: 'result', done: true, doneAt: t0, tier: 3 } });
   at(t0 + wallAt + waveMs + blastFrame + 10, () => Dm20UI.drawWall(hHit));

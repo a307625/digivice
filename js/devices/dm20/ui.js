@@ -37,15 +37,14 @@
   var DM20_WALL_LAUNCH_MS = Math.round(DM20_WALL_LAUNCH_COL / DM20_SHOT_SPEED);
   /* Incoming 8-dot shots start fully off the right edge (col 32) and step
      left one LCD 格 at a time, so they slide in instead of popping in whole.
-     Wall is cols 0-7. The first wave triggers the small blast when it
-     reaches 4 dots to the right of the wall: last visible col 12.
-     Waves are 3 empty dots apart (pitch 11). From wave 2, a shot that
-     touches the left 16x16 vanishes one column at a time. */
+     Wall is cols 0-7. The first wave triggers the small blast when it is
+     exactly 4 dots to the right of the wall (left edge col 12). Shot pixels
+     that enter the left 16x16 vanish one column at a time; the rest of the
+     shot stays. Waves are 3 empty dots apart (pitch 11). */
   var DM20_WALL_ENTER_COL = 32;
   var DM20_WALL_FIRST_HIT_COL = 12;
-  var DM20_WALL_FIRST_HIT_STEPS = DM20_WALL_ENTER_COL - DM20_WALL_FIRST_HIT_COL; // 20, last visible
-  var DM20_WALL_BLAST_START_STEPS = DM20_WALL_FIRST_HIT_STEPS + 1; // 21, first wave gone
-  var DM20_WALL_WAVE_MS = DM20_WALL_BLAST_START_STEPS / DM20_SHOT_SPEED; // 1750
+  var DM20_WALL_BLAST_START_STEPS = DM20_WALL_ENTER_COL - DM20_WALL_FIRST_HIT_COL; // 20
+  var DM20_WALL_WAVE_MS = DM20_WALL_BLAST_START_STEPS / DM20_SHOT_SPEED; // 1666.67
   var DM20_WALL_WAVE_GAP_DOTS = 3;
   var DM20_WALL_WAVE_PITCH = DM20_WALL_SHOT_DOTS + DM20_WALL_WAVE_GAP_DOTS; // 11
   var DM20_WALL_WAVES = 4;
@@ -54,8 +53,8 @@
   var DM20_WALL_WAVE4_GONE_STEPS = (DM20_WALL_WAVES - 1) * DM20_WALL_WAVE_PITCH +
     (DM20_WALL_ENTER_COL - DM20_WALL_EATEN_COL); // 33 + 24 = 57
   var DM20_WALL_IN_MS = DM20_WALL_WAVE4_GONE_STEPS / DM20_SHOT_SPEED; // 4750
-  /* Eight small/large blasts share the time from the first-wave trigger
-     until wave 4 has fully vanished into the 16x16. 36 dots / 0.012 = 3000. */
+  /* Eight small/large blasts share the time from the 4-dot trigger until
+     wave 4 has fully vanished into the 16x16. 37 dots / 0.012 ≈ 3083 ms. */
   var DM20_WALL_BLAST_MS = (DM20_WALL_WAVE4_GONE_STEPS - DM20_WALL_BLAST_START_STEPS) / DM20_SHOT_SPEED;
   var DM20_WALL_BLAST_FRAME_MS = DM20_WALL_BLAST_MS / 8;
   var DM20_WALL_RUBBLE_MS = 3000; // hardware holds the damaged wall ~3 s after the blast
@@ -317,9 +316,11 @@
       blitItem(nm, fx(xDot), fy(8), H.ITEM, false);
     }
   }
+  function wallSteps(wallDt) {
+    return Math.floor(wallDt * DM20_SHOT_SPEED + 1e-9);
+  }
   function wallWaveCol(wallDt, waveIndex) {
-    var steps = Math.floor(wallDt * DM20_SHOT_SPEED);
-    return DM20_WALL_ENTER_COL - (steps - waveIndex * DM20_WALL_WAVE_PITCH);
+    return DM20_WALL_ENTER_COL - (wallSteps(wallDt) - waveIndex * DM20_WALL_WAVE_PITCH);
   }
   function drawWallVolley(monId, tier, wallDt, blasting) {
     var waves = DM20_WALL_IN_WAVES[wallTierIdx(tier)], i, col;
@@ -327,20 +328,18 @@
       col = wallWaveCol(wallDt, i);
       if (col >= DM20_WALL_ENTER_COL) continue;
       if (col + DM20_WALL_SHOT_DOTS <= 0) continue;
-      if (i === 0) {
-        if (col < DM20_WALL_FIRST_HIT_COL) continue;
-      } else if (blasting && col <= DM20_WALL_EATEN_COL) {
-        continue;
-      }
+      if (blasting && col <= DM20_WALL_EATEN_COL) continue;
       drawWallWave(monId, waves[i], col);
     }
   }
   function wallBlastKind(wallDt) {
     var t, idx;
-    if (wallDt < DM20_WALL_WAVE_MS) return '';
+    if (wallDt + 1e-6 < DM20_WALL_WAVE_MS) return '';
     t = wallDt - DM20_WALL_WAVE_MS;
+    if (t < 0) t = 0;
     if (t >= DM20_WALL_BLAST_MS) return '';
     idx = Math.floor(t / DM20_WALL_BLAST_FRAME_MS);
+    if (idx < 0) idx = 0;
     if (idx > 7) idx = 7;
     return (idx % 2 === 0) ? 'small' : 'large';
   }
@@ -401,9 +400,10 @@
     //   recoil:  hop back 4 dots (x=20), hold, slide home to x=16.
     //   launch:  Digimon attack pose; shot appears 1 dot left of the pet, col 7→0.
     //   wall:    Digimon gone; 8x16 wall at x=0; four waves slide in from col 32.
-    //   blast:   first wave hits 4 dots right of the wall and vanishes; small
-    //            then large. Later waves eat into the 16x16 one column at a
-    //            time. Eight blast frames last until wave 4 is fully gone.
+    //   blast:   first wave is exactly 4 dots right of the wall; small then
+    //            large at the calculated frame time. Shot pixels that enter
+    //            the 16x16 vanish one column at a time. Eight blast frames
+    //            last until wave 4 is fully gone.
     //   rubble:  damaged wall alone for 3 s, then the result pose.
     var dt = Math.max(0, now - H.train.doneAt);
     var launchAt = DM20_WALL_RECOIL_MS;
@@ -417,7 +417,7 @@
     }
     if (dt < wallAt) {
       var launchDt = dt - launchAt;
-      var dOut = Math.min(DM20_WALL_LAUNCH_COL, Math.floor(launchDt * DM20_SHOT_SPEED));
+      var dOut = Math.min(DM20_WALL_LAUNCH_COL, wallSteps(launchDt));
       blitMon(H.state.mon, fx(DM20_WALL_HOME_X), fy(0), H.MON, 'attack', false);
       drawWallWave(H.state.mon, DM20_WALL_LAUNCH_WAVE[wallTierIdx(H.train.tier)], DM20_WALL_LAUNCH_COL - dOut);
       return;
