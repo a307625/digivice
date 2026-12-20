@@ -34,7 +34,7 @@ ok(U && typeof U === 'object', 'root.Dm20UI is exported');
 const API = ['drawWall', 'drawTag', 'drawCharge', 'drawBattle', 'drawLinkBattle', 'startWall', 'startTag', 'finishWall', 'finishTag',
   'trainInput', 'beginCharge', 'fightCpu', 'chargeA', 'chargeB', 'chargeC', 'tickMinigame'];
 API.forEach((n) => ok(U && typeof U[n] === 'function', 'Dm20UI.' + n + ' is a function'));
-eq([U.READY_MS, U.TRAIN_WINDOW_MS, U.CHARGE_MS, U.RESULT_MS], [800, 3000, 3000, 8501], 'DM20 wall result waits for hop-back / slide-home + 0.012 格/ms launch + four sliding waves + four small/large blasts + 3 s damaged wall');
+eq([U.READY_MS, U.TRAIN_WINDOW_MS, U.CHARGE_MS, U.RESULT_MS], [800, 3000, 3000, 8833], 'DM20 wall result waits for hop-back / slide-home + 0.012 格/ms launch + four sliding waves until wave 4 vanishes + 3 s damaged wall');
 ok(Array.isArray(U.BATTLE_BANNER) && U.BATTLE_BANNER.length === 16 && U.BATTLE_BANNER.every((r) => r.length === 32), 'banner is 32x16 dots');
 const nodeMod = require(path.join(ROOT, 'js/devices/dm20/ui.js'));
 ok(nodeMod && typeof nodeMod.drawWall === 'function', 'module.exports under Node');
