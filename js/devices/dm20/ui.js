@@ -27,6 +27,8 @@
   var DM20_READY_MS = 800;
   var DM20_TRAIN_WINDOW_MS = 3000;
   var DM20_CHARGE_MS = 3000;
+  var DM20_CHARGE_HOLD_MS = 750;       // brief post-mash result display before battle (manual p. 16)
+  var DM20_TAG_METER_TIMEOUT_MS = 15000; // manual p. 17: 15s auto-stop at 1 chevron
   /* Official LCD shot step (TRAIN_SHOT_SPEED / battle): 0.012 格/ms, whole dots. */
   var DM20_SHOT_SPEED = 0.012;
   /* Launch shot: 8-dot attack appears 1 dot left of the Digimon (x=16)
@@ -743,13 +745,15 @@
       return;
     }
     var ph = H.charge.phase;
-    var mashing = ph === 'go' || ph === 'meter';
+    var mashing = ph === 'go' || ph === 'meter' || ph === 'hold';
     // Same as wall mash: charge holds idle1 still. Ready keeps idle0.
     blitMon(H.state.mon, fx(16), fy(0), H.MON, mashing ? 'idle1' : 'idle0', false);
     if (H.charge.tag) {
-      if (ph === 'meter') {
+      if (ph === 'ready') {
+        drawBang(fx(8), fy(0));
+      } else if (ph === 'meter') {
         drawMeterStops(H.charge.meterIdx || 0);
-      } else if (ph === 'go') {
+      } else if (ph === 'go' || ph === 'hold') {
         drawMeterStops((H.charge.meter || 1) - 1);
         drawPowerBar(fx(10), H.charge.presses, 12);
       }
@@ -757,7 +761,7 @@
     }
     // Single: the wall-training mash layout without the wall.
     if (ph === 'ready') drawBang(fx(8), fy(0));
-    else if (ph === 'go') drawPowerBar(fx(8), H.charge.presses, 11);
+    else if (ph === 'go' || ph === 'hold') drawPowerBar(fx(8), H.charge.presses, 11);
   }
 
   function drawHpTicks(x, y, hp, maxHp) {
@@ -802,6 +806,56 @@
     H.ctx.restore();
   }
 
+  function drawStar3x3(cx, cy) {
+    H.ctx.fillRect(fx(cx), fy(cy - 1), H.DOT, H.DOT);
+    H.ctx.fillRect(fx(cx - 1), fy(cy), H.DOT, H.DOT);
+    H.ctx.fillRect(fx(cx + 1), fy(cy), H.DOT, H.DOT);
+    H.ctx.fillRect(fx(cx), fy(cy + 1), H.DOT, H.DOT);
+  }
+  function drawBattleSparkles(isTag, hop) {
+    H.ctx.fillStyle = H.INK;
+    if (isTag) {
+      // Tag win: twinkling sparkles in upper corners / top center (Bandai manual p. 18)
+      var pts = hop
+        ? [[1, 1], [15, 2], [16, 2], [30, 1]]
+        : [[2, 2], [15, 1], [16, 1], [29, 2]];
+      for (var i = 0; i < pts.length; i++) {
+        H.ctx.fillRect(fx(pts[i][0]), fy(pts[i][1]), H.DOT, H.DOT);
+      }
+      return;
+    }
+    // Single win: 3x3 twinkle stars + glints on left/right margins (Bandai manual p. 18)
+    if (hop) {
+      drawStar3x3(5, 11);
+      drawStar3x3(26, 11);
+      H.ctx.fillRect(fx(3), fy(3), H.DOT, H.DOT);
+      H.ctx.fillRect(fx(28), fy(3), H.DOT, H.DOT);
+    } else {
+      drawStar3x3(3, 3);
+      drawStar3x3(28, 3);
+      H.ctx.fillRect(fx(5), fy(11), H.DOT, H.DOT);
+      H.ctx.fillRect(fx(26), fy(11), H.DOT, H.DOT);
+    }
+  }
+  function drawBattleGloom(isTag, hop) {
+    H.ctx.fillStyle = H.INK;
+    var dy = hop ? 1 : 0;
+    if (isTag) {
+      H.ctx.fillRect(fx(1), fy(1 + dy), H.DOT, H.DOT);
+      H.ctx.fillRect(fx(2), fy(2 + dy), H.DOT, H.DOT);
+      H.ctx.fillRect(fx(30), fy(1 + dy), H.DOT, H.DOT);
+      H.ctx.fillRect(fx(29), fy(2 + dy), H.DOT, H.DOT);
+      return;
+    }
+    // Single defeat: small gloom/sweat drop marks on left and right margins
+    H.ctx.fillRect(fx(4), fy(2 + dy), H.DOT, H.DOT);
+    H.ctx.fillRect(fx(3), fy(3 + dy), H.DOT, H.DOT);
+    H.ctx.fillRect(fx(4), fy(4 + dy), H.DOT, H.DOT);
+    H.ctx.fillRect(fx(27), fy(2 + dy), H.DOT, H.DOT);
+    H.ctx.fillRect(fx(28), fy(3 + dy), H.DOT, H.DOT);
+    H.ctx.fillRect(fx(27), fy(4 + dy), H.DOT, H.DOT);
+  }
+
   function drawDm20Battle() {
     var self = H.state && H.state.mon;
     var log = H.battleFx.log || [];
@@ -819,11 +873,28 @@
         if (H.battleFx.tag && H.battleFx.partner) {
           blitMon(self, fx(0), fy(0) + dy, H.MON, 'happy', true);
           blitMon(H.battleFx.partner, fx(16), fy(0) + dy, H.MON, 'happy', false);
+          drawBattleSparkles(true, hop);
         } else {
           blitMon(self, fx(8), fy(0) + dy, H.MON, 'happy', false);
+          drawBattleSparkles(false, hop);
+        }
+      } else if (H.battleFx.result === 'draw') {
+        if (H.battleFx.tag && H.battleFx.partner) {
+          blitMon(self, fx(0), fy(0), H.MON, hop ? 'idle1' : 'idle0', true);
+          blitMon(H.battleFx.partner, fx(16), fy(0), H.MON, hop ? 'idle1' : 'idle0', false);
+        } else {
+          blitMon(self, fx(8), fy(0), H.MON, hop ? 'idle1' : 'idle0', false);
         }
       } else {
-        blitMon(self, fx(8), fy(0), H.MON, hop ? 'angry' : 'hurt', false);
+        // Bandai manual p. 18: defeat uses hurt pose (no angry) and Tag defeat shows both partners.
+        if (H.battleFx.tag && H.battleFx.partner) {
+          blitMon(self, fx(0), fy(0), H.MON, 'hurt', true);
+          blitMon(H.battleFx.partner, fx(16), fy(0), H.MON, 'hurt', false);
+          drawBattleGloom(true, hop);
+        } else {
+          blitMon(self, fx(8), fy(0), H.MON, 'hurt', false);
+          drawBattleGloom(false, hop);
+        }
       }
       return;
     }
@@ -831,16 +902,17 @@
     var cur = log[idx];
     var selfAtk = cur.side === 'self';
 
-    /* Tag battle: each team alternates fighter (1st, 3rd, 5th) and partner (2nd, 4th)
-       by that team's own shot count. */
+    /* Bandai manual pp. 16-17: in Tag battle, a team swaps to its partner
+       whenever that team takes damage (hit === true) on a completed turn. */
     var selfMon = self, foeMon = H.battleFx.foe;
     if (H.battleFx.tag) {
-      var selfShots = 0, foeShots = 0;
-      for (var si = 0; si <= idx && si < log.length; si++) {
-        if (log[si].side === 'self') selfShots++; else foeShots++;
+      var selfDmgCount = 0, foeDmgCount = 0;
+      for (var si = 0; si < idx && si < log.length; si++) {
+        if (log[si].side === 'foe' && log[si].hit) selfDmgCount++;
+        if (log[si].side === 'self' && log[si].hit) foeDmgCount++;
       }
-      if (H.battleFx.partner && selfShots > 0 && (selfShots - 1) % 2 === 1) selfMon = H.battleFx.partner;
-      if (H.battleFx.tag && H.battleFx.foePartner && foeShots > 0 && (foeShots - 1) % 2 === 1) foeMon = H.battleFx.foePartner;
+      if (H.battleFx.partner && (selfDmgCount % 2) === 1) selfMon = H.battleFx.partner;
+      if (H.battleFx.tag && H.battleFx.foePartner && (foeDmgCount % 2) === 1) foeMon = H.battleFx.foePartner;
     }
 
     var shooter = selfAtk ? selfMon : foeMon;
@@ -925,7 +997,25 @@
       }
       drawDm20LinkHpBar(prevSegs, postSegs, holdMs);
     } else {
-      blitMon(defMon, fx(defX), fy(0), H.MON, 'idle0', defFlip);
+      // Dodge: defender turns away (or uses back/dodge frame) and leaps over the shot
+      // while the missed projectile flies past the screen edge.
+      var spD = root.SpriteAtlas && root.SpriteAtlas.SPRITES && root.SpriteAtlas.SPRITES[defMon];
+      var hasBackD = !!(spD && spD.frames && spD.frames.back);
+      var hasDodgeD = !!(spD && spD.frames && spD.frames.dodge);
+      var dodgeFr = hasBackD ? 'back' : (hasDodgeD ? 'dodge' : (holdMs < 500 ? 'idle1' : 'idle0'));
+      var dodgeFlip = (hasBackD || hasDodgeD) ? defFlip : !defFlip;
+      var dodgeDy = holdMs < 400 ? -2 * H.DOT : (holdMs < 600 ? -H.DOT : 0);
+      blitMon(defMon, fx(defX), fy(0) + dodgeDy, H.MON, dodgeFr, dodgeFlip);
+      if (holdMs < 400) {
+        var dPast = Math.floor((holdMs / 400) * 24);
+        var pastCol = selfAtk ? (16 - dPast) : (8 + dPast);
+        if (isDouble) {
+          drawDm20BattleShot(shotName, pastCol, 0, !selfAtk);
+          drawDm20BattleShot(shotName, pastCol, 8, !selfAtk);
+        } else {
+          drawDm20BattleShot(shotName, pastCol, 4, !selfAtk);
+        }
+      }
       drawDm20LinkHpBar(prevSegs, prevSegs, -1);
     }
   }
@@ -957,13 +1047,16 @@
 
     var D = H.DOT;
     H.ctx.save();
+    // Hardware sits the bar on rows 12..15 over the feet. Empty interior
+    // cells must be LCD paper (not transparent) so sprite pixels do not show through.
+    H.ctx.fillStyle = H.PAPER || '#c6cbb8';
+    H.ctx.fillRect(fx(1), fy(13), innerCols * D, 2 * D);
+    // 外框（壓在底部 row 12..15）+ 已扣血由左以 INK 填滿
     H.ctx.fillStyle = H.INK;
-    // 外框
     H.ctx.fillRect(fx(0), fy(12), D, 4 * D);
     H.ctx.fillRect(fx(30), fy(12), D, 4 * D);
     H.ctx.fillRect(fx(0), fy(12), 31 * D, D);
     H.ctx.fillRect(fx(0), fy(15), 31 * D, D);
-    // 框內由左填滿
     if (fillCols > 0) H.ctx.fillRect(fx(1), fy(13), fillCols * D, 2 * D);
     H.ctx.restore();
   }
@@ -1297,10 +1390,16 @@
   }
 
   // Key handlers while view === 'charge'.
-  function chargeA(host) { H = host; if (H.charge.on && H.charge.phase === 'go') H.charge.presses++; }
+  function chargeA(host) {
+    H = host;
+    if (!H.charge.on) return;
+    // Bandai manual pp. 16-17: Tag meter stops on A or B; Single mash accepts A from "!" (ready) and go.
+    if (H.charge.tag && H.charge.phase === 'meter') { stopTagMeter(); return; }
+    if (H.charge.phase === 'go' || (!H.charge.tag && H.charge.phase === 'ready')) H.charge.presses++;
+  }
   function chargeB(host) {
     H = host;
-    // Tag battle: B stops the first meter. Single battle ignores B.
+    // Tag battle: A or B stops the first meter. Single battle ignores B.
     if (H.charge.tag && H.charge.phase === 'meter') stopTagMeter();
   }
   function chargeC(host) { H = host; H.charge.on = false; H.setView('play'); }
@@ -1336,22 +1435,35 @@
         H.charge.meterDir = 1;
         H.charge.meterAcc = 0;
         H.charge.meterAt = nowC;
+        H.charge.meterStartAt = nowC;
       }
       if (H.charge.phase === 'meter') {
-        H.charge.meterAcc = (H.charge.meterAcc || 0) + (nowC - (H.charge.meterAt || nowC));
-        H.charge.meterAt = nowC;
-        while (H.charge.meterAcc >= 350) {
-          H.charge.meterAcc -= 350;
-          var mi = H.charge.meterIdx || 0;
-          var md = H.charge.meterDir || 1;
-          mi += md;
-          if (mi >= 3) { mi = 3; md = -1; }
-          if (mi <= 0) { mi = 0; md = 1; }
-          H.charge.meterIdx = mi;
-          H.charge.meterDir = md;
+        if (!H.charge.meterStartAt) H.charge.meterStartAt = nowC;
+        if (nowC - H.charge.meterStartAt >= DM20_TAG_METER_TIMEOUT_MS) {
+          // Bandai manual p. 17: after ~15s, auto-advance with 1 chevron.
+          H.charge.meterIdx = 0;
+          stopTagMeter();
+        } else {
+          H.charge.meterAcc = (H.charge.meterAcc || 0) + (nowC - (H.charge.meterAt || nowC));
+          H.charge.meterAt = nowC;
+          while (H.charge.meterAcc >= 350) {
+            H.charge.meterAcc -= 350;
+            var mi = H.charge.meterIdx || 0;
+            var md = H.charge.meterDir || 1;
+            mi += md;
+            if (mi >= 3) { mi = 3; md = -1; }
+            if (mi <= 0) { mi = 0; md = 1; }
+            H.charge.meterIdx = mi;
+            H.charge.meterDir = md;
+          }
         }
       }
-      if (H.charge.phase === 'go' && nowC >= H.charge.endAt) finishCharge();
+      if (H.charge.phase === 'go' && nowC >= H.charge.endAt) {
+        H.charge.phase = 'hold';
+        H.charge.holdUntil = nowC + DM20_CHARGE_HOLD_MS;
+      } else if (H.charge.phase === 'hold' && nowC >= (H.charge.holdUntil || 0)) {
+        finishCharge();
+      }
     }
   }
 
@@ -1359,6 +1471,8 @@
     READY_MS: DM20_READY_MS,
     TRAIN_WINDOW_MS: DM20_TRAIN_WINDOW_MS,
     CHARGE_MS: DM20_CHARGE_MS,
+    CHARGE_HOLD_MS: DM20_CHARGE_HOLD_MS,
+    TAG_METER_TIMEOUT_MS: DM20_TAG_METER_TIMEOUT_MS,
     RESULT_MS: DM20_RESULT_MS,
     TAG_RESULT_MS: DM20_TAG_RESULT_MS,
     TAG_INTRO_MS: DM20_TAG_INTRO_MS,

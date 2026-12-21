@@ -89,10 +89,11 @@ for (let i = 0; i < log.length; i++) {
     eq(items.map((s) => s.n), want, '5: step ' + i + ' ' + cur.rank + ' draws by rank');
   }
 }
-eq(shownAttackers[0], 'greymon', '2: your 1st shot: fighter');
-eq(shownAttackers[2], 'garurumon', '2: your 2nd shot: partner');
-eq(shownAttackers[1], 'devimon', '2: foe 1st shot: foe fighter');
-eq(shownAttackers[3], 'meramon', '2: foe 2nd shot: foe partner');
+eq(shownAttackers[0], 'greymon', '2: step 0: your fighter leads');
+eq(shownAttackers[1], 'meramon', '2: step 1: foe took damage on step 0 -> foe partner swaps in');
+eq(shownAttackers[2], 'garurumon', '2: step 2: self took damage on step 1 -> your partner swaps in');
+eq(shownAttackers[3], 'devimon', '2: step 3: foe took damage on step 2 -> foe fighter swaps back');
+eq(shownAttackers[4], 'garurumon', '2: step 4: self dodged step 3 -> your partner stays on field');
 {
   const h = host({ battleFx: { ms: 250, tag: false, log: [{ side: 'self', dmg: 4, hit: true, selfHp: 10, foeHp: 6 }], hpMax: 10, foe: 'devimon', result: 'win' } });
   h.ctx.moveTo = () => {}; h.ctx.lineTo = () => {}; h.ctx.closePath = () => {}; h.ctx.fill = () => {}; h.ctx.stroke = () => {};

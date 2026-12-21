@@ -4286,6 +4286,7 @@
       get ITEM() { return ITEM; },
       get MON() { return MON; },
       get INK() { return INK; },
+      get PAPER() { return PAPER; },
       get EMO20_MS() { return EMO20_MS; },
       get state() { return state; },
       get train() { return train; },
@@ -5107,35 +5108,28 @@
       : Math.max(0, Math.round((16 - wDots) / 2));
     blitMon(mon, fx(x), fy(topRow || 0), MON, 'idle0', false);
   }
-  // なかま written top-to-bottom in the left margin (cols ~1..6), using the
-  // existing kana glyphs at half size (hardware glyphs there are ~3 dots tall).
+  // なかま written top-to-bottom in the left margin (cols 1..6, rows 0..15)
+  // on the strict 32x16 integer LCD dot grid (no sub-pixel scaling).
+  var DM20_NAKAMA_ROWS = [
+    '.1....', // な (rows 0..4)
+    '111.1.',
+    '.1...1',
+    '.1.11.',
+    '1..1.1',
+    '......', // gap (row 5)
+    '.1..1.', // か (rows 6..9)
+    '111..1',
+    '.1.1.1',
+    '1.11..',
+    '......', // gap (row 10)
+    '11111.', // ま (rows 11..15)
+    '..1...',
+    '11111.',
+    '..1...',
+    '.1111.'
+  ];
   function dm20ColoPartnerLabel() {
-    var K = kanaApi();
-    var word = 'なかま';
-    // v254: on the hardware the なかま glyphs are wide and short, about 4.5
-    // dots wide and 3 dots tall, な spanning rows ~4.25..7.1 from col ~1.7
-    // (RcOqqEzddz8 ~9.3-10.5 s). The existing 5x7 glyphs are drawn with a
-    // separate horizontal and vertical scale so each glyph is ~4.5 x 3 dots.
-    var GW = 4.5;
-    var GH = 3.0;
-    var x0 = 1.7;
-    var tops = [4.25, 4.25 + 4.4, 4.25 + 8.8];
-    ctx.fillStyle = INK;
-    for (var i = 0; i < word.length; i++) {
-      var g = K.GLYPHS && K.GLYPHS[word.charAt(i)];
-      if (!g) continue;
-      var top = tops[i];
-      for (var r = 0; r < g.h; r++) {
-        var ya = Math.round(fy(top) + r * GH * DOT / g.h);
-        var yb = Math.round(fy(top) + (r + 1) * GH * DOT / g.h);
-        for (var c = 0; c < g.w; c++) {
-          if (g.rows[r].charAt(c) !== '1') continue;
-          var xa = Math.round(fx(x0) + c * GW * DOT / g.w);
-          var xb = Math.round(fx(x0) + (c + 1) * GW * DOT / g.w);
-          ctx.fillRect(xa, ya, xb - xa, yb - ya);
-        }
-      }
-    }
+    drawDots(DM20_NAKAMA_ROWS, 1, 0);
   }
   function drawDm20Colo() {
     lcdBg();
@@ -5236,6 +5230,7 @@
     toast((dm20ColoKind === 'tag' ? 'TAG' : 'SINGLE') + ' 第 ' + info.round + ' 輪');
     view = 'play';
     cpuBattle(dm20ColoKind === 'tag');
+    // Real JP & EN Ver.20th hardware shows the BATTLE banner right before "!" charge.
     if (view === 'charge' && charge && charge.on) {
       var bannerMs = 1000;
       charge.bannerUntil = Date.now() + bannerMs;

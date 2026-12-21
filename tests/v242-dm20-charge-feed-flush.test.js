@@ -78,7 +78,7 @@ for (let idx = 0; idx < 4; idx++) {
   eq(mons(h).map((m) => [m.id, m.x]), [['greymon', 16]], 'v251 hardware-aligned battle puts your attacker on the right (x=16)');
 }
 const dm20src = fs.readFileSync(path.join(root, 'js/devices/dm20/ui.js'), 'utf8');
-ok(!/selfHits % 2|foeHits % 2/.test(dm20src), 'no "switch only on hit" rule');
+ok(/selfDmgCount/.test(dm20src) && /foeDmgCount/.test(dm20src), 'official Bandai Tag rule: swap partner on taking damage (hit === true)');
 ok(!/DM20_CRIT_WAVE/.test(dm20src), 'Critical art left as it was');
 ok(!/meter: 3, presses: 11/.test(fs.readFileSync(path.join(root, 'js/devices/dm20/battle.js'), 'utf8')), 'no invented (3,11) tag row');
 
