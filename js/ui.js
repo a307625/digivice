@@ -5527,7 +5527,7 @@
     battleFx.active = false;
     battleOverToPlay();
     if (typeof dm20ColoAfterFight === 'function' && dm20ColoAfterFight()) return;
-    if (!is1997Brick()) {
+    if (!is1997Brick() && battleFx.result !== 'draw') {
       playPose(battleFx.result === 'win' ? 'happy' : 'angry', 2000, 'battle');
     }
   }

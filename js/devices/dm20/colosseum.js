@@ -23,7 +23,31 @@
     { stage: 'mega', from: 76, to: 95 },
     { stage: 'super', from: 96, to: 100 }
   ];
-  /* Boss order for the last five rounds (weakest-looking first, Omegamon last). */
+  /* Official Ver.20th Single Colosseum 100-round fixed opponent table
+     (Humulos Digimon Original / DM20 Colosseum Battles, Rounds 1–100). */
+  var SINGLE_ROSTER = [
+    'kunemon', 'palmon', 'betamon', 'patamon', 'plotmon',
+    'elecmon', 'piyomon', 'gizamon', 'gabumon', 'gazimon',
+    'agumon', 'numemon', 'vegimon', 'sukamon', 'nanimon',
+    'raremon', 'birdramon', 'shellmon', 'flymon', 'airdramon',
+    'coelamon', 'coronamon', 'lunamon', 'seadramon', 'whamon',
+    'drimogemon', 'mojyamon', 'deltamon', 'yukidarumon', 'bakemon',
+    'meramon', 'kuwagamon', 'tuskmon', 'unimon', 'devidramon',
+    'devimon', 'monochromon', 'darktyranomon', 'hackmon', 'dracomon',
+    'ogremon', 'leomon', 'dorumon', 'zubamon', 'kabuterimon',
+    'angemon', 'giromon', 'nanomon', 'tyranomon', 'garurumon',
+    'centalmon', 'cockatrimon', 'cyclomon', 'mamemon', 'metalmamemon',
+    'piccolomon', 'meicoomon', 'vademon', 'etemon', 'baohackmon',
+    'monzaemon', 'digitamamon', 'extyranomon', 'megadramon', 'metaltyranomon',
+    'wingdramon', 'groundramon', 'pinochimon', 'doruguremon', 'skullmammon',
+    'kingetemon', 'magnamon', 'saviorhackmon', 'banchomamemon', 'meicrackmon',
+    'wargreymon', 'metalgarurumon', 'mugendramon', 'aegisdramon', 'slayerdramon',
+    'breakdramon', 'duramon', 'dukemon', 'sleipmon', 'duftmon',
+    'blitzgreymon', 'cresgarurumon', 'lordknightmon', 'ulforcevdramon', 'alphamon',
+    'murmukusmon', 'deathmon', 'leviamon', 'barbamon', 'lilithmon',
+    'beelzebumon', 'belialvamdemon', 'belphemon_rm', 'demon', 'lucemon_fm'
+  ];
+  /* Boss order for Tag rounds 96–100. */
   var SUPER_ORDER = ['lasttyranomon', 'examon', 'gracenovamon', 'omegamon_alters', 'omegamon'];
 
   function evoData() {
@@ -57,11 +81,11 @@
     var M = monsters(), out = [], k;
     if (stage === 'super') {
       for (var i = 0; i < SUPER_ORDER.length; i++) if (M[SUPER_ORDER[i]]) out.push(SUPER_ORDER[i]);
-      for (k in M) if (M[k].stage === 'super' && out.indexOf(k) < 0) out.push(k);
+      for (k in M) if (M[k].stage === 'super' && !M[k].enemyOnly && out.indexOf(k) < 0) out.push(k);
       return out;
     }
     var order = [];
-    for (k in M) if (M[k].stage === stage && M[k].canBattle !== false) order.push(k);
+    for (k in M) if (M[k].stage === stage && M[k].canBattle !== false && !M[k].enemyOnly) order.push(k);
     var idx = {};
     for (var j = 0; j < order.length; j++) idx[order[j]] = j;
     order.sort(function (a, b) {
@@ -70,7 +94,35 @@
     });
     return order;
   }
+  function singleCpuPresses(round) {
+    if (round >= 72) return 10;
+    if (round >= 47) return 8;
+    if (round >= 12) return 5;
+    return 3;
+  }
+  function buildSingleTable() {
+    var out = [], i, foe, round;
+    for (i = 0; i < SINGLE_ROSTER.length; i++) {
+      round = i + 1;
+      foe = SINGLE_ROSTER[i];
+      out.push({
+        round: round,
+        kind: 'single',
+        tier: stageOf(foe) || 'mega',
+        foe: foe,
+        partner: null,
+        foeExtra: {
+          strength: 0,
+          presses: singleCpuPresses(round),
+          hunger: 4,
+          weight: 30
+        }
+      });
+    }
+    return out;
+  }
   function buildTable(kind) {
+    if (kind === 'single') return buildSingleTable();
     var out = [];
     for (var t = 0; t < TIERS.length; t++) {
       var tier = TIERS[t];
@@ -310,6 +362,7 @@
     ROUNDS: ROUNDS,
     CAP: CAP,
     TIERS: TIERS,
+    SINGLE_ROSTER: SINGLE_ROSTER,
     ALBUM_TABS: ALBUM_TABS,
     DEFAULT_TAMER: DEFAULT_TAMER,
     DEVICE_KEYS: DEVICE_KEYS,

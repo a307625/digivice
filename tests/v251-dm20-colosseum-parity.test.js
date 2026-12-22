@@ -259,5 +259,36 @@ ok(outCols.size >= 10, 'outgoing shot steps dot-by-dot across >=10 distinct inte
   ok(!/4\.5|4\.25|1\.7/.test(nakamaSrc), 'dm20ColoPartnerLabel has no fractional dot coordinates');
 }
 
+// 9. Official Ver.20th Single Colosseum: 5-round KO, 6th tie-breaker round + draw, explicit single shot ranks
+{
+  global.EvolutionData = require(path.join(root, 'js/evolution-data.js'));
+  const B = require(path.join(root, 'js/battle.js'));
+  const alwaysHit = () => 0;
+  const alwaysMiss = () => 0.9999;
+
+  // 9a. 11 presses + max Strength knocks out 10 HP foe cleanly (0 HP KO, not stuck at 2 HP!)
+  const ko = B.resolveDm20('greymon', 'kunemon', 1, { presses: 11, strength: 4, hunger: 4, weight: 30, rng: alwaysHit }, { presses: 3, strength: 0 });
+  eq(ko.result, 'win', 'single 11-press + max Str KOs 10 HP foe');
+  eq(ko.foeHp, 0, 'single KO reduces foeHp to 0');
+  ok(ko.log.every((e) => typeof e.rank === 'string'), 'every single battle log entry carries explicit rank');
+
+  // 9b. Tied after 5 rounds -> plays 6th tie-breaker round; still tied -> draw (Bandai manual)
+  const drawRes = B.resolveDm20('agumon', 'agumon', 1, { presses: 5, strength: 0, hunger: 4, weight: 30, rng: alwaysMiss }, { presses: 5, strength: 0 });
+  eq(drawRes.result, 'draw', 'all misses across 5 + 6th tie-breaker round ends in draw');
+  eq(drawRes.log.length, 12, 'tied after 5 rounds (10 shots) plays 6th round (2 more shots = 12 total)');
+
+  // 9c. Double Weak (dmg=2, rank='doubleWeak') draws TWO weak projectiles at y=0 and y=8
+  const hDw = host({ battleFx: { ms: 200, tag: false, log: [{ side: 'self', dmg: 2, rank: 'doubleWeak', hit: true, selfHp: 10, foeHp: 8 }], hpMax: 10, foe: 'devimon', result: 'win' } });
+  UI.drawBattle(hDw);
+  const dwShots = hDw.calls.filter((c) => c.k === 'item');
+  eq(dwShots.map((s) => [s.n, s.y]), [['atk_weak', 0], ['atk_weak', 8]], 'doubleWeak renders two weak shots at y=0 and y=8');
+
+  // 9d. Strong + max Str (dmg=3, rank='strong') still draws ONE strong projectile at y=4 (not misread as double!)
+  const hSt = host({ battleFx: { ms: 200, tag: false, log: [{ side: 'self', dmg: 3, rank: 'strong', hit: true, selfHp: 10, foeHp: 7 }], hpMax: 10, foe: 'devimon', result: 'win' } });
+  UI.drawBattle(hSt);
+  const stShots = hSt.calls.filter((c) => c.k === 'item');
+  eq(stShots.map((s) => [s.n, s.y]), [['atk_strong', 4]], 'strong with +1 Str (dmg=3) still renders one strong shot at y=4');
+}
+
 console.log(pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

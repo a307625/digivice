@@ -60,15 +60,26 @@ console.log('1) Colosseum round tables');
       prevRank = rk;
     });
     ok(allOk, k + ': every round 1..100 uses a species in EvolutionData and SpriteAtlas');
-    ok(monotone, k + ': stage never drops as rounds go up');
-    eq(M[T[k][0].foe].stage, 'rookie', k + ' R1 rookie');
-    eq(M[T[k][14].foe].stage, 'rookie', k + ' R15 rookie');
-    eq(M[T[k][15].foe].stage, 'champion', k + ' R16 champion');
-    eq(M[T[k][44].foe].stage, 'champion', k + ' R45 champion');
-    eq(M[T[k][45].foe].stage, 'ultimate', k + ' R46 ultimate');
-    eq(M[T[k][75].foe].stage, 'mega', k + ' R76 mega');
-    eq(M[T[k][95].foe].stage, 'super', k + ' R96 super');
-    eq(T[k][99].foe, 'omegamon', k + ' R100 boss is Omegamon');
+    if (k === 'single') {
+      // Official Ver.20th Single Colosseum fixed 100-round roster (Humulos)
+      eq(T.single[0].foe, 'kunemon', 'single R1 is Kunemon');
+      eq(T.single[49].foe, 'garurumon', 'single R50 is Garurumon');
+      eq(T.single[71].foe, 'magnamon', 'single R72 is Magnamon');
+      eq(T.single[82].foe, 'dukemon', 'single R83 is Dukemon');
+      eq(T.single[89].foe, 'alphamon', 'single R90 is Alphamon');
+      eq(T.single[99].foe, 'lucemon_fm', 'single R100 boss is Lucemon: Falldown Mode');
+      eq(T.single[0].foeExtra.strength, 0, 'single CPU uses official base power without extra strength inflation');
+    } else {
+      ok(monotone, k + ': stage never drops as rounds go up');
+      eq(M[T[k][0].foe].stage, 'rookie', k + ' R1 rookie');
+      eq(M[T[k][14].foe].stage, 'rookie', k + ' R15 rookie');
+      eq(M[T[k][15].foe].stage, 'champion', k + ' R16 champion');
+      eq(M[T[k][44].foe].stage, 'champion', k + ' R45 champion');
+      eq(M[T[k][45].foe].stage, 'ultimate', k + ' R46 ultimate');
+      eq(M[T[k][75].foe].stage, 'mega', k + ' R76 mega');
+      eq(M[T[k][95].foe].stage, 'super', k + ' R96 super');
+      eq(T[k][99].foe, 'omegamon', k + ' R100 boss is Omegamon');
+    }
     ok(T[k][99].foeExtra.presses >= T[k][0].foeExtra.presses, k + ': foe mash grows');
   });
 }

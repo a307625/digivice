@@ -76,12 +76,12 @@ console.log('3b) DM20 single fight uses HP, mash damage, and power');
 {
   const always = function () { return 0; };
   const pat = B.dm20SinglePattern;
-  eq(JSON.stringify(pat(0).shots), JSON.stringify([1]), '0 presses: 1pt weak');
-  eq(JSON.stringify(pat(3).shots), JSON.stringify([2]), '3 presses: 2pt strong');
-  eq(JSON.stringify(pat(5).shots), JSON.stringify([1, 2]), '5 presses: 3pt double weak');
-  eq(JSON.stringify(pat(8).shots), JSON.stringify([2, 2]), '8 presses: 4pt double strong');
+  eq(JSON.stringify(pat(0).shots), JSON.stringify([1, 1, 1, 1, 2]), '0 presses: 5-shot weak sequence');
+  eq(JSON.stringify(pat(3).shots), JSON.stringify([2, 1, 2, 1, 2]), '3 presses: 5-shot strong sequence');
+  eq(JSON.stringify(pat(5).shots), JSON.stringify([2, 2, 1, 2, 2]), '5 presses: 5-shot double weak sequence');
+  eq(JSON.stringify(pat(8).shots), JSON.stringify([3, 2, 3, 2, 3]), '8 presses: 5-shot double strong sequence');
   eq(pat(10).firstMiss, true, '10 presses: critical, first shot may miss (Wikimon)');
-  eq(JSON.stringify(pat(11).shots), JSON.stringify([4, 2]), '11 presses: first hit is the 4pt shot');
+  eq(JSON.stringify(pat(11).shots), JSON.stringify([4, 3, 2, 3, 4]), '11 presses: 5-shot critical sequence with 4pt first hit');
   const core = global.EvolutionData.MONSTERS.coredramon_blue;
   eq(B.dm20BattlePower(core, { strength: 4, hunger: 4, weight: 30, foeAttr: 'virus' }), 80 + 16 + 32,
     'Coredramon 80 + full Strength 16 + vaccine vs virus 32');
