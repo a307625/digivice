@@ -5795,10 +5795,11 @@
     // Solo 1997 / DM20 Colosseum battle: only the result screen (after shots finish).
     if (view === 'battle' && battleFx && battleFx.active) {
       if (fam === 'dm20' && battleFx.log) {
-        var dmStepMs = (typeof dm20Ui === 'function' && dm20Ui() && dm20Ui().BATTLE_STEP_MS) ? dm20Ui().BATTLE_STEP_MS : 3600;
+        var dmUiSkip = (typeof dm20Ui === 'function') ? dm20Ui() : null;
+        var dmStepsTotal = (dmUiSkip && dmUiSkip.battleStepsMs) ? dmUiSkip.battleStepsMs(battleFx) : battleFx.log.length * 3600;
         var bMs = (typeof battleFx.ms === 'number') ? battleFx.ms
           : (battleFx.at ? Math.max(0, Date.now() - battleFx.at) : (battleFx.t || 0) * 500);
-        if (bMs >= battleFx.log.length * dmStepMs) {
+        if (bMs >= dmStepsTotal) {
           finishBattleFx();
           poseFx = { name: null, until: 0, extra: null };
           sel = -1;
@@ -6147,12 +6148,12 @@
         var battleEnd = 8;
         if (currentDevice().family === 'dm20' && battleFx.log) {
           var dmU = dm20Ui();
-          var dmStep = (dmU && dmU.BATTLE_STEP_MS) ? dmU.BATTLE_STEP_MS : 3600;
+          var dmSteps = (dmU && dmU.battleStepsMs) ? dmU.battleStepsMs(battleFx) : battleFx.log.length * 3600;
           var dmEnd = (dmU && dmU.battleEndMs) ? dmU.battleEndMs(battleFx) : 4000;
           if (battleFx.at) {
-            if (Date.now() - battleFx.at >= battleFx.log.length * dmStep + dmEnd) finishBattleFx();
+            if (Date.now() - battleFx.at >= dmSteps + dmEnd) finishBattleFx();
           } else {
-            battleEnd = Math.ceil((battleFx.log.length * dmStep + dmEnd) / 500);
+            battleEnd = Math.ceil((dmSteps + dmEnd) / 500);
             if (battleFx.t > battleEnd) finishBattleFx();
           }
         } else {

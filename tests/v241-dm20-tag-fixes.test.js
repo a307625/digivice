@@ -76,8 +76,11 @@ const log = [
   { side: 'self', dmg: 8, hit: true, selfHp: 28, foeHp: 0, rank: 'doubleWeak' }
 ];
 const shownAttackers = [];
+const baseTagBfx = { tag: true, log, hpMax: 30, foe: 'devimon', partner: 'garurumon', foePartner: 'meramon', result: 'win' };
+let turnStart = 0;
 for (let i = 0; i < log.length; i++) {
-  const h = host({ battleFx: { ms: i * STEP_MS + SHOT_OFF, tag: true, log, hpMax: 30, foe: 'devimon', partner: 'garurumon', foePartner: 'meramon', result: 'win' } });
+  const swapOff = UI.turnHasTagSwap(baseTagBfx, i) ? UI.BATTLE_SWAP_MS : 0;
+  const h = host({ battleFx: Object.assign({ ms: turnStart + swapOff + SHOT_OFF }, baseTagBfx) });
   h.ctx.moveTo = () => {}; h.ctx.lineTo = () => {}; h.ctx.closePath = () => {}; h.ctx.fill = () => {}; h.ctx.stroke = () => {};
   UI.drawBattle(h);
   const ms = mons(h);
@@ -90,6 +93,7 @@ for (let i = 0; i < log.length; i++) {
     const want = { weak: ['atk_weak'], strong: ['atk_strong'], doubleWeak: ['atk_weak', 'atk_weak'], doubleStrong: ['atk_strong', 'atk_strong'], critical: ['atk_strong', 'atk_strong'] }[cur.rank];
     eq(items.map((s) => s.n), want, '5: step ' + i + ' ' + cur.rank + ' draws by rank');
   }
+  turnStart += UI.battleTurnDurationMs(baseTagBfx, i);
 }
 eq(shownAttackers[0], 'greymon', '2: step 0: your fighter leads');
 eq(shownAttackers[1], 'meramon', '2: step 1: foe took damage on step 0 -> foe partner swaps in');

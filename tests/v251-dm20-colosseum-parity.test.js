@@ -80,20 +80,21 @@ const STEP = UI.BATTLE_STEP_MS;
 const LAUNCH = UI.BATTLE_LAUNCH_MS;
 const IN_START = LAUNCH + UI.BATTLE_SHOT_MS;
 const HIT_START = IN_START + UI.BATTLE_IN_MS;
+const DODGE_START = IN_START + UI.BATTLE_IN_DODGE_MS;
 
-// 4. Launch wind-up (0..599 ms) + Outgoing shot movement (600..1399 ms, 16 integer LCD dots @ 50 ms/dot = 0.020 dot/ms)
+// 4. 6-step Attack wind-up in idle1 (+1,-1 -> +2,-2 -> +3,-1 -> +4,0 -> +3,0 -> +2,0) + Outgoing shot (16 dots @ 50 ms/dot)
 const log = [
   { side: 'self', dmg: 2, hit: true, selfHp: 10, foeHp: 8 },
   { side: 'foe', dmg: 2, hit: false, selfHp: 10, foeHp: 8 }
 ];
 {
-  const hw = host({ battleFx: { ms: 450, tag: false, log, hpMax: 10, foe: 'devimon', result: 'win' } });
-  UI.drawBattle(hw);
-  eq(hw.calls.filter((c) => c.k === 'mon').map((m) => [m.id, m.x, m.fr]), [['greymon', 20, 'idle1']], 'wind-up recoils self attacker 4 dots right');
-  const hs = host({ battleFx: { ms: STEP + 175, tag: false, log, hpMax: 10, foe: 'devimon', result: 'win' } });
-  UI.drawBattle(hs);
-  const fm = hs.calls.filter((c) => c.k === 'mon')[0];
-  ok(fm && fm.id === 'devimon' && fm.x < 0 && fm.x > -16, 'step > 0 slides foe attacker in from left edge');
+  const expectedWindup = [[17, -1], [18, -2], [19, -1], [20, 0], [19, 0], [18, 0]];
+  expectedWindup.forEach(([ex, ey], wi) => {
+    const hw = host({ battleFx: { ms: wi * UI.BATTLE_WINDUP_STEP_MS + 50, tag: false, log, hpMax: 10, foe: 'devimon', result: 'win' } });
+    UI.drawBattle(hw);
+    eq(hw.calls.filter((c) => c.k === 'mon').map((m) => [m.id, m.x, m.y, m.fr]), [['greymon', ex, ey, 'idle1']],
+      'attack wind-up step ' + wi + ': (' + ex + ',' + ey + ') in idle1');
+  });
 }
 const outCols = new Set();
 for (let ms = LAUNCH; ms < IN_START; ms += 50) {
@@ -106,12 +107,12 @@ for (let ms = LAUNCH; ms < IN_START; ms += 50) {
 }
 eq(outCols.size, 16, 'outgoing shot steps dot-by-dot across all 16 integer LCD columns in 800 ms (50 ms/dot)');
 
-// 5. Incoming phase (1400..2199 ms): defender on left (x=0), incoming shot from right at y=0, bottom HP bar ALWAYS shown
+// 5. Incoming phase (1400..2199 ms): defender crouches in idle1 on left (x=0), incoming shot from right at y=0, bottom HP bar ALWAYS shown
 {
   const h = host({ battleFx: { ms: IN_START + 400, tag: false, log, hpMax: 10, foe: 'devimon', result: 'win' } });
   UI.drawBattle(h);
   const ms = h.calls.filter((c) => c.k === 'mon');
-  eq(ms.map((m) => [m.id, m.x, m.flip]), [['devimon', 0, true]], 'incoming: foe on left facing right');
+  eq(ms.map((m) => [m.id, m.x, m.fr, m.flip]), [['devimon', 0, 'idle1', true]], 'incoming: foe on left crouches in idle1 facing right');
   const shots = h.calls.filter((c) => c.k === 'item');
   ok(shots.length === 1 && Number.isInteger(shots[0].x) && shots[0].y === 0, 'incoming single shot on integer LCD dot at y=0');
   ok(h.getHpFills() > 0, 'incoming shows bottom HP bar throughout');
@@ -147,28 +148,39 @@ eq(outCols.size, 16, 'outgoing shot steps dot-by-dot across all 16 integer LCD c
   ok(hBurst.calls.some((c) => c.k === 'item' && c.n === 'hit' && c.x === 0 && c.y === 0), 'tag impact beat 1 draws 16x16 hit burst covering defender');
   eq(hBurst.calls.filter((c) => c.k === 'mon').length, 0, 'tag impact beat 1 hides defender');
 
-  // Blank clear transition (3400..3599 ms)
-  const hClear = host({ battleFx: { ms: HIT_START + UI.BATTLE_HIT_MS + 100, tag: false, log, hpMax: 10, foe: 'devimon', result: 'win' } });
-  UI.drawBattle(hClear);
-  eq(hClear.calls.length, 0, 'clear sub-phase leaves LCD blank before next slide-in');
+  // Post-hit transition (3400..3599 ms):
+  // - Single non-KO hit: HP bar disappears, defender stays in place in idle1 ready for Attack flow
+  // - Tag hit: blank clear before swap
+  const hSinglePostHit = host({ battleFx: { ms: HIT_START + UI.BATTLE_HIT_MS + 100, tag: false, log, hpMax: 10, foe: 'devimon', result: 'win' } });
+  UI.drawBattle(hSinglePostHit);
+  eq(hSinglePostHit.calls.filter((c) => c.k === 'mon').map((m) => [m.id, m.x, m.fr, m.flip]), [['devimon', 0, 'idle1', true]],
+    'single post-hit: defender stays in place in idle1 ready for attack flow');
+  eq(hSinglePostHit.getHpFills(), 0, 'single post-hit: HP bar disappears before attack flow');
+
+  const hTagClear = host({ battleFx: { ms: HIT_START + UI.BATTLE_HIT_MS + 100, tag: true, log, hpMax: 30, foe: 'devimon', partner: 'garurumon', foePartner: 'meramon', result: 'win' } });
+  UI.drawBattle(hTagClear);
+  eq(hTagClear.calls.length, 0, 'tag post-hit clear sub-phase leaves LCD blank before swap');
 }
 
 // 7. Win celebration: Single centered at x=8 + 4 corner suns; Tag 3-stage (Fighter 1 solo -> Partner solo -> Pair + center suns)
 {
-  const overBase = log.length * STEP;
-  const hs = host({ battleFx: { ms: overBase + 600, tag: false, log, hpMax: 10, foe: 'devimon', result: 'win' } });
+  const singleBfx = { tag: false, log, hpMax: 10, foe: 'devimon', result: 'win' };
+  const overSingle = UI.battleStepsMs(singleBfx);
+  const hs = host({ battleFx: Object.assign({ ms: overSingle + 600 }, singleBfx) });
   UI.drawBattle(hs);
   eq(hs.calls.filter((c) => c.k === 'mon').map((m) => [m.id, m.x, m.fr]), [['greymon', 8, 'happy']], 'single win centered at x=8 on happy beat');
 
-  const ht1 = host({ battleFx: { ms: overBase + 600, tag: true, log, hpMax: 30, foe: 'devimon', partner: 'garurumon', foePartner: 'meramon', result: 'win' } });
+  const tagWinBfx = { tag: true, log, hpMax: 30, foe: 'devimon', partner: 'garurumon', foePartner: 'meramon', result: 'win' };
+  const overTag = UI.battleStepsMs(tagWinBfx);
+  const ht1 = host({ battleFx: Object.assign({ ms: overTag + 600 }, tagWinBfx) });
   UI.drawBattle(ht1);
   eq(ht1.calls.filter((c) => c.k === 'mon').map((m) => [m.id, m.x, m.fr]), [['greymon', 8, 'happy']], 'tag win stage 1 (0..1s): Fighter 1 solo centered');
 
-  const ht2 = host({ battleFx: { ms: overBase + 1600, tag: true, log, hpMax: 30, foe: 'devimon', partner: 'garurumon', foePartner: 'meramon', result: 'win' } });
+  const ht2 = host({ battleFx: Object.assign({ ms: overTag + 1600 }, tagWinBfx) });
   UI.drawBattle(ht2);
   eq(ht2.calls.filter((c) => c.k === 'mon').map((m) => [m.id, m.x, m.fr]), [['garurumon', 8, 'happy']], 'tag win stage 2 (1..2s): Partner solo centered');
 
-  const ht3 = host({ battleFx: { ms: overBase + 2600, tag: true, log, hpMax: 30, foe: 'devimon', partner: 'garurumon', foePartner: 'meramon', result: 'win' } });
+  const ht3 = host({ battleFx: Object.assign({ ms: overTag + 2600 }, tagWinBfx) });
   UI.drawBattle(ht3);
   eq(ht3.calls.filter((c) => c.k === 'mon').map((m) => [m.id, m.x, m.fr]), [['greymon', 0, 'happy'], ['garurumon', 16, 'happy']], 'tag win stage 3 (2..4s): both partners side-by-side happy');
   ok(ht3.calls.filter((c) => c.k === 'rect').length >= 20, 'tag win stage 3 draws stacked center suns');
@@ -184,23 +196,63 @@ eq(outCols.size, 16, 'outgoing shot steps dot-by-dot across all 16 integer LCD c
     'Colosseum dm20ColoGo sets enemy/self intro, BATTLE banner, and post-banner step');
 }
 
-// 8g. Real-hardware Dodge animation (Single 0:13.1/0:28.5 & Tag 1:57-2:00: jump back +8 dots facing forward, then jump forward back to home)
+// 8g. Exact Dodge flow: triggered 2 dots before impact -> 4-step jump back in idle1 (+1,-1 -> +2,-2 -> +3,-1 -> +4,0) -> 4-step walk forward alternating idle0/idle1
 {
-  const dodgeBase = STEP + HIT_START;
-  const hdBack = host({ battleFx: { ms: dodgeBase + 450, tag: false, log, hpMax: 10, foe: 'devimon', result: 'win' } });
-  UI.drawBattle(hdBack);
-  const mb = hdBack.calls.filter((c) => c.k === 'mon');
-  eq(mb.length, 1, 'dodge draws defender');
-  eq([mb[0].x, mb[0].flip], [24, false], 'dodge: self jumps back 8 dots (x=24) still facing forward (no flip)');
-  ok(hdBack.getHpFills() > 0, 'dodge: bottom HP bar still drawn');
+  // Shot stops 2 dots before self (x=16 -> shot col 6, right edge 14 -> cols 14..15 empty)
+  const hStop = host({ battleFx: { ms: STEP + DODGE_START - 20, tag: false, log, hpMax: 10, foe: 'devimon', result: 'win' } });
+  UI.drawBattle(hStop);
+  eq(hStop.calls.filter((c) => c.k === 'item')[0].x, 6, 'dodge incoming shot stops at col 6 (2 dots in front of self at x=16)');
 
-  const hdRet = host({ battleFx: { ms: dodgeBase + 1050, tag: false, log, hpMax: 10, foe: 'devimon', result: 'win' } });
-  UI.drawBattle(hdRet);
-  const mr = hdRet.calls.filter((c) => c.k === 'mon');
-  eq([mr[0].x, mr[0].y, mr[0].flip], [16, 0, false], 'dodge: defender jumps forward back to home (x=16)');
+  const dodgeBase = STEP + DODGE_START;
+  const dodgeExpected = [
+    [60,  17, -1, 'idle1', true],
+    [190, 18, -2, 'idle1', true],
+    [320, 19, -1, 'idle1', true],
+    [500, 20,  0, 'idle1', true],
+    [770, 19,  0, 'idle0', false],
+    [920, 18,  0, 'idle1', false],
+    [1070, 17, 0, 'idle0', false],
+    [1220, 16, 0, 'idle1', false]
+  ];
+  dodgeExpected.forEach(([dt, ex, ey, efr, wantHp]) => {
+    const hd = host({ battleFx: { ms: dodgeBase + dt, tag: false, log, hpMax: 10, foe: 'devimon', result: 'win' } });
+    UI.drawBattle(hd);
+    const m = hd.calls.filter((c) => c.k === 'mon')[0];
+    eq([m.x, m.y, m.fr, m.flip], [ex, ey, efr, false], 'dodge +' + dt + 'ms: (' + ex + ',' + ey + ',' + efr + ') facing forward');
+    eq(hd.getHpFills() > 0, wantHp, 'dodge +' + dt + 'ms HP bar visibility');
+  });
 }
 
-// 8h. HP bar styles: Single = 10-box gridded (cols 0..30, 11 dividers); Tag = smooth 32-col (cols 0..31, 30 inner cols)
+// 8i. Tag partner swap animation: old slides back off screen (idle1) -> new partner 2 dots idle0 -> 4 dots idle1 -> 3 hops (+2,-2 / +2,0) to homeX
+{
+  const swapLog = [
+    { side: 'foe',  dmg: 2, hit: true, selfHp: 28, foeHp: 30 }, // foe hits self -> self swaps on step 1
+    { side: 'self', dmg: 2, hit: true, selfHp: 28, foeHp: 28 }
+  ];
+  const bfx = { tag: true, log: swapLog, hpMax: 30, foe: 'devimon', partner: 'garurumon', foePartner: 'meramon', result: 'win' };
+  ok(UI.turnHasTagSwap(bfx, 1), 'turn 1 triggers Tag partner swap after self took damage on turn 0');
+  const t1 = UI.battleTurnDurationMs(bfx, 0);
+  // Old teammate (greymon) slides right off screen in idle1
+  const hOut = host({ battleFx: Object.assign({ ms: t1 + 160 }, bfx) });
+  UI.drawBattle(hOut);
+  const mo = hOut.calls.filter((c) => c.k === 'mon')[0];
+  ok(mo && mo.id === 'greymon' && mo.x > 16 && mo.fr === 'idle1', 'tag swap out: greymon slides backward off screen in idle1');
+  // New partner (garurumon) 8 discrete entry steps from right edge (x=32) to homeX=16
+  const swapExpected = [
+    [30, 0, 'idle0'], [28, 0, 'idle1'],
+    [26, -2, 'idle1'], [24, 0, 'idle1'],
+    [22, -2, 'idle1'], [20, 0, 'idle1'],
+    [18, -2, 'idle1'], [16, 0, 'idle1']
+  ];
+  swapExpected.forEach(([ex, ey, efr], si) => {
+    const hs = host({ battleFx: Object.assign({ ms: t1 + UI.BATTLE_SWAP_OUT_MS + si * UI.BATTLE_SWAP_STEP_MS + 50 }, bfx) });
+    UI.drawBattle(hs);
+    const mn = hs.calls.filter((c) => c.k === 'mon')[0];
+    eq([mn.id, mn.x, mn.y, mn.fr], ['garurumon', ex, ey, efr], 'tag swap in step ' + si + ': (' + ex + ',' + ey + ',' + efr + ')');
+  });
+}
+
+// 8h. HP bar styles: Single = 10-box gridded full 32 cols (boxes 1..9 are 2 cols, box 10 is 3 cols, borders 0..31); Tag = smooth 32-col
 {
   const sStyles = [];
   const hsHp = host({ PAPER: '#c6cbb8', battleFx: { ms: HIT_START + 500, tag: false, log, hpMax: 10, foe: 'devimon', result: 'win' } });
@@ -210,12 +262,27 @@ eq(outCols.size, 16, 'outgoing shot steps dot-by-dot across all 16 integer LCD c
     origS.call(this, x, y, w, h);
   };
   UI.drawBattle(hsHp);
-  ok(sStyles.some((s) => s.y === 13 && s.h === 2 && s.w === 29 && s.style === '#c6cbb8'),
-    'Single HP bar interior (row 13..14, 29 cols) cleared to LCD paper');
-  eq(sStyles.filter((s) => s.y === 12 && s.w === 1 && s.h === 4 && s.style === '#000').length, 11,
-    'Single HP bar draws 11 vertical dividers for 10 discrete cells (cols 0, 3, ..., 30)');
+  ok(sStyles.some((s) => s.y === 13 && s.h === 2 && s.w === 30 && s.style === '#c6cbb8'),
+    'Single HP bar interior (row 13..14, 30 cols) cleared to LCD paper');
+  ok(sStyles.some((s) => s.y === 12 && s.w === 32 && s.style === '#000'),
+    'Single HP bar outer frame spans full 32 LCD columns (cols 0..31)');
+  const divs = sStyles.filter((s) => s.y === 12 && s.w === 1 && s.h === 4 && s.style === '#000').map((s) => s.x);
+  eq(divs, [0, 3, 6, 9, 12, 15, 18, 21, 24, 27, 31],
+    'Single HP bar dividers at 0..27 plus right wall at 31 (rightmost 10th box is 3 cols wide)');
   eq(sStyles.filter((s) => s.y === 13 && s.w === 2 && s.h === 2 && s.style === '#000').length, 2,
     'Single HP bar fills 2 lost HP cells (2x2 each) from the left');
+
+  // At 0 HP (KO), rightmost 10th box fills full 3 cols (x=28, w=3)
+  const koStyles = [];
+  const hKoHp = host({ PAPER: '#c6cbb8', battleFx: { ms: HIT_START + 500, tag: false, log: [{ side: 'self', dmg: 10, hit: true, selfHp: 10, foeHp: 0 }], hpMax: 10, foe: 'devimon', result: 'win' } });
+  const origKo = hKoHp.ctx.fillRect;
+  hKoHp.ctx.fillRect = function (x, y, w, h) {
+    koStyles.push({ style: this.fillStyle, x: x / DOT, y: y / DOT, w: w / DOT, h: h / DOT });
+    origKo.call(this, x, y, w, h);
+  };
+  UI.drawBattle(hKoHp);
+  ok(koStyles.some((s) => s.x === 28 && s.y === 13 && s.w === 3 && s.h === 2 && s.style === '#000'),
+    'Single HP bar rightmost 10th box fills 3x2 dots (cols 28..30) at 0 HP');
 
   const tStyles = [];
   const htHp = host({ PAPER: '#c6cbb8', battleFx: { ms: HIT_START + 600, tag: true, log, hpMax: 10, foe: 'devimon', partner: 'garurumon', foePartner: 'meramon', result: 'win' } });
@@ -311,32 +378,39 @@ eq(outCols.size, 16, 'outgoing shot steps dot-by-dot across all 16 integer LCD c
     { side: 'self', dmg: 2, hit: true,  selfHp: 28, foeHp: 28 }, // garurumon attacks & hits devimon -> foe swaps to meramon next
     { side: 'foe',  dmg: 2, hit: false, selfHp: 28, foeHp: 28 }  // meramon attacks garurumon
   ];
-  const h1 = host({ battleFx: { ms: STEP + LAUNCH + 200, tag: true, log: tagLog, hpMax: 30, foe: 'devimon', partner: 'garurumon', foePartner: 'meramon', result: 'win' } });
+  const tb = { tag: true, log: tagLog, hpMax: 30, foe: 'devimon', partner: 'garurumon', foePartner: 'meramon', result: 'win' };
+  const t1 = UI.battleTurnDurationMs(tb, 0);
+  const t2 = t1 + UI.battleTurnDurationMs(tb, 1);
+  const t3 = t2 + UI.battleTurnDurationMs(tb, 2);
+
+  const h1 = host({ battleFx: Object.assign({ ms: t1 + LAUNCH + 200 }, tb) });
   UI.drawBattle(h1);
   eq(h1.calls.filter((c) => c.k === 'mon')[0].id, 'devimon', 'step 1: foe dodged step 0 so devimon stays on field');
 
-  const h2 = host({ battleFx: { ms: 2 * STEP + LAUNCH + 200, tag: true, log: tagLog, hpMax: 30, foe: 'devimon', partner: 'garurumon', foePartner: 'meramon', result: 'win' } });
+  const h2 = host({ battleFx: Object.assign({ ms: t2 + UI.BATTLE_SWAP_MS + LAUNCH + 200 }, tb) });
   UI.drawBattle(h2);
   eq(h2.calls.filter((c) => c.k === 'mon')[0].id, 'garurumon', 'step 2: self took hit on step 1 so partner garurumon swaps in');
 
-  const h3 = host({ battleFx: { ms: 3 * STEP + LAUNCH + 200, tag: true, log: tagLog, hpMax: 30, foe: 'devimon', partner: 'garurumon', foePartner: 'meramon', result: 'win' } });
+  const h3 = host({ battleFx: Object.assign({ ms: t3 + UI.BATTLE_SWAP_MS + LAUNCH + 200 }, tb) });
   UI.drawBattle(h3);
   eq(h3.calls.filter((c) => c.k === 'mon')[0].id, 'meramon', 'step 3: foe took hit on step 2 so foePartner meramon swaps in');
 }
 
 // 8e. Win suns, Single/Tag loss hurt pose (no angry) & Tag loss dual-display
 {
-  const overBase = log.length * STEP;
-  const hw = host({ battleFx: { ms: overBase + 600, tag: false, log, hpMax: 10, foe: 'devimon', result: 'win' } });
+  const sBfx = { tag: false, log, hpMax: 10, foe: 'devimon', result: 'win' };
+  const hw = host({ battleFx: Object.assign({ ms: UI.battleStepsMs(sBfx) + 600 }, sBfx) });
   UI.drawBattle(hw);
   ok(hw.calls.filter((c) => c.k === 'rect').length >= 32, 'single win draws 4 corner 8x8 sun sparkles');
 
+  const sLoss = { tag: false, log, hpMax: 10, foe: 'devimon', result: 'loss' };
+  const tLoss = { tag: true, log, hpMax: 30, foe: 'devimon', partner: 'garurumon', foePartner: 'meramon', result: 'loss' };
   for (const tick of [0, 1]) {
-    const hl = host({ animTick: () => tick, battleFx: { ms: overBase + 600, tag: false, log, hpMax: 10, foe: 'devimon', result: 'loss' } });
+    const hl = host({ animTick: () => tick, battleFx: Object.assign({ ms: UI.battleStepsMs(sLoss) + 600 }, sLoss) });
     UI.drawBattle(hl);
     eq(hl.calls.filter((c) => c.k === 'mon').map((m) => [m.id, m.x, m.fr]), [['greymon', 8, 'hurt']], 'single loss stays in hurt pose (tick=' + tick + ')');
 
-    const htl = host({ animTick: () => tick, battleFx: { ms: overBase + 600, tag: true, log, hpMax: 30, foe: 'devimon', partner: 'garurumon', foePartner: 'meramon', result: 'loss' } });
+    const htl = host({ animTick: () => tick, battleFx: Object.assign({ ms: UI.battleStepsMs(tLoss) + 600 }, tLoss) });
     UI.drawBattle(htl);
     eq(htl.calls.filter((c) => c.k === 'mon').map((m) => [m.id, m.x, m.fr]), [['greymon', 0, 'hurt'], ['garurumon', 16, 'hurt']], 'tag loss displays both partners in hurt pose (tick=' + tick + ')');
   }

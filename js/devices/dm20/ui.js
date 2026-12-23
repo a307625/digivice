@@ -834,39 +834,77 @@
     }
   }
 
-  /* Real JP Ver.20th hardware Colosseum Single & Tag battle
-     (verified against both Tag Round 91-100 & 單人競技場.mp4):
-     - Each turn (3600 ms total):
-       1) Launch (0..600 ms): attacker slides in from screen edge (idx > 0, 350 ms)
-          then recoils 4 dots back to wind up (250 ms), NO HP bar.
-       2) Outgoing (600..1400 ms, 800 ms): attacker at home in attack pose, shot(s)
-          step 16 whole LCD dots at 50 ms/dot (0.020 dot/ms). Single shots fly at
-          y = 0 (top half, clear of bottom HP bar); double/critical stack at y = 0 & 8.
-       3) Incoming (1400..2200 ms, 800 ms): defender at home in idle0, incoming shot(s)
-          step 16 whole LCD dots at 50 ms/dot WITH bottom HP bar visible!
-       4) Impact / Dodge (2200..3400 ms, 1200 ms):
-          - Single Hit: 200 ms full-screen white jagged burst -> 200 ms full-screen dark
-            jagged burst -> 800 ms defender hurt pose over 10-box gridded HP bar blinking
-            the lost boxes.
-          - Tag Hit: 4 alternating 250 ms beats of 7x7 hollow diamond spark ✦ -> 16x16
-            hit burst -> spark -> burst (final KO beat shows hurt pose) over smooth
-            32-col HP bar.
-          - Dodge (Single & Tag): defender stays facing forward, jumps backward up to
-            8 dots (clipped at edge), pauses briefly, then leaps forward back to home.
-       5) Clear (3400..3600 ms): brief blank LCD transition before next slide-in.
-     - Victory (4000 ms):
-       - Single: 4 cheers (8 beats) centered happy + 4 corner 8x8 suns.
-       - Tag: 3-stage celebration — Fighter 1 solo (1 s) -> Partner solo (1 s)
-         -> Both partners side-by-side with stacked center suns (2 s). */
-  var DM20_BATTLE_SLIDE_MS = 350;
-  var DM20_BATTLE_WINDUP_MS = 250;
-  var DM20_BATTLE_LAUNCH_MS = DM20_BATTLE_SLIDE_MS + DM20_BATTLE_WINDUP_MS; // 600
+  /* Real JP Ver.20th hardware Colosseum Single & Tag battle:
+     - Stance: idle1 (crouched) during attack wind-up, incoming defense, dodge jump-back,
+       and Tag partner swap hops.
+     - Tag Partner Swap (optional 1200 ms before Attack wind-up when a team swapped on hit):
+       1) Outgoing teammate slides backward off screen (320 ms, idle1).
+       2) Incoming partner enters at 2 dots from edge (idle0), +2 dots (idle1, 4 dots in),
+          then 3 hops of (+2 fwd, -2 up) -> (+2 fwd, 0 down) in idle1 to land at homeX
+          (2 + 2 + 4 + 4 + 4 = 16 dots = exact homeX), then immediately starts Attack flow.
+     - Attack Wind-up (600 ms, 6 discrete 100 ms steps in idle1):
+       (+1 back, -1 up) -> (+2, -2) -> (+3, -1) -> (+4, 0) -> (+3, 0) -> (+2, 0),
+       then immediately fires!
+     - Outgoing (800 ms): attack pose at homeX, shot(s) step 16 dots @ 50 ms/dot (y=0 single; y=0 & 8 double).
+     - Incoming + Hit/Dodge (2000 ms total):
+       - Hit: 800 ms incoming (16 dots @ 50 ms/dot, idle1 + HP bar) + 1200 ms impact
+         (Single: 200 ms white burst -> 200 ms dark burst -> 800 ms hurt + gridded HP bar;
+          Tag: 4x250 ms spark ✦ <-> 16x16 hit burst over smooth 32-col HP bar).
+       - Dodge: 700 ms incoming stopping 2 dots in front of defender (14 dots @ 50 ms/dot)
+         -> 1300 ms dodge: 4 jump-back steps in idle1 (+1,-1 -> +2,-2 -> +3,-1 -> +4,0)
+         with HP bar, then 4 walk-forward steps alternating idle0/idle1
+         (+3 idle0 -> +2 idle1 -> +1 idle0 -> 0 idle1) flowing straight into Attack flow.
+     - Clear (200 ms): brief transition on hit; dodge ends straight at homeX idle1 for next turn. */
+  var DM20_BATTLE_SWAP_OUT_MS = 320;
+  var DM20_BATTLE_SWAP_STEP_MS = 110;
+  var DM20_BATTLE_SWAP_MS = DM20_BATTLE_SWAP_OUT_MS + 8 * DM20_BATTLE_SWAP_STEP_MS; // 1200
+  var DM20_BATTLE_WINDUP_STEP_MS = 100;
+  var DM20_BATTLE_LAUNCH_MS = 6 * DM20_BATTLE_WINDUP_STEP_MS; // 600
   var DM20_BATTLE_SHOT_MS = 800;
   var DM20_BATTLE_IN_MS = 800;
+  var DM20_BATTLE_IN_DODGE_MS = 700;
   var DM20_BATTLE_HIT_MS = 1200;
+  var DM20_BATTLE_DODGE_MS = 1300;
   var DM20_BATTLE_CLEAR_MS = 200;
   var DM20_BATTLE_STEP_MS = DM20_BATTLE_LAUNCH_MS + DM20_BATTLE_SHOT_MS + DM20_BATTLE_IN_MS + DM20_BATTLE_HIT_MS + DM20_BATTLE_CLEAR_MS; // 3600
   var DM20_BATTLE_END_MS = 4000;
+
+  /* 6-step attack wind-up table: [backDots, yDot] in idle1. */
+  var DM20_ATK_WINDUP = [
+    [1, -1], [2, -2], [3, -1], [4, 0], [3, 0], [2, 0]
+  ];
+  /* 8-step Tag partner entry table: [fwdDotsFromEdge, yDot, frame]. */
+  var DM20_TAG_SWAP_STEPS = [
+    [2, 0, 'idle0'],
+    [4, 0, 'idle1'],
+    [6, -2, 'idle1'],
+    [8, 0, 'idle1'],
+    [10, -2, 'idle1'],
+    [12, 0, 'idle1'],
+    [14, -2, 'idle1'],
+    [16, 0, 'idle1']
+  ];
+
+  function turnHasTagSwap(bfx, idx) {
+    if (!bfx || !bfx.tag || !bfx.log || idx <= 0 || idx >= bfx.log.length) return false;
+    var cur = bfx.log[idx];
+    var prev = bfx.log[idx - 1];
+    if (!cur || !prev || !prev.hit) return false;
+    if (cur.side === 'self' && prev.side === 'foe' && bfx.partner) return true;
+    if (cur.side === 'foe' && prev.side === 'self' && bfx.foePartner) return true;
+    return false;
+  }
+
+  function battleTurnDurationMs(bfx, idx) {
+    return DM20_BATTLE_STEP_MS + (turnHasTagSwap(bfx, idx) ? DM20_BATTLE_SWAP_MS : 0);
+  }
+
+  function battleStepsMs(bfx) {
+    if (!bfx || !bfx.log) return 0;
+    var total = 0;
+    for (var i = 0; i < bfx.log.length; i++) total += battleTurnDurationMs(bfx, i);
+    return total;
+  }
 
   function battleEndMs(bfx) {
     if (!bfx) return DM20_BATTLE_END_MS;
@@ -954,12 +992,23 @@
     var hpMax = H.battleFx.hpMax || 10;
     var ms = (typeof H.battleFx.ms === 'number') ? H.battleFx.ms
       : (H.battleFx.at ? Math.max(0, Date.now() - H.battleFx.at) : (H.battleFx.t || 0) * 500);
-    var idx = Math.floor(ms / DM20_BATTLE_STEP_MS);
-    var subMs = ms - idx * DM20_BATTLE_STEP_MS;
+    var totalStepsMs = battleStepsMs(H.battleFx);
+    var idx = log.length;
+    var subMs = 0;
+    var accMs = 0;
+    for (var ti = 0; ti < log.length; ti++) {
+      var td = battleTurnDurationMs(H.battleFx, ti);
+      if (ms < accMs + td) {
+        idx = ti;
+        subMs = ms - accMs;
+        break;
+      }
+      accMs += td;
+    }
     var over = idx >= log.length;
 
     if (over) {
-      var overMs = Math.max(0, ms - log.length * DM20_BATTLE_STEP_MS);
+      var overMs = Math.max(0, ms - totalStepsMs);
       var beat = Math.floor(overMs / 500);
       var hop = (beat % 2) === 1;
       var dy = hop ? -H.DOT : 0;
@@ -1017,6 +1066,7 @@
 
     var cur = log[idx];
     var selfAtk = cur.side === 'self';
+    var hasSwap = turnHasTagSwap(H.battleFx, idx);
 
     /* Bandai manual pp. 16-17: in Tag battle, a team swaps to its partner
        whenever that team takes damage (hit === true) on a completed turn. */
@@ -1032,6 +1082,8 @@
     }
 
     var shooter = selfAtk ? selfMon : foeMon;
+    var homeX = selfAtk ? 16 : 0;
+    var backDir = selfAtk ? 1 : -1;
     var atkVar, isDouble;
     if (cur.rank) {
       atkVar = (cur.rank === 'weak' || cur.rank === 'doubleWeak') ? 'weak' : 'strong';
@@ -1042,22 +1094,37 @@
     }
     var shotName = attackItem(shooter, atkVar);
 
-    /* Sub-phase 1 (0..600 ms): attacker slides in from screen edge (idx > 0) then winds up. */
-    if (subMs < DM20_BATTLE_LAUNCH_MS) {
-      var homeX = selfAtk ? 16 : 0;
-      var atkX = homeX;
-      var atkFr = 'idle0';
-      if (subMs < DM20_BATTLE_SLIDE_MS) {
-        if (idx > 0) {
-          var sFrac = dm20Clamp01(subMs / DM20_BATTLE_SLIDE_MS);
-          var off = Math.round((1 - sFrac) * 16);
-          atkX = selfAtk ? (homeX + off) : (homeX - off);
+    /* Optional Sub-phase 0 (Tag partner swap, 0..1200 ms):
+       1) Outgoing teammate slides backward off screen (0..320 ms, idle1).
+       2) Incoming partner enters at 2 dots from edge (idle0), +2 (idle1, 4 dots in),
+          then 3 hops of (+2 fwd, -2 up) -> (+2 fwd, 0 down) in idle1 to land at homeX. */
+    if (hasSwap) {
+      if (subMs < DM20_BATTLE_SWAP_MS) {
+        if (subMs < DM20_BATTLE_SWAP_OUT_MS) {
+          var prevShooter = selfAtk
+            ? ((selfMon === self) ? H.battleFx.partner : self)
+            : ((foeMon === H.battleFx.foe) ? H.battleFx.foePartner : H.battleFx.foe);
+          var outDots = Math.round((subMs / DM20_BATTLE_SWAP_OUT_MS) * 16);
+          drawClippedMon(prevShooter, homeX + outDots * backDir, 0, 'idle1', !selfAtk);
+        } else {
+          var stepIdx = Math.min(DM20_TAG_SWAP_STEPS.length - 1,
+            Math.floor((subMs - DM20_BATTLE_SWAP_OUT_MS) / DM20_BATTLE_SWAP_STEP_MS));
+          var sw = DM20_TAG_SWAP_STEPS[stepIdx];
+          var edgeX = selfAtk ? 32 : -16;
+          var fwdDir = -backDir;
+          drawClippedMon(shooter, edgeX + sw[0] * fwdDir, sw[1], sw[2], !selfAtk);
         }
-      } else {
-        atkX = selfAtk ? (homeX + 4) : (homeX - 4);
-        atkFr = 'idle1';
+        return;
       }
-      drawClippedMon(shooter, atkX, 0, atkFr, !selfAtk);
+      subMs -= DM20_BATTLE_SWAP_MS;
+    }
+
+    /* Sub-phase 1 (0..600 ms): 6-step Attack wind-up in idle1:
+       (+1,-1) -> (+2,-2) -> (+3,-1) -> (+4,0) -> (+3,0) -> (+2,0), then immediately fires! */
+    if (subMs < DM20_BATTLE_LAUNCH_MS) {
+      var wIdx = Math.min(DM20_ATK_WINDUP.length - 1, Math.floor(subMs / DM20_BATTLE_WINDUP_STEP_MS));
+      var wStep = DM20_ATK_WINDUP[wIdx];
+      drawClippedMon(shooter, homeX + wStep[0] * backDir, wStep[1], 'idle1', !selfAtk);
       return;
     }
 
@@ -1095,15 +1162,25 @@
     var prevSegs = dm20HpSegs(prevHp, hpMax);
     var postSegs = dm20HpSegs(postHp, hpMax);
     var isGriddedHp = !H.battleFx.tag;
+    var defMon = selfAtk ? foeMon : selfMon;
+    var defX = selfAtk ? 0 : 16;
+    var defFlip = selfAtk;
+    var defBackDir = selfAtk ? -1 : 1;
 
-    /* Sub-phase 3 (1400..2200 ms): defender receives incoming shot across 16 whole dots (50 ms/dot) WITH bottom HP bar! */
+    /* Sub-phase 3 (Incoming): defender crouches in idle1 WITH bottom HP bar!
+       - Hit: 800 ms (16 dots @ 50 ms/dot) reaching defender.
+       - Dodge: 700 ms (14 dots @ 50 ms/dot) stopping 2 dots in front of defender
+         (col 18 in front of foe 0..15; col 6 -> right edge 14 in front of self 16..31)
+         and immediately triggering the dodge! */
     var inStart = shotStart + DM20_BATTLE_SHOT_MS;
-    if (subMs < inStart + DM20_BATTLE_IN_MS) {
+    var inDur = cur.hit ? DM20_BATTLE_IN_MS : DM20_BATTLE_IN_DODGE_MS;
+    if (subMs < inStart + inDur) {
       var inMs = subMs - inStart;
-      var dIn = Math.min(15, Math.floor((inMs / DM20_BATTLE_IN_MS) * 16));
+      var maxDots = cur.hit ? 16 : 14;
+      var dIn = Math.min(maxDots - 1, Math.floor((inMs / inDur) * maxDots));
       if (selfAtk) {
-        blitMon(foeMon, fx(0), fy(0), H.MON, 'idle0', true);
-        var inColL = 28 - dIn;
+        blitMon(foeMon, fx(0), fy(0), H.MON, 'idle1', true);
+        var inColL = 31 - dIn;
         if (isDouble) {
           drawDm20BattleShot(shotName, inColL, 0, false);
           drawDm20BattleShot(shotName, inColL, 8, false);
@@ -1111,8 +1188,8 @@
           drawDm20BattleShot(shotName, inColL, 0, false);
         }
       } else {
-        blitMon(selfMon, fx(16), fy(0), H.MON, 'idle0', false);
-        var inColR = -4 + dIn;
+        blitMon(selfMon, fx(16), fy(0), H.MON, 'idle1', false);
+        var inColR = -7 + dIn;
         if (isDouble) {
           drawDm20BattleShot(shotName, inColR, 0, true);
           drawDm20BattleShot(shotName, inColR, 8, true);
@@ -1124,14 +1201,11 @@
       return;
     }
 
-    /* Sub-phase 4 (2200..3400 ms): impact (Single full-screen flash + hurt / Tag spark ⇄ burst) OR dodge + bottom HP bar. */
-    var hitStart = inStart + DM20_BATTLE_IN_MS;
-    if (subMs < hitStart + DM20_BATTLE_HIT_MS) {
+    /* Sub-phase 4: Impact (1200 ms) OR Dodge (1300 ms). */
+    var hitStart = inStart + inDur;
+    var hitDur = cur.hit ? DM20_BATTLE_HIT_MS : DM20_BATTLE_DODGE_MS;
+    if (subMs < hitStart + hitDur) {
       var holdMs = subMs - hitStart;
-      var defMon = selfAtk ? foeMon : selfMon;
-      var defX = selfAtk ? 0 : 16;
-      var defFlip = selfAtk;
-
       if (cur.hit) {
         if (!H.battleFx.tag) {
           // Single Colosseum hardware hit (單人競技場.mp4 0:18.3-0:19.9 / 0:23.1-0:24.5):
@@ -1164,35 +1238,44 @@
           }
         }
       } else {
-        // Real JP Ver.20th hardware dodge (Single 0:13.1 / 0:28.5 & Tag 1:57-2:00):
-        // Defender faces forward (no flip), jumps backward up to 8 dots (clipped
-        // at the screen edge), pauses briefly, then leaps forward back to home.
-        var backDots = 0;
-        var dodgeDy = 0;
-        var dodgeFr = 'idle0';
-        if (holdMs < 350) {
-          backDots = Math.round((holdMs / 350) * 8);
-          if (holdMs >= 90 && holdMs < 260) { dodgeDy = -1; dodgeFr = 'idle1'; }
-        } else if (holdMs < 650) {
-          backDots = 8;
-        } else if (holdMs < 1000) {
-          backDots = Math.round((1 - (holdMs - 650) / 350) * 8);
-          if (holdMs >= 740 && holdMs < 910) { dodgeDy = -1; dodgeFr = 'idle1'; }
+        // Real JP Ver.20th hardware dodge (triggered 2 dots before impact):
+        // Part A (0..700 ms): 4-step jump back in idle1:
+        //   (+1,-1) -> (+2,-2) -> (+3,-1) -> (+4,0) with HP bar visible.
+        // Part B (700..1300 ms): 4-step walk forward alternating tall idle0 / crouched idle1:
+        //   (+3 idle0) -> (+2 idle1) -> (+1 idle0) -> (0 idle1), ready for Attack flow!
+        var dBack = 0, dY = 0, dFr = 'idle1', showHp = true;
+        if (holdMs < 130) { dBack = 1; dY = -1; }
+        else if (holdMs < 260) { dBack = 2; dY = -2; }
+        else if (holdMs < 390) { dBack = 3; dY = -1; }
+        else if (holdMs < 700) { dBack = 4; dY = 0; }
+        else {
+          showHp = false;
+          if (holdMs < 850) { dBack = 3; dFr = 'idle0'; }
+          else if (holdMs < 1000) { dBack = 2; dFr = 'idle1'; }
+          else if (holdMs < 1150) { dBack = 1; dFr = 'idle0'; }
+          else { dBack = 0; dFr = 'idle1'; }
         }
-        var dodgeX = selfAtk ? (defX - backDots) : (defX + backDots);
-        drawClippedMon(defMon, dodgeX, dodgeDy, dodgeFr, defFlip);
-        drawDm20BattleHpBar(prevSegs, prevSegs, -1, isGriddedHp);
+        drawClippedMon(defMon, defX + dBack * defBackDir, dY, dFr, defFlip);
+        if (showHp) drawDm20BattleHpBar(prevSegs, prevSegs, -1, isGriddedHp);
       }
       return;
     }
 
-    /* Sub-phase 5 (3400..3600 ms): brief blank LCD clear before next attacker slides in. */
+    /* Sub-phase 5 (3400..3600 ms):
+       - After dodge: hold defender at homeX in idle1 straight into next turn's attack.
+       - Single Colosseum after non-KO hit: HP bar disappears, defender stays in place
+         and switches to idle1 straight into next turn's attack flow (no blank flash).
+       - Tag after hit / KO: brief blank transition. */
+    if (!cur.hit || (!H.battleFx.tag && postHp > 0)) {
+      drawClippedMon(defMon, defX, 0, 'idle1', defFlip);
+    }
   }
 
   /* Single vs Tag bottom HP bar dispatcher:
-     - Single Colosseum (10 HP, 單人競技場.mp4): 10 discrete 2x2 gridded cells with
-       vertical 1-dot dividers at cols 0, 3, 6, ..., 30 (total 31 cols, rows 12..15).
-       Lost HP boxes fill solid black from the left; newly-lost boxes blink twice.
+     - Single Colosseum (10 HP, 單人競技場.mp4): 10 discrete gridded cells spanning
+       the full 32-col LCD (cols 0..31, rows 12..15): boxes 1..9 are 2x2 dots
+       (dividers at 0, 3, ..., 24), and the rightmost 10th box is 3x2 dots
+       (cols 28..30, divider at 27, right border at 31) so the bar fills all 32 cols.
      - Tag Colosseum (30 HP, Round 91-100): smooth 32-col bar (cols 0..31, inner 30 cols)
        without internal dividers. */
   function drawDm20BattleHpBar(prevSegs, postSegs, holdMs, gridded) {
@@ -1214,20 +1297,22 @@
 
     var D = H.DOT;
     H.ctx.save();
-    // Paper mask over all 10 cell interiors (cols 1..29, rows 13..14) so feet never bleed through.
+    // Paper mask over all 10 cell interiors (cols 1..30, rows 13..14) so feet never bleed through.
     H.ctx.fillStyle = H.PAPER || '#c6cbb8';
-    H.ctx.fillRect(fx(1), fy(13), 29 * D, 2 * D);
+    H.ctx.fillRect(fx(1), fy(13), 30 * D, 2 * D);
     H.ctx.fillStyle = H.INK;
-    // Outer top/bottom borders spanning cols 0..30 (31 dots)
-    H.ctx.fillRect(fx(0), fy(12), 31 * D, D);
-    H.ctx.fillRect(fx(0), fy(15), 31 * D, D);
-    // 11 vertical cell dividers at cols 0, 3, 6, ..., 30
-    for (var b = 0; b <= totalSegs; b++) {
+    // Outer top/bottom borders spanning full 32 LCD columns (cols 0..31)
+    H.ctx.fillRect(fx(0), fy(12), 32 * D, D);
+    H.ctx.fillRect(fx(0), fy(15), 32 * D, D);
+    // 10 left/inner dividers at cols 0, 3, 6, ..., 27 + right outer border at col 31 (10th box is 3 cols wide)
+    for (var b = 0; b < totalSegs; b++) {
       H.ctx.fillRect(fx(b * 3), fy(12), D, 4 * D);
     }
-    // Fill lost HP boxes from left (2x2 dots per cell)
+    H.ctx.fillRect(fx(31), fy(12), D, 4 * D);
+    // Fill lost HP boxes from left (boxes 0..8 are 2x2, rightmost box 9 is 3x2)
     for (var fi = 0; fi < lostSegs; fi++) {
-      H.ctx.fillRect(fx(1 + fi * 3), fy(13), 2 * D, 2 * D);
+      var boxW = (fi === totalSegs - 1) ? 3 : 2;
+      H.ctx.fillRect(fx(1 + fi * 3), fy(13), boxW * D, 2 * D);
     }
     H.ctx.restore();
   }
@@ -1684,14 +1769,21 @@
     CHARGE_HOLD_MS: DM20_CHARGE_HOLD_MS,
     TAG_METER_TIMEOUT_MS: DM20_TAG_METER_TIMEOUT_MS,
     TAG_METER_STEP_MS: DM20_TAG_METER_STEP_MS,
-    BATTLE_SLIDE_MS: DM20_BATTLE_SLIDE_MS,
-    BATTLE_WINDUP_MS: DM20_BATTLE_WINDUP_MS,
+    BATTLE_SWAP_OUT_MS: DM20_BATTLE_SWAP_OUT_MS,
+    BATTLE_SWAP_STEP_MS: DM20_BATTLE_SWAP_STEP_MS,
+    BATTLE_SWAP_MS: DM20_BATTLE_SWAP_MS,
+    BATTLE_WINDUP_STEP_MS: DM20_BATTLE_WINDUP_STEP_MS,
     BATTLE_LAUNCH_MS: DM20_BATTLE_LAUNCH_MS,
     BATTLE_SHOT_MS: DM20_BATTLE_SHOT_MS,
     BATTLE_IN_MS: DM20_BATTLE_IN_MS,
+    BATTLE_IN_DODGE_MS: DM20_BATTLE_IN_DODGE_MS,
     BATTLE_HIT_MS: DM20_BATTLE_HIT_MS,
+    BATTLE_DODGE_MS: DM20_BATTLE_DODGE_MS,
     BATTLE_CLEAR_MS: DM20_BATTLE_CLEAR_MS,
     BATTLE_STEP_MS: DM20_BATTLE_STEP_MS,
+    turnHasTagSwap: turnHasTagSwap,
+    battleTurnDurationMs: battleTurnDurationMs,
+    battleStepsMs: battleStepsMs,
     battleEndMs: battleEndMs,
     RESULT_MS: DM20_RESULT_MS,
     TAG_RESULT_MS: DM20_TAG_RESULT_MS,
