@@ -60,6 +60,7 @@
   var chargeBoost = B20.chargeBoost;
   var DM20_TAG_SHOTS = B20.DM20_TAG_SHOTS;
   var dm20TagShots = B20.dm20TagShots;
+  var dm20TagPattern = B20.dm20TagPattern;
   var dm20ShotBonus = B20.dm20ShotBonus;
   var applyDm20ShotBonus = B20.applyDm20ShotBonus;
 
@@ -184,6 +185,7 @@
     chargeTier: chargeTier,
     chargeBoost: chargeBoost,
     dm20TagShots: dm20TagShots,
+    dm20TagPattern: dm20TagPattern,
     dm20ShotBonus: dm20ShotBonus,
     applyDm20ShotBonus: applyDm20ShotBonus,
     DM20_TAG_SHOTS: DM20_TAG_SHOTS,

@@ -48,6 +48,30 @@
      Double Strong 8, Critical 12 pt. Humulos rows use only these values. */
   var DM20_TAG_RANK = { 3: 'weak', 4: 'strong', 6: 'doubleWeak', 8: 'doubleStrong', 12: 'critical' };
   function dm20TagRank(baseDmg) { return DM20_TAG_RANK[baseDmg] || null; }
+
+  /* Full 5-shot Tag Battle damage pattern (30 HP scale: 3/4/6/8/12 pt).
+     Uses the exact published Humulos rows for (3,9), (3,12), (2,12), and maps
+     all other (meter 1..4, presses) pairs onto the same official 3/4/6/8/12
+     Tag scale (never falling back to Single 1..4 damage). */
+  function dm20TagPattern(meterFromBottom, presses) {
+    var exact = dm20TagShots(meterFromBottom, presses);
+    var shots;
+    if (exact) {
+      shots = exact;
+    } else {
+      var m = Math.max(1, Math.min(4, meterFromBottom || 1));
+      var score = (presses || 0) + (m - 1);
+      if (score >= 12) shots = [12, 8, 6, 8, 12];
+      else if (score >= 10) shots = [8, 8, 6, 8, 12];
+      else if (score >= 8) shots = [8, 6, 8, 6, 8];
+      else if (score >= 5) shots = [6, 4, 6, 4, 6];
+      else if (score >= 3) shots = [4, 3, 4, 3, 4];
+      else shots = [3, 3, 3, 3, 4];
+    }
+    var ranks = [];
+    for (var i = 0; i < shots.length; i++) ranks.push(dm20TagRank(shots[i]) || 'weak');
+    return { order: 'tag', shots: shots, ranks: ranks, firstMiss: false };
+  }
   /* Humulos: max Strength adds +1 damage per shot in a single battle, or
      +2 per shot in a tag battle when BOTH Digimon are at max Strength. */
   function dm20ShotBonus(strength, tag, partnerStrength) {
@@ -179,55 +203,102 @@
       foeExtra = foeExtra || {};
       var rng = (typeof selfExtra.rng === 'function') ? selfExtra.rng : mulberry((seed || 0) >>> 0);
       var tag = !!selfExtra.tag;
+      var partnerMon = (tag && selfExtra.partnerId && data.MONSTERS[selfExtra.partnerId]) ? data.MONSTERS[selfExtra.partnerId] : null;
+      var foePartnerMon = (tag && foeExtra.partnerId && data.MONSTERS[foeExtra.partnerId]) ? data.MONSTERS[foeExtra.partnerId] : null;
+      var foeHunger = foeExtra.hunger == null ? 4 : foeExtra.hunger;
+      var foeWeight = foeExtra.weight == null ? 30 : foeExtra.weight;
+      var partnerHunger = selfExtra.partnerHunger == null ? 4 : selfExtra.partnerHunger;
+      var partnerWeight = selfExtra.partnerWeight == null ? 30 : selfExtra.partnerWeight;
       var selfListed = dm20Listed(self);
       var foeListed = dm20Listed(foe);
       var selfPow = dm20BattlePower(self, {
         strength: selfExtra.strength, weight: selfExtra.weight, hunger: selfExtra.hunger, foeAttr: foeListed.attr
       });
-      var foeHunger = foeExtra.hunger == null ? 4 : foeExtra.hunger;
-      var foeWeight = foeExtra.weight == null ? 30 : foeExtra.weight;
       var foePow = dm20BattlePower(foe, {
         strength: foeExtra.strength || 0, weight: foeWeight, hunger: foeHunger, foeAttr: selfListed.attr
       });
-      var selfPat = (tag && selfExtra.shots && selfExtra.shots.length)
-        ? { order: 'tag', shots: selfExtra.shots.slice(), ranks: null, firstMiss: false }
-        : dm20SinglePattern(selfExtra.presses || 0);
-      var foePat = dm20SinglePattern(foeExtra.presses == null ? 8 : foeExtra.presses);
-      var selfBonus = dm20StrengthBlocked(selfExtra) ? 0 : dm20ShotBonus(selfExtra.strength || 0, tag, selfExtra.partnerStrength || 0);
-      var foeBonus = dm20StrengthBlocked({ weight: foeWeight, hunger: foeHunger }) ? 0 : dm20ShotBonus(foeExtra.strength || 0, false, 0);
+      var selfPat;
+      if (tag) {
+        if (selfExtra.shots && selfExtra.shots.length) {
+          var sRanks = [];
+          for (var sri = 0; sri < selfExtra.shots.length; sri++) sRanks.push(dm20TagRank(selfExtra.shots[sri]) || 'weak');
+          selfPat = { order: 'tag', shots: selfExtra.shots.slice(), ranks: sRanks, firstMiss: false };
+        } else {
+          selfPat = dm20TagPattern(selfExtra.meter || 1, selfExtra.presses || 0);
+        }
+      } else {
+        selfPat = dm20SinglePattern(selfExtra.presses || 0);
+      }
+      var foePresses = foeExtra.presses == null ? 8 : foeExtra.presses;
+      var foePat = tag
+        ? dm20TagPattern(foeExtra.meter || Math.min(4, 1 + Math.floor(foePresses / 3)), foePresses)
+        : dm20SinglePattern(foePresses);
+      var partnerBlocked = tag && dm20StrengthBlocked({ weight: partnerWeight, hunger: partnerHunger });
+      var selfBonus = (dm20StrengthBlocked(selfExtra) || partnerBlocked) ? 0
+        : dm20ShotBonus(selfExtra.strength || 0, tag, selfExtra.partnerStrength || 0);
+      var foeBonus = dm20StrengthBlocked({ weight: foeWeight, hunger: foeHunger }) ? 0
+        : dm20ShotBonus(foeExtra.strength || 0, tag, foeExtra.partnerStrength != null ? foeExtra.partnerStrength : (foeExtra.strength || 0));
       function boosted(shots, bonus) {
         var o = [], i;
         for (i = 0; i < shots.length; i++) o.push(shots[i] + (bonus || 0));
         return o;
       }
       function rankOf(pat, idx) {
-        if (pat.order === 'tag') return dm20TagRank(pat.shots[idx]);
         if (pat.ranks && idx < pat.ranks.length) return pat.ranks[idx];
+        if (pat.order === 'tag') return dm20TagRank(pat.shots[idx]);
         return pat.order || null;
       }
       var selfShots = boosted(selfPat.shots, selfBonus);
       var foeShots = boosted(foePat.shots, foeBonus);
       var hpMax = tag ? DM20_TAG_HP : DM20_SINGLE_HP;
       var selfHp = hpMax, foeHp = hpMax;
+      var selfDmgCount = 0, foeDmgCount = 0;
       var log = [];
       var turns = Math.max(selfShots.length, foeShots.length);
-      var selfHit = dm20HitChance(selfPow, foePow);
-      var foeHit = dm20HitChance(foePow, selfPow);
+      function activePowers() {
+        var useSelfPartner = tag && partnerMon && (selfDmgCount % 2) === 1;
+        var useFoePartner = tag && foePartnerMon && (foeDmgCount % 2) === 1;
+        var aSelf = useSelfPartner ? partnerMon : self;
+        var aFoe = useFoePartner ? foePartnerMon : foe;
+        var aSelfAttr = dm20Listed(aSelf).attr;
+        var aFoeAttr = dm20Listed(aFoe).attr;
+        var pSelf = dm20BattlePower(aSelf, {
+          strength: useSelfPartner ? (selfExtra.partnerStrength || 0) : selfExtra.strength,
+          weight: useSelfPartner ? partnerWeight : selfExtra.weight,
+          hunger: useSelfPartner ? partnerHunger : selfExtra.hunger,
+          foeAttr: aFoeAttr
+        });
+        var pFoe = dm20BattlePower(aFoe, {
+          strength: foeExtra.strength || 0,
+          weight: foeWeight,
+          hunger: foeHunger,
+          foeAttr: aSelfAttr
+        });
+        return { selfPow: pSelf, foePow: pFoe };
+      }
       function fireSelf(shotIdx, allowFirstMiss) {
-        var chance = selfHit;
+        var pw = activePowers();
+        var chance = dm20HitChance(pw.selfPow, pw.foePow);
         if (allowFirstMiss && shotIdx === 0 && selfPat.firstMiss) chance = chance * 0.5;
         var hit = rng() < chance;
         var dmg = selfShots[shotIdx];
-        if (hit) foeHp = Math.max(0, foeHp - dmg);
+        if (hit) {
+          foeHp = Math.max(0, foeHp - dmg);
+          foeDmgCount++;
+        }
         var entry = { side: 'self', dmg: dmg, hit: hit, selfHp: selfHp, foeHp: foeHp };
         var rk = rankOf(selfPat, shotIdx);
         if (rk) entry.rank = rk;
         log.push(entry);
       }
       function fireFoe(shotIdx) {
-        var hitF = rng() < foeHit;
+        var pw = activePowers();
+        var hitF = rng() < dm20HitChance(pw.foePow, pw.selfPow);
         var dmgF = foeShots[shotIdx];
-        if (hitF) selfHp = Math.max(0, selfHp - dmgF);
+        if (hitF) {
+          selfHp = Math.max(0, selfHp - dmgF);
+          selfDmgCount++;
+        }
         var entryF = { side: 'foe', dmg: dmgF, hit: hitF, selfHp: selfHp, foeHp: foeHp };
         var rkF = rankOf(foePat, shotIdx);
         if (rkF) entryF.rank = rkF;
@@ -268,6 +339,7 @@
     dm20TagShots: dm20TagShots,
     DM20_TAG_RANK: DM20_TAG_RANK,
     dm20TagRank: dm20TagRank,
+    dm20TagPattern: dm20TagPattern,
     dm20ShotBonus: dm20ShotBonus,
     applyDm20ShotBonus: applyDm20ShotBonus,
     DM20_POWER: DM20_POWER,

@@ -764,27 +764,33 @@
     var now = Date.now();
     var c = H.charge;
     // Real JP Ver.20th hardware pre-charge cutscenes:
-    // - Tag (Round 91-100 0:36.5-0:41.0): enemy team (x=8/-8) -> self team (x=8/24) -> BATTLE -> step x=8->12->16.
-    // - Single (單人競技場.mp4 0:02.7-0:06.1): enemy on left (x=0) -> self on right (x=16) -> BATTLE -> wait on right.
+    // - Tag: enemy team (leader idle1 + partner attack -> swap leader attack + partner idle1),
+    //   then self team (leader idle1 + partner attack -> swap leader attack + partner idle1),
+    //   then BATTLE banner -> step right x=8->12->16.
+    // - Single: enemy on left (x=0) -> self on right (x=16) -> BATTLE -> wait on right.
     if (c.introEnemyUntil && now < c.introEnemyUntil) {
-      var eBeat = Math.floor(Math.max(0, now - (c.introAt || 0)) / 400) % 2;
-      var eFr = eBeat ? 'idle1' : 'idle0';
       if (c.tag) {
-        if (c.foePartner) drawClippedMon(c.foePartner, -8, 0, eFr, true);
-        drawClippedMon(c.foe, 8, 0, eFr, true);
+        var eBeatTag = Math.max(0, now - (c.introAt || 0)) >= 500 ? 1 : 0;
+        var foeLeadFr = eBeatTag ? 'attack' : 'idle1';
+        var foePartFr = eBeatTag ? 'idle1' : 'attack';
+        if (c.foePartner) drawClippedMon(c.foePartner, -8, 0, foePartFr, true);
+        drawClippedMon(c.foe, 8, 0, foeLeadFr, true);
       } else {
-        drawClippedMon(c.foe, 0, 0, eFr, true);
+        var eBeat = Math.floor(Math.max(0, now - (c.introAt || 0)) / 400) % 2;
+        drawClippedMon(c.foe, 0, 0, eBeat ? 'idle1' : 'idle0', true);
       }
       return;
     }
     if (c.introSelfUntil && now < c.introSelfUntil) {
-      var sBeat = Math.floor(Math.max(0, now - (c.introEnemyUntil || 0)) / 400) % 2;
-      var sFr = sBeat ? 'idle1' : 'idle0';
       if (c.tag) {
-        drawClippedMon(H.state.mon, 8, 0, sFr, false);
-        if (c.partner) drawClippedMon(c.partner, 24, 0, sFr, false);
+        var sBeatTag = Math.max(0, now - (c.introEnemyUntil || 0)) >= 500 ? 1 : 0;
+        var selfLeadFr = sBeatTag ? 'attack' : 'idle1';
+        var selfPartFr = sBeatTag ? 'idle1' : 'attack';
+        drawClippedMon(H.state.mon, 8, 0, selfLeadFr, false);
+        if (c.partner) drawClippedMon(c.partner, 24, 0, selfPartFr, false);
       } else {
-        drawClippedMon(H.state.mon, 16, 0, sFr, false);
+        var sBeat = Math.floor(Math.max(0, now - (c.introEnemyUntil || 0)) / 400) % 2;
+        drawClippedMon(H.state.mon, 16, 0, sBeat ? 'idle1' : 'idle0', false);
       }
       return;
     }
@@ -1651,14 +1657,25 @@
     var partner = isTag ? tagPartner() : null;
     var partnerIdx = (colo && colo.partner && colo.partner.type === 'pet') ? colo.partner.idx : 1;
     if (colo && colo.foe) foe = colo.foe;
-    var foeX = (colo && colo.foeExtra) ? colo.foeExtra : { strength: 0, hunger: 4, weight: 30, presses: 8 };
+    var foeX = (colo && colo.foeExtra) ? {
+      strength: colo.foeExtra.strength || 0,
+      presses: colo.foeExtra.presses,
+      hunger: colo.foeExtra.hunger,
+      weight: colo.foeExtra.weight,
+      meter: colo.foeExtra.meter,
+      partnerId: (isTag && colo.foePartner) ? colo.foePartner : null
+    } : { strength: 0, hunger: 4, weight: 30, presses: 8 };
     var fought = root.Battle.resolveDm20(H.state.mon, foe, Date.now() >>> 0, {
       strength: H.state.strength || 0,
       weight: H.state.weight || 0,
       hunger: H.state.hunger || 0,
       presses: H.charge.presses || 0,
+      meter: H.charge.meter || ((H.charge.meterIdx || 0) + 1),
       tag: !!isTag,
+      partnerId: partner ? partner.mon : null,
       partnerStrength: partner ? (partner.strength || 0) : 0,
+      partnerWeight: (partner && partner.weight != null) ? partner.weight : 30,
+      partnerHunger: (partner && partner.hunger != null) ? partner.hunger : 4,
       shots: (isTag && H.charge.shots) ? H.charge.shots : null
     }, foeX);
     H.hideAllOverlays();

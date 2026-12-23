@@ -5107,14 +5107,14 @@
     if (dm20DualOn()) E.dm20ApplyView(state);
     return out;
   }
-  // Real JP Ver.20th hardware pick cursor (video Round 91-100 0:33 / 0:35):
-  // symmetric 5x5 solid diamond on the right (cols 24..28, rows 5..9),
-  // used on BOTH fighter pick and tag partner pick screens with the Digimon on the left.
+  // Real JP Ver.20th hardware pick cursor (both Single & Tag fighter/partner pick):
+  // 6-wide x 7-tall right-pointing arrow (cols 24..29, rows 4..10) —
+  // 2-wide x 3-tall tail (cols 24..25, rows 6..8) + base-7 right-pointing triangle (cols 26..29).
   function dm20ColoLeftArrow() {
     ctx.fillStyle = INK;
-    var spans = [[26, 1], [25, 3], [24, 5], [25, 3], [26, 1]];
+    var spans = [[26, 1], [26, 2], [24, 5], [24, 6], [24, 5], [26, 2], [26, 1]];
     for (var r = 0; r < spans.length; r++) {
-      ctx.fillRect(fx(spans[r][0]), fy(5 + r), spans[r][1] * DOT, DOT);
+      ctx.fillRect(fx(spans[r][0]), fy(4 + r), spans[r][1] * DOT, DOT);
     }
   }
   function dm20ColoPicture(mon, topRow) {

@@ -54,13 +54,26 @@ function host(extra) {
 // 3. Pre-battle intro sequence -> BATTLE banner -> post-banner step right -> charge
 {
   const now = Date.now();
-  const hIntroE = host({ charge: { on: true, tag: true, phase: 'ready', foe: 'devimon', foePartner: 'meramon', partner: 'garurumon', introAt: now, introEnemyUntil: now + 1000, introSelfUntil: now + 2000, bannerUntil: now + 3000, postBannerUntil: now + 4250 } });
-  UI.drawCharge(hIntroE);
-  ok(hIntroE.calls.some((c) => c.k === 'mon' && c.id === 'devimon' && c.x === 8 && c.flip === true), 'pre-battle enemy preview shows foe facing right');
+  // Tag enemy preview beat 0 (0..500 ms): leader idle1, partner attack
+  const hIntroE0 = host({ charge: { on: true, tag: true, phase: 'ready', foe: 'devimon', foePartner: 'meramon', partner: 'garurumon', introAt: now, introEnemyUntil: now + 1000, introSelfUntil: now + 2000, bannerUntil: now + 3000, postBannerUntil: now + 4250 } });
+  UI.drawCharge(hIntroE0);
+  ok(hIntroE0.calls.some((c) => c.k === 'mon' && c.id === 'devimon' && c.x === 8 && c.fr === 'idle1' && c.flip === true), 'tag enemy intro beat 0: leader crouches in idle1');
+  ok(hIntroE0.calls.some((c) => c.k === 'mon' && c.id === 'meramon' && c.x === -8 && c.fr === 'attack' && c.flip === true), 'tag enemy intro beat 0: partner in attack pose');
 
-  const hIntroS = host({ charge: { on: true, tag: true, phase: 'ready', foe: 'devimon', foePartner: 'meramon', partner: 'garurumon', introAt: now - 1200, introEnemyUntil: now - 200, introSelfUntil: now + 800, bannerUntil: now + 1800, postBannerUntil: now + 3050 } });
-  UI.drawCharge(hIntroS);
-  ok(hIntroS.calls.some((c) => c.k === 'mon' && c.id === 'greymon' && c.x === 8) && hIntroS.calls.some((c) => c.k === 'mon' && c.id === 'garurumon' && c.x === 24), 'pre-battle self team preview shows both pets');
+  // Tag enemy preview beat 1 (500..1000 ms): leader attack, partner idle1
+  const hIntroE1 = host({ charge: { on: true, tag: true, phase: 'ready', foe: 'devimon', foePartner: 'meramon', partner: 'garurumon', introAt: now - 600, introEnemyUntil: now + 400, introSelfUntil: now + 1400, bannerUntil: now + 2400, postBannerUntil: now + 3650 } });
+  UI.drawCharge(hIntroE1);
+  ok(hIntroE1.calls.some((c) => c.k === 'mon' && c.id === 'devimon' && c.x === 8 && c.fr === 'attack'), 'tag enemy intro beat 1: leader switches to attack');
+  ok(hIntroE1.calls.some((c) => c.k === 'mon' && c.id === 'meramon' && c.x === -8 && c.fr === 'idle1'), 'tag enemy intro beat 1: partner switches to idle1');
+
+  // Tag self preview beat 0 (0..500 ms): leader idle1, partner attack; beat 1 (500..1000 ms): leader attack, partner idle1
+  const hIntroS0 = host({ charge: { on: true, tag: true, phase: 'ready', foe: 'devimon', foePartner: 'meramon', partner: 'garurumon', introAt: now - 1200, introEnemyUntil: now - 200, introSelfUntil: now + 800, bannerUntil: now + 1800, postBannerUntil: now + 3050 } });
+  UI.drawCharge(hIntroS0);
+  ok(hIntroS0.calls.some((c) => c.k === 'mon' && c.id === 'greymon' && c.x === 8 && c.fr === 'idle1') && hIntroS0.calls.some((c) => c.k === 'mon' && c.id === 'garurumon' && c.x === 24 && c.fr === 'attack'), 'tag self intro beat 0: leader idle1, partner attack');
+
+  const hIntroS1 = host({ charge: { on: true, tag: true, phase: 'ready', foe: 'devimon', foePartner: 'meramon', partner: 'garurumon', introAt: now - 1600, introEnemyUntil: now - 600, introSelfUntil: now + 400, bannerUntil: now + 1400, postBannerUntil: now + 2650 } });
+  UI.drawCharge(hIntroS1);
+  ok(hIntroS1.calls.some((c) => c.k === 'mon' && c.id === 'greymon' && c.x === 8 && c.fr === 'attack') && hIntroS1.calls.some((c) => c.k === 'mon' && c.id === 'garurumon' && c.x === 24 && c.fr === 'idle1'), 'tag self intro beat 1: leader attack, partner idle1');
 
   const h = host({ charge: { on: true, tag: false, phase: 'ready', bannerUntil: now + 1000 } });
   UI.drawCharge(h);
@@ -416,13 +429,13 @@ eq(outCols.size, 16, 'outgoing shot steps dot-by-dot across all 16 integer LCD c
   }
 }
 
-// 8f. Real JP hardware pick & partner screens: both draw Digimon on left + 5x5 diamond cursor on right
+// 8f. Real JP hardware pick & partner screens: both draw Digimon on left + 6x7 right-pointing arrow (tail 2x3 + base-7 triangle)
 {
   const i = uiSrc.indexOf('  function dm20ColoLeftArrow(');
   const j = uiSrc.indexOf('  function dm20ColoBack(', i);
   const coloDrawSrc = uiSrc.slice(i, j);
-  ok(/\[\[26, 1\], \[25, 3\], \[24, 5\], \[25, 3\], \[26, 1\]\]/.test(coloDrawSrc), 'dm20ColoLeftArrow draws real hardware 5x5 diamond cursor');
-  ok(/dm20ColoLeftArrow\(\);\s*dm20ColoPicture\(o && o\.mon, 0\);/.test(coloDrawSrc), 'both pick and partner screens show Digimon on left + diamond cursor on right');
+  ok(/\[\[26, 1\], \[26, 2\], \[24, 5\], \[24, 6\], \[24, 5\], \[26, 2\], \[26, 1\]\]/.test(coloDrawSrc), 'dm20ColoLeftArrow draws 6x7 right-pointing arrow (2x3 tail + base-7 triangle)');
+  ok(/dm20ColoLeftArrow\(\);\s*dm20ColoPicture\(o && o\.mon, 0\);/.test(coloDrawSrc), 'both pick and partner screens show Digimon on left + 6x7 right arrow on right');
 }
 
 // 9. Official Ver.20th Single Colosseum: 5-round KO, 6th tie-breaker round + draw, explicit single shot ranks
@@ -459,6 +472,31 @@ eq(outCols.size, 16, 'outgoing shot steps dot-by-dot across all 16 integer LCD c
   const hTagSt = host({ battleFx: { ms: LAUNCH + 200, tag: true, log: [{ side: 'self', dmg: 6, rank: 'strong', hit: true, selfHp: 30, foeHp: 24 }], hpMax: 30, foe: 'devimon', partner: 'garurumon', foePartner: 'meramon', result: 'win' } });
   UI.drawBattle(hTagSt);
   eq(hTagSt.calls.filter((c) => c.k === 'item').map((s) => [s.n, s.y]), [['atk_strong', 0]], 'tag single shot renders at y=0');
+
+  // 10. Official Ver.20th Tag Battle algorithm (30 HP scale 3/4/6/8/12 for BOTH self & CPU, +2 Str bonus only when both max & unblocked, live partner power/attribute)
+  const tagKo = B.resolveDm20('greymon', 'devimon', 1, {
+    tag: true, meter: 4, presses: 11, strength: 4, hunger: 4, weight: 30,
+    partnerId: 'garurumon', partnerStrength: 4, partnerWeight: 30, partnerHunger: 4, rng: alwaysHit
+  }, { presses: 9, strength: 0, partnerId: 'meramon' });
+  eq(tagKo.hpMax, 30, 'tag battle uses 30 HP');
+  eq(tagKo.result, 'win', 'tag battle with unpublished meter=4/presses=11 KOs 30 HP foe using Tag damage scale');
+  eq(tagKo.foeHp, 0, 'tag battle KO reduces foeHp to 0');
+  eq(tagKo.log[0].dmg, 14, 'tag critical 12 + both-max-Strength +2 = 14 dmg');
+  ok(tagKo.log[1].dmg >= 6, 'tag CPU opponent uses real Tag damage scale (not Single 1-4 dmg)');
+
+  const tagCpuKo = B.resolveDm20('agumon', 'wargreymon', 1, {
+    tag: true, meter: 1, presses: 0, strength: 0, hunger: 4, weight: 30,
+    partnerId: 'gabumon', partnerStrength: 0, rng: alwaysHit
+  }, { presses: 12, meter: 3, strength: 4, partnerId: 'metalgarurumon' });
+  eq(tagCpuKo.result, 'loss', 'high-charge tag CPU KOs low-charge player');
+  eq(tagCpuKo.selfHp, 0, 'tag CPU KO reduces player 30 HP to 0');
+
+  // Blocked partner (99g) removes +2 tag strength bonus
+  const tagBlocked = B.resolveDm20('greymon', 'devimon', 1, {
+    tag: true, meter: 3, presses: 9, strength: 4, hunger: 4, weight: 30,
+    partnerId: 'garurumon', partnerStrength: 4, partnerWeight: 99, partnerHunger: 4, rng: alwaysHit
+  }, { presses: 5, strength: 0, partnerId: 'meramon' });
+  eq(tagBlocked.log[0].dmg, 12, 'tag 99g partner blocks +2 strength bonus (12 instead of 14)');
 }
 
 console.log(pass + ' passed, ' + fail + ' failed');
