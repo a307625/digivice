@@ -88,6 +88,7 @@
   var eatAnim = { on: false, t: 0, kind: 'meat', refused: false };
   var flushAnim = { on: false, t: 0, n: 0, off: 0 };
   var walk = { x: 8, dir: -1 };
+  var walkDual = [{ x: -2, dir: 1 }, { x: 18, dir: -1 }];
   var dyingT = 0;
   var motionOn = false;
   var pedometer = null;
@@ -1058,7 +1059,45 @@
     // itself paints nothing (lights off darkens only the canvas).
     win.classList.add('fit97');
     if (is1997Brick()) updateLcdBleed();
-    else updateScreen97();
+    else { updateScreen97(); syncDm20IconBar(); }
+  }
+  // v294: keep DM20's top & bottom 5-icon rows strictly inside the actual
+  // integer-snapped 32x16 LCD dot grid width with a clean vertical gap.
+  function syncDm20IconBar() {
+    var d = currentDevice();
+    if (!d || d.family !== 'dm20' || !lcdFit) return;
+    var L = d.layout;
+    if (!L || !L.names_top || !L.names_bot) return;
+    var dev = $('device'), scr = $('screen');
+    if (!dev || !scr) return;
+    var dr = dev.getBoundingClientRect(), cr = scr.getBoundingClientRect();
+    if (!(dr.width > 0 && dr.height > 0 && cr.width > 0 && cr.height > 0)) return;
+    var lcdL = (cr.left - dr.left) / dr.width * 100;
+    var lcdT = (cr.top - dr.top) / dr.height * 100;
+    var lcdW = cr.width / dr.width * 100;
+    var lcdH = cr.height / dr.height * 100;
+    var insetX = lcdW * 0.035;
+    var barL = lcdL + insetX;
+    var barW = lcdW - insetX * 2;
+    var iconH = lcdH * 0.22;
+    var iconW = Math.min(iconH * (dr.height / dr.width) * 1.18, barW / 5.55);
+    var gapY = lcdH * 0.165;
+    var topY = lcdT - gapY - iconH;
+    var botY = lcdT + lcdH + gapY;
+    var placeRow = function (names, yPct) {
+      var n = names.length;
+      var step = n > 1 ? (barW - iconW) / (n - 1) : 0;
+      for (var i = 0; i < n; i++) {
+        var el = document.getElementById('icon-' + names[i]);
+        if (!el) continue;
+        el.style.left = (barL + i * step) + '%';
+        el.style.top = yPct + '%';
+        el.style.width = iconW + '%';
+        el.style.height = iconH + '%';
+      }
+    };
+    placeRow(L.names_top, topY);
+    placeRow(L.names_bot, botY);
   }
   /* v228 (Eric t334u items 2 / 4): the DM20 glass works like the 1997 one:
      ONE picture (the egg's dm1997_vN_dusk / _night) under the shell over the
@@ -1783,6 +1822,36 @@
   }
 
   function walkUpdate() {
+    // v294: DM20 two-pet view — each pet walks independently inside its half
+    // (left [-8..0], right [16..24] when no poop, clamped left of piles when poop > 0),
+    // stepping partially past the outer edge and turning independently.
+    if (typeof dm20Both === 'function' && dm20Both()) {
+      if (view !== 'play' || poseFx.name || eatAnim.on || flushAnim.on) return;
+      var E2 = window.Engine;
+      var p0 = E2.dm20Pet(state, 0), p1 = E2.dm20Pet(state, 1);
+      var poopN = (typeof poopCount === 'function') ? poopCount() : (state.poop || 0);
+      var rightMax = poopN > 0 ? dm20MonCol(16) : 24;
+      var rightMin = poopN > 0 ? dm20MonCol(16) : 16;
+      var leftMax = Math.min(0, rightMin - 16);
+      var leftMin = -8;
+      var stepDual = function (w, p, lo, hi, otherAsleep) {
+        if (!p || p.dead || p.sleeping || p.injured || isEggId(p.mon)) {
+          w.x = lo === -8 ? Math.min(0, hi) : lo;
+          w.dir = -1;
+          return;
+        }
+        // When one pet is asleep and the other is awake, the awake pet moves at a drowsier cadence.
+        if (otherAsleep && (animTick() % 2) === 1) return;
+        if (hi <= lo) { w.x = lo; w.dir = -1; return; }
+        if (w.x > lo && w.x < hi && Math.random() < 0.14) w.dir = -w.dir;
+        w.x += w.dir;
+        if (w.x <= lo) { w.x = lo; w.dir = 1; }
+        else if (w.x >= hi) { w.x = hi; w.dir = -1; }
+      };
+      stepDual(walkDual[0], p0, leftMin, leftMax, !!(p1 && p1.sleeping));
+      stepDual(walkDual[1], p1, rightMin, rightMax, !!(p0 && p0.sleeping));
+      return;
+    }
     // v96: on the 1997 bricks a call only lights the icon and beeps; the
     // Digimon keeps walking (Ver.1 manual JP p4R; real-device video).
     if (!state || state.dead || state.sleeping || state.injured || (!is1997Brick() && isCalling()) || poseFx.name || eatAnim.on || flushAnim.on) return;
@@ -1954,6 +2023,18 @@
     }
 
     if (eatAnim.on && !eatAnim.refused) {
+      // v294: DM20 single-pet feed peek — when the other live pet is hungry (meat)
+      // or has 0 strength (protein), it peeks in from the left edge.
+      if (eatAnim.peekMon && currentDevice().family === 'dm20') {
+        var peekFr = (eatAnim.t % 2 === 0) ? 'eat0' : 'idle0';
+        if (ctx && ctx.save && ctx.clip) {
+          ctx.save(); ctx.beginPath(); ctx.rect(fx(0), fy(0), FW * DOT, FH * DOT); ctx.clip();
+          blitMon(eatAnim.peekMon, fx(-10), fy(0), MON, peekFr, true);
+          ctx.restore();
+        } else {
+          blitMon(eatAnim.peekMon, fx(-10), fy(0), MON, peekFr, true);
+        }
+      }
       var food = eatFoodSprite(eatAnim);
       if (food && food.food) blitItem(food.food, fx(food.xDots), fy(food.yDots), ITEM, false);
     }
@@ -2013,6 +2094,38 @@
     if (list && list.length) return list[Math.min(eatAnim.petIdx || 0, list.length - 1)];
     return (p0 && !p0.sleeping) ? 0 : 1;
   }
+  // v294: Official DM20 Ver.20th "?" Digitama icon (12x12 oval egg with "?" inside,
+  // matching egg_v1 silhouette, rendered cleanly at x = 8 on the 2nd-egg slot screen).
+  var DM20_Q_EGG = [
+    '................',
+    '................',
+    '................',
+    '................',
+    '......####......',
+    '.....#wwww#.....',
+    '....#ww##ws#....',
+    '...#ww#ww#ws#...',
+    '...#wwwww#ws#...',
+    '..#wwwww#wwws#..',
+    '..#wwww#wwwws#..',
+    '..#wwwwwwwwws#..',
+    '..#wwww#wwwws#..',
+    '...#wwwwwwws#...',
+    '....#ssssss#....',
+    '.....######.....'
+  ];
+  function drawDm20QuestionEgg(col) {
+    var pal = { '#': '#000000', 'w': '#eff3f7', 's': '#b5c6ce' };
+    var y, x, ch;
+    for (y = 0; y < DM20_Q_EGG.length; y++) {
+      for (x = 0; x < DM20_Q_EGG[y].length; x++) {
+        ch = DM20_Q_EGG[y].charAt(x);
+        if (!pal[ch]) continue;
+        ctx.fillStyle = pal[ch];
+        ctx.fillRect(fx(col + x), fy(y), DOT, DOT);
+      }
+    }
+  }
   function drawDm20Dual() {
     var E = window.Engine;
     var v = state.activeView;
@@ -2022,10 +2135,7 @@
       if (s1 && s1.dead) {
         blitItem('grave', fx(8), fy(0), ITEM);
       } else {
-        var I = items();
-        I.drawText(ctx, '?', fx(2), fy(5), ITEM);
-        if (kanaApi()) kanaApi().drawKana(ctx, 'デジタマ', fx(8), fy(4), ITEM);
-        else I.drawText(ctx, 'EGG', fx(10), fy(5), ITEM);
+        drawDm20QuestionEgg(8);
       }
       drawDm20ViewMark();
       return true;
@@ -2064,20 +2174,48 @@
       if (food && food.food) blitItem(food.food, fx(food.xDots), fy(food.yDots), ITEM, false);
       return true;
     }
-    var still = !!flushAnim.on || (poseActive && poseFx.name === 'happy');
-    var y0 = (!p0.sleeping && !p0.injured && hop && !isEggId(p0.mon) && !still) ? -DOT : 0;
-    var y1 = (!p1.sleeping && !p1.injured && !hop && !isEggId(p1.mon) && !still) ? -DOT : 0;
-    // v228: the right pet moves left of the piles (1-2 piles: col 8, 3-4: col 0)
-    // and the left pet slides off the left edge by up to half a cell.
-    // v242 (Eric pt348u note 5 + mark 1): the flush keeps this layout. The
-    // DM20 flush is the water falling down the pile columns (drawPoop, as
-    // on the single view; real DM20 videos youtu.be/hu5ibonk64E 4:02 and
-    // youtu.be/vBue3cVLBJg 0:36): the piles wash down and away, the
-    // Digimon stay where they are. The 1997 sideways wave is not drawn here.
+    // v294: Official DM20 two-pet view — grounded (y = 0, no alternating hops),
+    // independent horizontal walking in each pet's half (left [-8..0], right [16..24]
+    // when no poop; clamped left of piles via dm20MonCol when poop > 0), and
+    // sprite facing follows each pet's own walk direction.
+    var wd = (typeof walkDual !== 'undefined' && walkDual) ? walkDual : null;
+    var poopN = (typeof poopCount === 'function') ? poopCount() : (state.poop || 0);
     var x1 = dm20MonCol(16);
     var x0 = Math.max(-8, Math.min(0, x1 - 16));
-    blitMon(p0.mon, fx(x0), fy(0) + y0, MON, fr0, false);
-    blitMon(p1.mon, fx(x1), fy(0) + y1, MON, fr1, true);
+    var flip0 = false, flip1 = false;
+    var refuseFlip = !!(poseActive && poseFx.name === 'refuse');
+    if (wd && poopN === 0) {
+      var p0Walk = !p0.sleeping && !p0.injured && !isEggId(p0.mon) && !poseActive && !flushAnim.on;
+      var p1Walk = !p1.sleeping && !p1.injured && !isEggId(p1.mon) && !poseActive && !flushAnim.on;
+      if (p0Walk) {
+        x0 = Math.max(-8, Math.min(0, wd[0].x));
+        flip0 = wd[0].dir > 0;
+      } else {
+        x0 = 0;
+        flip0 = refuseFlip ? hop : false;
+      }
+      if (p1Walk) {
+        x1 = Math.max(16, Math.min(24, wd[1].x));
+        flip1 = wd[1].dir > 0;
+      } else {
+        x1 = 16;
+        flip1 = refuseFlip ? hop : false;
+      }
+    } else if (refuseFlip) {
+      flip0 = hop; flip1 = hop;
+    } else if (wd) {
+      if (!p0.sleeping && !p0.injured && !isEggId(p0.mon) && !poseActive) flip0 = wd[0].dir > 0;
+      if (!p1.sleeping && !p1.injured && !isEggId(p1.mon) && !poseActive) flip1 = wd[1].dir > 0;
+    }
+    if (typeof ctx !== 'undefined' && ctx && ctx.save && ctx.clip) {
+      ctx.save(); ctx.beginPath(); ctx.rect(fx(0), fy(0), FW * DOT, FH * DOT); ctx.clip();
+      blitMon(p0.mon, fx(x0), fy(0), MON, fr0, flip0);
+      blitMon(p1.mon, fx(x1), fy(0), MON, fr1, flip1);
+      ctx.restore();
+    } else {
+      blitMon(p0.mon, fx(x0), fy(0), MON, fr0, flip0);
+      blitMon(p1.mon, fx(x1), fy(0), MON, fr1, flip1);
+    }
     var bl = E.dm20BlanketMode(state);
     if (bl === 'shared') drawDm20Blanket(0, 32);
     else if (bl === 'individual') {
@@ -4791,6 +4929,16 @@
         if (rr && rr.ok && !rr.refused && typeof rr.slot === 'number') ate.push(rr.slot);
       }
       if (ate.length) { eatAnim.pets = ate; eatAnim.petIdx = 0; }
+    } else if (dm20DualOn() && window.Engine.dm20HasTwo(state)) {
+      // v294: feeding one pet while the other has 0 hunger (meat) or 0 strength
+      // (protein) makes the other pet peek in from the left edge.
+      var curIdx = (state.activeView === 'right') ? 1 : 0;
+      var otherPet = window.Engine.dm20Pet(state, 1 - curIdx);
+      if (otherPet && !otherPet.dead && !otherPet.sleeping && !otherPet.injured && !isEggId(otherPet.mon)) {
+        var wantPeek = (kind === 'meat' && (otherPet.hunger || 0) <= 0) ||
+                       (kind === 'protein' && (otherPet.strength || 0) <= 0);
+        if (wantPeek) eatAnim.peekMon = otherPet.mon;
+      }
     }
     // Hold bite 1 for a full half-second. Otherwise the clock can
     // advance in the same beat the meal starts and the first chomp vanishes.

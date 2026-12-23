@@ -1774,12 +1774,13 @@
     return r;
   }
 
-  /* C on the idle screen: both → left → right → both with two pets;
-     left → right (? EGG / grave) → left with one. Locked before Rookie. */
+  /* C on the idle screen: left → both → right → left with two pets (official
+     Bandai Ver.20th manual / Humulos); left → right (? EGG / grave) → left
+     with one. Locked before Rookie. */
   function dm20CycleView(state) {
     if (!isDm20Dual(state) || !state.secondEggUnlocked) return null;
     var v = state.activeView || 'left';
-    if (dm20HasTwo(state)) v = v === 'both' ? 'left' : (v === 'left' ? 'right' : 'both');
+    if (dm20HasTwo(state)) v = v === 'left' ? 'both' : (v === 'both' ? 'right' : 'left');
     else v = v === 'right' ? 'left' : 'right';
     state.activeView = v;
     dm20ApplyView(state);

@@ -225,7 +225,9 @@ eq(outCols.size, 16, 'outgoing shot steps dot-by-dot across all 16 integer LCD c
     'tag win stage 3 (2..4s): left 12 cols (-4..11, facing right) & right 12 cols (20..31, facing left) on ground');
   ok(ht3.calls.filter((c) => c.k === 'rect').length >= 20, 'tag win stage 3 draws stacked center suns in cols 12..19');
   ok(uiSrc.includes("poseFx.name === 'happy' && !dm20Jp()"), 'DM20 main-screen happy stays on ground (no 1-dot hop)');
-  ok(uiSrc.includes("var still = !!flushAnim.on || (poseActive && poseFx.name === 'happy');"), 'DM20 dual-pet happy stays on ground');
+  ok(uiSrc.includes("blitMon(p0.mon, fx(x0), fy(0), MON, fr0, flip0)"), 'DM20 dual-pet view stays strictly grounded (no alternating 1-dot hop)');
+  ok(uiSrc.includes("function drawDm20QuestionEgg(col)") && uiSrc.includes("drawDm20QuestionEgg(8)"), 'DM20 2nd-egg slot draws pixel "?" Digitama icon');
+  ok(uiSrc.includes("function syncDm20IconBar()"), 'DM20 icon bar syncs strictly inside actual LCD pixel grid width');
 }
 
 // 8. Official Bandai DM20 Colosseum UI fixes

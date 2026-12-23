@@ -81,11 +81,11 @@ print(json.dumps(out))
   require(path.join(ROOT, 'js/devices/dm20/profiles.js'));
   const P97 = global.Dm1997Profiles, P20 = global.Dm20Profiles;
   const L20 = P20.dm20Layout(P97.LAYOUT_1997);
-  eq(JSON.stringify(L20.lcd), JSON.stringify({ left: 12.249, top: 39.634, width: 33.4, height: 23.819 }), 'DM20 dots = the v25/v185 LCD box');
+  eq(JSON.stringify(L20.lcd), JSON.stringify({ left: 13.098, top: 40.058, width: 31.6, height: 22.8 }), 'DM20 dots = v294 slightly shrunk LCD box');
   eq(JSON.stringify(L20.glass), JSON.stringify({ left: 10.495, top: 26.35, width: 36.882, height: 50.54 }), 'DM20 glass = the v185 open panel');
   eq(JSON.stringify(P97.LAYOUT_1997C.lcd), JSON.stringify({ left: 11.919, top: 40.227, width: 31.034, height: 22.354 }), '1997 keeps the current (v187) dots');
   eq(JSON.stringify(P97.LAYOUT_1997C.glass), JSON.stringify({ left: 11.544, top: 28.510, width: 31.784, height: 45.788 }), '1997 keeps the current (v187) glass');
-  ok(L20.lcd.width > P97.LAYOUT_1997C.lcd.width && L20.lcd.height > P97.LAYOUT_1997C.lcd.height, 'DM20 screen is the larger one');
+  ok(L20.lcd.width > P97.LAYOUT_1997C.lcd.width && L20.lcd.height > P97.LAYOUT_1997C.lcd.height, 'DM20 screen is slightly larger than 1997');
   ok(/var SCREEN97_BOX = \{ left: 10\.495, top: 26\.35, width: 36\.882, height: 50\.54 \}/.test(ui), 'backdrop box = v185 panel');
 }
 
@@ -155,7 +155,7 @@ print(json.dumps(out))
   ok(/DIGI: 'デジモン', COPY: 'ストック', REC: 'せんせき', NAME: 'なまえ'/.test(ui), 'album tabs デジモン / ストック / せんせき / なまえ');
   ok(/START: 'さいしょ', CONT: 'つづき'/.test(ui) && /drawKanaList\(dm20ColoItems\(\), dm20ColoSel\)/.test(ui), 'colosseum はじめ / つづき and fighter / partner lists in kana');
   ok(/kana: 'シングル'/.test(ui) && /kana: 'タッグ'/.test(ui), 'せんせき: Single / Tag wins / battles');
-  ok(/drawKana\(ctx, 'エラー'/.test(ui) && /drawKana\(ctx, 'デジタマ'/.test(ui), 'link error and the 2nd-egg slot in kana');
+  ok(/drawKana\(ctx, 'エラー'/.test(ui) && /drawDm20QuestionEgg\(8\)/.test(ui), 'link error in kana and 2nd-egg slot draws ? Digitama pixel egg');
   ok(/if \(is1997Brick\(\) && kanaApi\(\)\) \{ drawKanaMenu\(\['おん', 'おふ'\]/.test(ui), '1997 lights menu untouched');
 }
 

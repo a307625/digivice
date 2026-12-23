@@ -146,16 +146,17 @@ console.log('3) 2nd egg unlock, hatch, C view cycling');
   eq(stageOf(pet(s, 1)), 'baby1', 'DM20 rules: 2nd egg hatches after 1 minute');
   ok(Engine.isDm20(pet(s, 1)), 'Ver.3 egg on DM20 runs DM20 rules');
   eq(Devices.profileFor(s).id, 'dm20-zuba', 'shell stays pinned');
-  eq(Engine.dm20CycleView(s), 'left', 'C: both → left');
-  eq(s.mon, 'zubamon', 'left view focuses slot 0');
-  eq(Engine.dm20CycleView(s), 'right', 'C: left → right');
+  // Official Ver.20th C cycle: left -> both -> right -> left
+  eq(Engine.dm20CycleView(s), 'right', 'C: both → right');
   eq(s.mon, pet(s, 1).mon, 'right view focuses slot 1');
   eq(Devices.profileFor(s).id, 'dm20-zuba', 'shell pinned while the Ver.3 pet is focused');
-  eq(Engine.dm20CycleView(s), 'both', 'C: right → both');
+  eq(Engine.dm20CycleView(s), 'left', 'C: right → left');
+  eq(s.mon, 'zubamon', 'left view focuses slot 0');
+  eq(Engine.dm20CycleView(s), 'both', 'C: left → both');
   eq(s.dm20Focus, 0, 'both view focuses slot 0');
   eq(s.slots[0].mon, 'zubamon', 'mirror slot 0 synced');
   // reload while focused on the right pet
-  Engine.dm20CycleView(s); Engine.dm20CycleView(s);
+  Engine.dm20CycleView(s); // both -> right
   const re = JSON.parse(J(s)); Engine.migrateState(re);
   eq(re.mon, pet(s, 1).mon, 'reload keeps the right pet in focus');
   eq(J(re), J(s), 'reload of a focused-right save is identical');
@@ -178,7 +179,7 @@ console.log('4) two-pet tick / catch-up');
   // nap: right pet only
   const n = twoRookies();
   Engine.dm20Feed(n, 'meat');
-  Engine.dm20CycleView(n); Engine.dm20CycleView(n); // right
+  Engine.dm20CycleView(n); // both -> right
   eq(n.activeView, 'right', 'right view');
   n.slots && Engine.dm20Light(n, 1);
   ok(pet(n, 1).sleeping && pet(n, 1).napUntil > 0, 'Lights Off on right → right naps');
@@ -222,41 +223,41 @@ console.log('6) menus follow activeView');
   let r = Engine.dm20Feed(s, 'meat');
   ok(r.ok, 'feed both ok');
   eq(J([pet(s, 0).hunger, pet(s, 1).hunger]), J([1, 1]), 'both view: one meat feeds both');
-  Engine.dm20CycleView(s); // left
+  Engine.dm20CycleView(s); Engine.dm20CycleView(s); // both -> right -> left
   Engine.dm20Feed(s, 'meat');
   eq(J([pet(s, 0).hunger, pet(s, 1).hunger]), J([2, 1]), 'left view feeds left only');
-  Engine.dm20CycleView(s); // right
+  Engine.dm20CycleView(s); Engine.dm20CycleView(s); // left -> both -> right
   Engine.dm20Feed(s, 'meat');
   eq(J([pet(s, 0).hunger, pet(s, 1).hunger]), J([2, 2]), 'right view feeds right only');
   // lights
   const l = twoRookies();
   Engine.dm20Light(l, 1);
   ok(pet(l, 0).sleeping && pet(l, 1).sleeping, 'both view: Lights Off naps both');
-  Engine.dm20CycleView(l); // left
+  Engine.dm20CycleView(l); Engine.dm20CycleView(l); // both -> right -> left
   Engine.dm20Light(l, 0);
   ok(!pet(l, 0).sleeping && pet(l, 1).sleeping, 'left view: Lights On wakes left only');
   eq(Engine.dm20AllAsleep(l), false, 'left view awake → menus usable');
   // medical
   const m = twoRookies();
   Engine.dm20WithPet(m, 0, (p) => Engine.injure(p, 't')); Engine.dm20WithPet(m, 1, (p) => Engine.injure(p, 't'));
-  Engine.dm20CycleView(m); // left
+  Engine.dm20CycleView(m); Engine.dm20CycleView(m); // both -> right -> left
   r = Engine.dm20Heal(m);
   ok(r.ok && !pet(m, 0).injured && pet(m, 1).injured, 'left view: medical heals left only');
-  Engine.dm20CycleView(m); Engine.dm20CycleView(m); // both
+  Engine.dm20CycleView(m); // left -> both
   r = Engine.dm20Heal(m);
   ok(r.ok && !pet(m, 1).injured, 'both view: medical heals whichever is injured');
   eq(Engine.dm20Heal(m).ok, false, 'both healthy → nothing to heal');
   // wall training (single pet on screen)
   const w = twoRookies();
   const t0 = [pet(w, 0).train || 0, pet(w, 1).train || 0];
-  Engine.dm20CycleView(w); // left
+  Engine.dm20CycleView(w); Engine.dm20CycleView(w); // both -> right -> left
   eq(Engine.dm20CanTagTrain(w), false, 'left view → no tag training');
   Engine.dm20WithPet(w, 0, (p) => { p.strength = 0; });
   let wr = Engine.finishDm20Training(w, 13);
   ok(wr.ok && wr.tier === 3, '13 presses destroy the wall');
   eq(J([pet(w, 0).train, pet(w, 1).train]), J([t0[0] + 1, t0[1]]), 'left wall: effort only for left');
   eq(pet(w, 0).strength, 2, 'left wall: +2 strength');
-  Engine.dm20CycleView(w); // right
+  Engine.dm20CycleView(w); Engine.dm20CycleView(w); // left -> both -> right
   Engine.dm20WithPet(w, 1, (p) => { p.strength = 0; });
   wr = Engine.finishDm20Training(w, 4);
   ok(wr.ok && !wr.success, '4 presses: half wall, a loss');

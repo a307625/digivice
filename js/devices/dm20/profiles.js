@@ -26,8 +26,9 @@
      these 10 glyphs (icons/shell/dm20-icons/<id>.png), 5 per row on an even
      94 px pitch across the 470 px glass (shell px 150-620 of 1334; rows
      centred at y 305 / 649 of 926). LCD, buttons and aspect stay LAYOUT_1997. */
-  var DM20_ICON_CX = [197, 291, 385, 479, 573];
-  var DM20_SLOT_W = 72, DM20_SLOT_H = 60, DM20_ART_W = 1334, DM20_ART_H = 926;
+  var DM20_ICON_CX = [221, 303, 385, 467, 549];
+  var DM20_SLOT_W = 56, DM20_SLOT_H = 46, DM20_ART_W = 1334, DM20_ART_H = 926;
+  var DM20_LCD = { left: 13.098, top: 40.058, width: 31.6, height: 22.8 };
   function dm20Row(cy) {
     return DM20_ICON_CX.map(function (cx) {
       return {
@@ -47,16 +48,14 @@
     var L = {
       aspectW: LAYOUT_1997.aspectW,
       aspectH: LAYOUT_1997.aspectH,
-      lcd: LAYOUT_1997.lcd,
-      /* v228 (Eric t334u item 4): the larger pre-v187 screen. 6f91833 (v187)
-         shrank the 1997 glass to the 31.784 x 45.788 % square (dots 31.034 x
-         22.354 %); DM20 keeps the earlier v185 size: dots in the LAYOUT_1997
-         LCD box above, one picture over the v185 open panel (shell px
-         140-632 x 244-712 of 1334 x 926). */
+      lcd: DM20_LCD,
+      /* v294: DM20 screen opening shrunk slightly (shell px 162-609 x 260-693
+         of 1334 x 926) with LCD dots inset cleanly inside it and both 5-icon
+         rows strictly narrower than the 32x16 dot grid with vertical breathing room. */
       glass: { left: 10.495, top: 26.35, width: 36.882, height: 50.54 },
       buttons: LAYOUT_1997.buttons,
-      icons_top: dm20Row(305),
-      icons_bot: dm20Row(649),
+      icons_top: dm20Row(312),
+      icons_bot: dm20Row(641),
       names_top: DM20_NAMES_TOP,
       names_bot: DM20_NAMES_BOT,
       glyphDir: 'dm20-icons',
