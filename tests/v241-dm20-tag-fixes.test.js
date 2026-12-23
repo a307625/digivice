@@ -63,8 +63,10 @@ for (const phase of ['ready', 'meter', 'go']) {
   eq(mons(h).map((m) => [m.id, m.x]), [['greymon', 16]], '1: single charge: your Digimon on the right (v242)');
 }
 
-// 2 + 5. tag battle (v251: aligned with real DM20 hardware — one Digimon at a time,
-// yours on the right x = 16, foe on the left x = 0, 3000 ms/step, 1-dot stepping)
+// 2 + 5. tag battle (real DM20 hardware: 3800 ms/step = 600 ms slide/windup +
+// 1000 ms outgoing + 1000 ms incoming w/ HP + 1000 ms spark/burst + 200 ms clear)
+const STEP_MS = UI.BATTLE_STEP_MS || 3800;
+const SHOT_OFF = (UI.BATTLE_LAUNCH_MS || 600) + 250;
 const log = [
   { side: 'self', dmg: 5, hit: true, selfHp: 30, foeHp: 25, rank: 'weak' },
   { side: 'foe', dmg: 2, hit: true, selfHp: 28, foeHp: 25 },
@@ -75,7 +77,7 @@ const log = [
 ];
 const shownAttackers = [];
 for (let i = 0; i < log.length; i++) {
-  const h = host({ battleFx: { ms: i * 3000 + 250, tag: true, log, hpMax: 30, foe: 'devimon', partner: 'garurumon', foePartner: 'meramon', result: 'win' } });
+  const h = host({ battleFx: { ms: i * STEP_MS + SHOT_OFF, tag: true, log, hpMax: 30, foe: 'devimon', partner: 'garurumon', foePartner: 'meramon', result: 'win' } });
   h.ctx.moveTo = () => {}; h.ctx.lineTo = () => {}; h.ctx.closePath = () => {}; h.ctx.fill = () => {}; h.ctx.stroke = () => {};
   UI.drawBattle(h);
   const ms = mons(h);
@@ -95,7 +97,7 @@ eq(shownAttackers[2], 'garurumon', '2: step 2: self took damage on step 1 -> you
 eq(shownAttackers[3], 'devimon', '2: step 3: foe took damage on step 2 -> foe fighter swaps back');
 eq(shownAttackers[4], 'garurumon', '2: step 4: self dodged step 3 -> your partner stays on field');
 {
-  const h = host({ battleFx: { ms: 250, tag: false, log: [{ side: 'self', dmg: 4, hit: true, selfHp: 10, foeHp: 6 }], hpMax: 10, foe: 'devimon', result: 'win' } });
+  const h = host({ battleFx: { ms: SHOT_OFF, tag: false, log: [{ side: 'self', dmg: 4, hit: true, selfHp: 10, foeHp: 6 }], hpMax: 10, foe: 'devimon', result: 'win' } });
   h.ctx.moveTo = () => {}; h.ctx.lineTo = () => {}; h.ctx.closePath = () => {}; h.ctx.fill = () => {}; h.ctx.stroke = () => {};
   UI.drawBattle(h);
   eq(mons(h).map((m) => [m.id, m.x]), [['greymon', 16]], '2: single battle attacker on right (x=16)');

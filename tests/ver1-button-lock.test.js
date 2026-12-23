@@ -547,12 +547,12 @@ console.log('13) DM20 A/B/C parity with 1997 (icons, status A, A+C mute, grave, 
   g.ctx.sel = 1; g.press('B'); eq(g.ctx.view, 'grave', 'DM20 grave: FEED disabled');
   g.ctx.sel = 3; g.press('B'); eq(g.ctx.view, 'grave', 'DM20 grave: COLOSSEUM disabled');
   g.ctx.sel = 7; g.press('B'); eq(g.ctx.view, 'dm20Album', 'DM20 grave: ALBUM usable');
-  // DM20 Colosseum battle result C skip
+  // DM20 Colosseum battle result C skip (step = 3800 ms; 3 steps = 11400 ms)
   const b = makeWorld('dm20');
   b.ctx.view = 'battle'; b.ctx.sel = 3;
   b.ctx.battleFx = { active: true, ms: 6000, log: [{}, {}, {}], result: 'win' };
   b.press('C'); eq([b.ctx.view, b.ctx.finishBattleCalls], ['battle', 0], 'DM20 mid-battle: C does not skip');
-  b.ctx.battleFx.ms = 9500;
+  b.ctx.battleFx.ms = 11500;
   b.press('C'); eq([b.ctx.view, b.ctx.sel, b.ctx.finishBattleCalls, b.ctx.poseFx.name], ['play', -1, 1, null], 'DM20 battle result: C skips cleanly with no extra pose');
   // DM20 wall finish C skip
   const tw = makeWorld('dm20');

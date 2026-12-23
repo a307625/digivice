@@ -3351,13 +3351,18 @@
       }
     }
   }
-  function drawPowerBar(x, presses, full) {
+  function drawPowerBar(x, presses, full, showBase) {
     // Real DM20 stacked charge: each level is 2 dots tall, top 4 wide, bottom 6 wide.
     // Up to 7 levels rise from row 15. x is the left of the 6-dot base.
+    // In battle charge (showBase=true), 0 presses still draws the 1-dot bottom base line.
     var p = presses || 0;
     var cap = full || 13;
     var levels = p > 0 ? Math.min(7, Math.max(1, Math.round(7 * p / cap))) : 0;
     ctx.fillStyle = INK;
+    if (levels === 0 && showBase) {
+      ctx.fillRect(x + DOT, fy(15), 4 * DOT, DOT);
+      return;
+    }
     for (var i = 0; i < levels; i++) {
       var bot = 15 - i * 2;
       ctx.fillRect(x + DOT, fy(bot - 1), 4 * DOT, DOT);
@@ -5102,52 +5107,22 @@
     if (dm20DualOn()) E.dm20ApplyView(state);
     return out;
   }
-  // Left-pointing arrow on the right edge (hardware pick screens).
+  // Real JP Ver.20th hardware pick cursor (video Round 91-100 0:33 / 0:35):
+  // symmetric 5x5 solid diamond on the right (cols 24..28, rows 5..9),
+  // used on BOTH fighter pick and tag partner pick screens with the Digimon on the left.
   function dm20ColoLeftArrow() {
-    // v254: on the hardware pick screen the cursor is a diamond on the right,
-    // cols 25..29, rows 4..10 (RcOqqEzddz8 ~1.5-3.0 s), clear of the picture
-    // which sits on the left.
     ctx.fillStyle = INK;
-    var spans = [[27, 1], [26, 2], [25, 4], [25, 5], [25, 4], [26, 2], [27, 1]];
+    var spans = [[26, 1], [25, 3], [24, 5], [25, 3], [26, 1]];
     for (var r = 0; r < spans.length; r++) {
-      ctx.fillRect(fx(spans[r][0]), fy(4 + r), spans[r][1] * DOT, DOT);
+      ctx.fillRect(fx(spans[r][0]), fy(5 + r), spans[r][1] * DOT, DOT);
     }
   }
   function dm20ColoPicture(mon, topRow) {
     if (!mon) return;
     var c = spriteCanvas(mon, 'idle0', MON, false);
     var wDots = c ? c.width / DOT : 16;
-    // v254: on the hardware pick screen the picture sits on the left (cols
-    // 0..15) and the diamond cursor on the right (RcOqqEzddz8 ~1.3-3.0 s);
-    // on the なかま partner screen the picture sits on the right, cols 16..31,
-    // with なかま down the left margin and no cursor (RcOqqEzddz8 ~9-11.5 s).
-    var x = dm20ColoStep === 'partner'
-      ? Math.max(0, Math.min(FW - wDots, 16 + Math.round((16 - wDots) / 2)))
-      : Math.max(0, Math.round((16 - wDots) / 2));
+    var x = Math.max(0, Math.round((16 - wDots) / 2));
     blitMon(mon, fx(x), fy(topRow || 0), MON, 'idle0', false);
-  }
-  // なかま written top-to-bottom in the left margin (cols 1..6, rows 0..15)
-  // on the strict 32x16 integer LCD dot grid (no sub-pixel scaling).
-  var DM20_NAKAMA_ROWS = [
-    '.1....', // な (rows 0..4)
-    '111.1.',
-    '.1...1',
-    '.1.11.',
-    '1..1.1',
-    '......', // gap (row 5)
-    '.1..1.', // か (rows 6..9)
-    '111..1',
-    '.1.1.1',
-    '1.11..',
-    '......', // gap (row 10)
-    '11111.', // ま (rows 11..15)
-    '..1...',
-    '11111.',
-    '..1...',
-    '.1111.'
-  ];
-  function dm20ColoPartnerLabel() {
-    drawDots(DM20_NAKAMA_ROWS, 1, 0);
   }
   function drawDm20Colo() {
     lcdBg();
@@ -5156,19 +5131,10 @@
     if ((dm20ColoStep === 'pick' || dm20ColoStep === 'partner') && kanaApi()) {
       var src = dm20ColoStep === 'partner' ? dm20ColoPartnerOpts : dm20ColoOpts;
       var o = src[dm20ColoSel] || src[0];
-      // Tag partner: なかま screen (header drawn over the top of the picture area is
-      // avoided by putting the word at the top-left, picture centred).
-      // なかま screen: the word sits on the top rows and the partner picture
-      // starts below it (hardware RcOqqEzddz8 ~9 s).
-      // v253: on the hardware なかま screen the partner picture is the same
-      // full-size picture, in the same place, as on the pick screen, and
-      // なかま is written vertically down the left margin beside it
-      // (RcOqqEzddz8 ~8.7-10 s), so the picture is never shifted or clipped.
-      // v254: pick screen shows the diamond cursor (hardware); the なかま
-      // partner screen shows no cursor on the hardware.
-      if (dm20ColoStep !== 'partner') dm20ColoLeftArrow();
+      // Real JP Ver.20th hardware: both fighter pick and tag partner pick draw
+      // the Digimon on the left (cols 0..15) and the 5x5 diamond cursor on the right.
+      dm20ColoLeftArrow();
       dm20ColoPicture(o && o.mon, 0);
-      if (dm20ColoStep === 'partner') dm20ColoPartnerLabel();
       return;
     }
     // v228: つづき / さいしょ.
@@ -5248,12 +5214,19 @@
     toast((dm20ColoKind === 'tag' ? 'TAG' : 'SINGLE') + ' 第 ' + info.round + ' 輪');
     view = 'play';
     cpuBattle(dm20ColoKind === 'tag');
-    // Real JP & EN Ver.20th hardware shows the BATTLE banner right before "!" charge.
+    // Real JP Ver.20th hardware pre-charge intro (video Round 91-100 0:36.5-0:41.0):
+    // 1) Enemy preview (1.0 s) -> 2) Your team preview (1.0 s) ->
+    // 3) BATTLE banner (1.0 s) -> 4) Your team steps right x=8->12->16 (1.25 s) -> "!" charge.
     if (view === 'charge' && charge && charge.on) {
-      var bannerMs = 1000;
-      charge.bannerUntil = Date.now() + bannerMs;
-      charge.goAt += bannerMs;
-      charge.endAt += bannerMs;
+      var nowIntro = Date.now();
+      var introTotalMs = 4250;
+      charge.introAt = nowIntro;
+      charge.introEnemyUntil = nowIntro + 1000;
+      charge.introSelfUntil = nowIntro + 2000;
+      charge.bannerUntil = nowIntro + 3000;
+      charge.postBannerUntil = nowIntro + introTotalMs;
+      charge.goAt += introTotalMs;
+      charge.endAt += introTotalMs;
     }
   }
   /* C during the Colosseum charge: no fight, the shown pet goes back in focus. */
@@ -5529,6 +5502,10 @@
     if (is1997Brick()) {
       var bi = selectable().indexOf('BATTLE');
       if (bi >= 0) sel = bi;
+    } else if (typeof currentDevice === 'function' && currentDevice() && currentDevice().family === 'dm20') {
+      // Real Ver.20th hardware keeps the COLOSSEUM trophy icon lit after returning home.
+      var ci = selectable().indexOf('COLOSSEUM');
+      if (ci >= 0 && sel !== selectable().indexOf('CONNECT')) sel = ci;
     }
   }
 
@@ -5545,7 +5522,10 @@
     battleFx.active = false;
     battleOverToPlay();
     if (typeof dm20ColoAfterFight === 'function' && dm20ColoAfterFight()) return;
-    if (!is1997Brick() && battleFx.result !== 'draw') {
+    var famEnd = (typeof currentDevice === 'function' && currentDevice()) ? currentDevice().family : '';
+    // Real Ver.20th hardware already played the full celebration/hurt result screen
+    // inside drawDm20Battle and returns straight to the idle screen without an extra pose.
+    if (!is1997Brick() && famEnd !== 'dm20' && battleFx.result !== 'draw') {
       playPose(battleFx.result === 'win' ? 'happy' : 'angry', 2000, 'battle');
     }
   }
@@ -5808,9 +5788,10 @@
     // Solo 1997 / DM20 Colosseum battle: only the result screen (after shots finish).
     if (view === 'battle' && battleFx && battleFx.active) {
       if (fam === 'dm20' && battleFx.log) {
+        var dmStepMs = (typeof dm20Ui === 'function' && dm20Ui() && dm20Ui().BATTLE_STEP_MS) ? dm20Ui().BATTLE_STEP_MS : 3800;
         var bMs = (typeof battleFx.ms === 'number') ? battleFx.ms
           : (battleFx.at ? Math.max(0, Date.now() - battleFx.at) : (battleFx.t || 0) * 500);
-        if (bMs >= battleFx.log.length * 3000) {
+        if (bMs >= battleFx.log.length * dmStepMs) {
           finishBattleFx();
           poseFx = { name: null, until: 0, extra: null };
           sel = -1;
@@ -6158,10 +6139,13 @@
         battleFx.t++;
         var battleEnd = 8;
         if (currentDevice().family === 'dm20' && battleFx.log) {
+          var dmU = dm20Ui();
+          var dmStep = (dmU && dmU.BATTLE_STEP_MS) ? dmU.BATTLE_STEP_MS : 3800;
+          var dmEnd = (dmU && dmU.battleEndMs) ? dmU.battleEndMs(battleFx) : 3000;
           if (battleFx.at) {
-            if (Date.now() - battleFx.at >= battleFx.log.length * 3000 + 2000) finishBattleFx();
+            if (Date.now() - battleFx.at >= battleFx.log.length * dmStep + dmEnd) finishBattleFx();
           } else {
-            battleEnd = battleFx.log.length * 6 + 4;
+            battleEnd = Math.ceil((battleFx.log.length * dmStep + dmEnd) / 500);
             if (battleFx.t > battleEnd) finishBattleFx();
           }
         } else {
