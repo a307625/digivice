@@ -129,7 +129,7 @@ console.log('6) status pages: labels, units, no leading zeros, A pages');
   ok(/drawKana\(ctx, '才'/.test(ui) && /drawText\(ctx, 'G', fx\(27\)/.test(ui), 'age 才 and weight G units');
   const drn = ui.match(/function drawRightNumber[\s\S]*?\n  \}/)[0];
   ok(/drawNumber\(ctx, n, fx\(x0\), fy\(row\), ITEM, 0\)/.test(drn), 'right-aligned numbers are not zero-padded');
-  ok(/view === 'status' && is1997Brick\(\)\) \{\s*statusPage = \(statusPage \+ 1\) % statusPages\(\)\.length;/.test(ui), 'A also turns the status page');
+  ok(/view === 'status' && isBrick\) \{\s*statusPage = statusPage \+ 1;/.test(ui), 'A also turns the status page (1997 & DM20)');
 }
 
 console.log('7) clock: 0:00 at midnight / noon, no leading zero (1997)');
@@ -318,8 +318,10 @@ console.log('13) 1997: A after the last icon goes home with no icon (firmware §
 {
   const m = ui.match(/function cycleSel\(\) \{[\s\S]*?\n  \}/);
   ok(!!m, 'cycleSel found');
-  const mk = (fam) => new Function('var view = "play", sel = 6, statusPage = 0, foodSel = 0, battleSel = 0, lightSel = 0, albumSel = 0, albumPose = 0, connectSel = 0;' +
+  const mk = (fam) => new Function('var view = "play", sel = 6, statusPage = 0, statusPet = 0, foodSel = 0, battleSel = 0, lightSel = 0, albumSel = 0, albumPose = 0, connectSel = 0;' +
+    'function currentDevice() { return { family: ' + JSON.stringify(fam) + ' }; }' +
     'function is1997Brick() { return ' + JSON.stringify(fam === 'dm1997') + '; }' +
+    'function grave97Home() { return false; }' +
     'function selectable() { return ["STATUS","FEED","TRAIN","BATTLE","FLUSH","LIGHT","MEDIC"]; }' +
     'function statusPages() { return [1,2,3,4,5]; } function battleMenuItems() { return []; }' +
     m[0] + '; return { a: function () { cycleSel(); return sel; } };')();
@@ -327,7 +329,10 @@ console.log('13) 1997: A after the last icon goes home with no icon (firmware §
   eq(b.a(), -1, '1997: A on MEDIC → home, no icon');
   eq(b.a(), 0, '1997: next A → STATUS');
   const d = mk('dm20');
-  eq(d.a(), 0, 'DM20 unchanged: wraps to STATUS');
+  eq(d.a(), -1, 'DM20: A on last icon → home, no icon (matches 1997)');
+  eq(d.a(), 0, 'DM20: next A → STATUS');
+  const p = mk('pendulum');
+  eq(p.a(), 0, 'Pendulum unchanged: wraps to STATUS');
 }
 
 console.log('14) 1997 integer dots never leave a paper frame (border fix)');

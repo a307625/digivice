@@ -4576,25 +4576,26 @@
   function goHome() {
     if (view === 'evo' || view === 'battle' || view === 'link' || view === 'dying') return;
     if (view === 'grave') return;
-    if (is1997Brick() && state && state.dead) { view = 'grave'; sel = -1; eatAnim.on = false; return; }
-    if (dm20DualOn()) { window.Engine.dm20ApplyView(state); statusPet = 0; }
+    var famHome = (typeof currentDevice === 'function' && currentDevice()) ? currentDevice().family : '';
+    var isBrickHome = is1997Brick() || famHome === 'dm20';
+    if (isBrickHome && state && state.dead && !(typeof dm20EggSlotShown === 'function' && dm20EggSlotShown())) {
+      view = 'grave'; sel = -1; eatAnim.on = false; return;
+    }
+    if (typeof dm20DualOn === 'function' && dm20DualOn()) { window.Engine.dm20ApplyView(state); statusPet = 0; }
     view = 'play';
     sel = -1;
     eatAnim.on = false;
   }
 
-  // v90 button audit (1997 brick). On the real unit the icon cursor IS the
-  // mode (disassembly §9: modes 2-8 = the seven icons) and the screen is
-  // drawn per mode, so the icon cannot move while an action plays out, and
-  // Ver.1/Ver.2 have no animation skip (Humulos DMC manual: skipping is a
-  // Ver.3-5 feature; NHOKO: Ver.1 training C works only before the attack).
-  // While a feed (or refusal), a flush, or an action's reaction pose plays,
-  // A / B / C are ignored. The screen then rests where the action left it.
-  // v176 (Eric 2026-12-05): exceptions, handled before this lock: B / C skip the
-  // meal (skipEatAnim97) and C ends any happy / angry / skull animation (endEmotionByC97).
+  // v90 button audit (1997 brick) + DM20 A/B/C parity. On the real unit the
+  // icon cursor IS the mode and cannot move while an action plays out.
+  // Exceptions handled before this lock: B / C skip the meal (skipEatAnim97),
+  // B skips heal reaction (skipHealReactionByB), and C ends happy / angry /
+  // skull / battle-result animations (endEmotionByC97).
   var feedReturnPending = false;
   function v1ActionBusy() {
-    if (!is1997Brick() || view !== 'play' || !state) return false;
+    if (!is1997Brick() && !(typeof currentDevice === 'function' && currentDevice() && currentDevice().family === 'dm20')) return false;
+    if (view !== 'play' || !state) return false;
     if (eatAnim.on || flushAnim.on || feedReturnPending) return true;
     return !!(poseFx.name && performance.now() < poseFx.until);
   }
@@ -4611,17 +4612,21 @@
   }
 
   function v1IdleHome() {
-    if (!is1997Brick() || !state) return false;
-    if (view === 'status' || view === 'food' || view === 'lightMenu') {
+    if (!is1997Brick() && !(typeof currentDevice === 'function' && currentDevice() && currentDevice().family === 'dm20')) return false;
+    if (!state) return false;
+    if (view === 'status' || view === 'food' || view === 'lightMenu' || view === 'dm20Colo' || view === 'dm20Album') {
+      if (typeof dm20DualOn === 'function' && dm20DualOn() && window.Engine && window.Engine.dm20ApplyView) {
+        window.Engine.dm20ApplyView(state); statusPet = 0;
+      }
       view = 'play';
       sel = -1;
       return true;
     }
     if (view === 'train' && train && !train.done &&
-        ((train.mode === 'highlow' && (train.phase === 'standoff' || train.phase === 'intro')) ||
+        (((train.mode === 'highlow' || train.mode === 'tag') && (train.phase === 'standoff' || train.phase === 'intro')) ||
          V25_MODES[train.mode])) {
       // v100: Ver.2 runs Ver.1's program (0x0866), so a meter left running
-      // 60 s goes home too; Ver.3-5 follow it.
+      // 60 s goes home too; Ver.3-5 and DM20 tag standoff follow it.
       // Same as C before the attack: the session still counts on Ver.1.
       if (window.Engine && window.Engine.cancelTraining && !train.decided) window.Engine.cancelTraining(state);
       persist();
@@ -4639,13 +4644,19 @@
       view === 'dm20Album' || view === 'dm20Colo';
   }
 
-  // v227 (Eric t333u item 4): on the 1997 grave A still moves the icon
-  // cursor over every icon; Feed / Train / Battle / Medical do nothing.
+  // v227 (Eric t333u item 4): on the 1997 (and DM20 single-dead) grave A still
+  // moves the icon cursor over every icon; Feed / Train / Battle / Colosseum /
+  // Connect / Medical do nothing.
   var GRAVE97_OFF = { FEED: 1, TRAIN: 1, BATTLE: 1, MEDIC: 1 };
   function grave97Home() {
-    return is1997Brick() && !!state && !!state.dead && (view === 'grave' || view === 'play');
+    var fam = (typeof currentDevice === 'function' && currentDevice()) ? currentDevice().family : '';
+    if (!(is1997Brick() || fam === 'dm20')) return false;
+    if (fam === 'dm20' && typeof dm20EggSlotShown === 'function' && dm20EggSlotShown()) return false;
+    return !!state && !!state.dead && (view === 'grave' || view === 'play');
   }
   function cycleSel() {
+    var fam = (typeof currentDevice === 'function' && currentDevice()) ? currentDevice().family : '';
+    var isBrick = is1997Brick() || fam === 'dm20';
     if (grave97Home()) {
       var gl = selectable();
       sel = sel + 1;
@@ -4658,9 +4669,16 @@
     // stays open, and the icon index behind it stays put. A choice list
     // (meat / protein, on / off, the battle rows) moves only its own cursor.
     if (view !== 'play') {
-      // v36: Bandai Ver.1 manual (ステータス): A or B turns the status page.
-      if (view === 'status' && is1997Brick()) {
-        statusPage = (statusPage + 1) % statusPages().length;
+      // v36: Bandai Ver.1 & DM20 manual (ステータス): A or B turns the status page.
+      if (view === 'status' && isBrick) {
+        statusPage = statusPage + 1;
+        if (statusPage >= statusPages().length) {
+          statusPage = 0;
+          if (typeof dm20Both === 'function' && dm20Both()) {
+            statusPet = statusPet ? 0 : 1;
+            window.Engine.dm20Focus(state, statusPet);
+          }
+        }
         return;
       }
       if (view === 'food') foodSel = (foodSel + 1) % 2;
@@ -4676,14 +4694,13 @@
     }
     var list = selectable();
     sel = (sel + 1);
-    // v36: 1997 firmware (disassembly §9, measured): A on the last icon
-    // (MEDIC) wraps the mode to 0 = home with no icon selected. The next A
-    // starts again at STATUS.
-    if (is1997Brick() && sel >= list.length) { sel = -1; return; }
+    // v36: 1997 firmware (disassembly §9, measured) + DM20 A-key parity:
+    // A on the last icon wraps the mode to -1 = home with no icon selected.
+    // The next A starts again at STATUS.
+    if (isBrick && sel >= list.length) { sel = -1; return; }
     if (sel < 0 || sel >= list.length) {
       // 治療 is the last icon. The next A returns to 儀表板 (STATUS)
-      // on every brick and Pendulum. It must not go blank and must
-      // not land on the battle icon.
+      // on Pendulum / other devices.
       var home = list.indexOf('STATUS');
       sel = home >= 0 ? home : 0;
     }
@@ -4709,11 +4726,11 @@
     if (!m || m.stage === 'egg') { playPose('refuse', 900); return; }
     if (dm20Asleep()) return;
     disturb('food');
-    // 1997: opening the meal menu from the home screen starts on エサ.
+    // 1997 & DM20: opening the meal menu from the home screen starts on エサ.
     // A meal that returns to this same menu does not call openFood, so the
     // arrow stays and the next B feeds another of the same item.
-    // DM20 still keeps the last choice.
-    if (is1997Brick()) foodSel = 0;
+    var famFood = currentDevice() && currentDevice().family;
+    if (is1997Brick() || famFood === 'dm20') foodSel = 0;
     view = 'food';
   }
 
@@ -4860,6 +4877,7 @@
   function ver1CancelLocked() {
     // v100: Ver.2-5 too, once A/B has stopped the meter (the shot scene is an action).
     if (train && V25_MODES[train.mode] && train.done) return true;
+    if (train && train.mode === 'tag' && !train.done && train.phase === 'shot') return true;
     return !!(train && train.mode === 'highlow' && !train.done &&
       (train.phase === 'attack' || train.phase === 'after' || train.phase === 'result'));
   }
@@ -5572,14 +5590,15 @@
       return;
     }
     if (view === 'evo' || view === 'battle' || view === 'link' || view === 'dying') return;
-    if (grave97Home()) {
+    if (typeof grave97Home === 'function' && grave97Home()) {
       if (flushAnim.on) return;
       if (sel < 0) { view = 'clock'; return; }
       var gid = selectable()[sel];
-      if (GRAVE97_OFF[gid]) return;
+      if (GRAVE97_OFF[gid] || gid === 'COLOSSEUM' || gid === 'CONNECT') return;
       if (gid === 'STATUS') openStatus();
       else if (gid === 'LIGHT') doLights();
       else if (gid === 'FLUSH') startGraveFlush97();
+      else if (gid === 'ALBUM' && currentDevice().family === 'dm20') openDm20Album();
       return;
     }
     if (view === 'grave') return;
@@ -5634,12 +5653,13 @@
     if (soundOn) beep();
   }
 
-  // Official 1997: A+C on the main screen toggles the key beep.
+  // Official 1997 & DM20: A+C on the main screen toggles the key beep.
   // On the clock, A+C is SET instead (maybeClockSetCombo).
   function maybeMuteCombo() {
     if (!state) return false;
     if (view === 'link' || view === 'linkWait') return false;
-    if (currentDevice().family !== 'dm1997') return false;
+    var fam = currentDevice() && currentDevice().family;
+    if (fam !== 'dm1997' && fam !== 'dm20') return false;
     if (view === 'clock' || isClockSetView()) return false;
     if (view === 'grave' || view === 'dying' || state.dead) return false;
     if (!(keyA && keyC)) return false;
@@ -5707,12 +5727,14 @@
   // skipping changes nothing but the screen. B goes back to the food menu
   // (unless the pet is asleep or the meal does not return there); C goes home.
   function skipEatAnim97(toFoodMenu) {
-    if (!is1997Brick() || !state || !eatAnim || !eatAnim.on || eatAnim.refused) return false;
+    var fam = (typeof currentDevice === 'function' && currentDevice()) ? currentDevice().family : '';
+    if (!(is1997Brick() || fam === 'dm20') || !state || !eatAnim || !eatAnim.on || eatAnim.refused) return false;
     if (view !== 'play') return false;
     var wantFood = toFoodMenu === true && !!eatAnim.returnToFood && !state.sleeping;
     eatAnim.on = false;
     eatAnim.t = 0;
     eatAnim.returnToFood = false;
+    if (eatAnim.pets) { eatAnim.pets = null; eatAnim.petIdx = 0; }
     feedReturnPending = false;
     if (wantFood) {
       view = 'food';
@@ -5726,7 +5748,8 @@
 
   // C on a link-battle result screen (the fight is over, the verdict is shown).
   function skipLinkResult97() {
-    if (!is1997Brick() || view !== 'link' || linkBattleDone) return false;
+    var fam = (typeof currentDevice === 'function' && currentDevice()) ? currentDevice().family : '';
+    if (!(is1997Brick() || fam === 'dm20') || view !== 'link' || linkBattleDone) return false;
     var v = (window.LinkRoom && window.LinkRoom.view) ? window.LinkRoom.view() : null;
     if (!v || !(v.outcomeReady || linkEnded) || (v.ms || 0) < 23500) return false;
     // finishLinkToPlay records the battle once (linkBattleDone) and closes the room.
@@ -5735,10 +5758,11 @@
     return true;
   }
 
-  // C during an emotion animation (poses, Ver.1 "after", Ver.2-5 finish scene,
-  // solo battle result). Returns true when it ended one.
+  // C during an emotion animation (poses, Ver.1/DM20 tag "after", Ver.2-5 finish
+  // scene, solo/Colosseum battle result). Returns true when it ended one.
   function endEmotionByC97() {
-    if (!is1997Brick() || !state) return false;
+    var fam = (typeof currentDevice === 'function' && currentDevice()) ? currentDevice().family : '';
+    if (!(is1997Brick() || fam === 'dm20') || !state) return false;
     var now = performance.now();
     // happy / angry / heal_more poses: flush and heal cheers, the training end, ...
     if (poseFx.name && now < poseFx.until &&
@@ -5759,6 +5783,20 @@
         goMain97();
         return true;
       }
+      // DM20 tag training: C during round reaction ("after") cancels cleanly.
+      if (train.mode === 'tag' && !train.done && train.phase === 'after') {
+        if (window.Engine && window.Engine.cancelTraining) window.Engine.cancelTraining(state);
+        train.done = true;
+        persist();
+        goMain97();
+        return true;
+      }
+      // DM20 wall / tag finish scene: result already applied; C skips cleanly.
+      if ((train.mode === 'wall' || train.mode === 'tag') && train.done) {
+        if (typeof nextTrainGen === 'function') nextTrainGen();
+        goMain97();
+        return true;
+      }
       // Ver.2-5: the finish scene (shot, burst, broken target, miss). The result
       // was applied the moment the meter was stopped (beginVer25Shot).
       if (V25_MODES[train.mode] && train.done && train.phase && train.phase !== 'end') {
@@ -5767,20 +5805,31 @@
         return true;
       }
     }
-    // Solo 1997 battle: only the result screen (beats of the win / loss face).
+    // Solo 1997 / DM20 Colosseum battle: only the result screen (after shots finish).
     if (view === 'battle' && battleFx && battleFx.active) {
-      var res = normalizeBattleResult(battleFx.result);
-      if ((res === 'win' || res === 'loss') && battle97Phase(battle97Clock(), res === 'win', res === 'loss') === 'result') {
-        cpuBattleCloseAt = 0;
-        finishBattleFx(); // records the result once (battleFx.recorded), view = 'play'
-        sel = -1;
-        return true;
+      if (fam === 'dm20' && battleFx.log) {
+        var bMs = (typeof battleFx.ms === 'number') ? battleFx.ms
+          : (battleFx.at ? Math.max(0, Date.now() - battleFx.at) : (battleFx.t || 0) * 500);
+        if (bMs >= battleFx.log.length * 3000) {
+          finishBattleFx();
+          poseFx = { name: null, until: 0, extra: null };
+          sel = -1;
+          return true;
+        }
+      } else {
+        var res = normalizeBattleResult(battleFx.result);
+        if ((res === 'win' || res === 'loss') && battle97Phase(battle97Clock(), res === 'win', res === 'loss') === 'result') {
+          cpuBattleCloseAt = 0;
+          finishBattleFx(); // records the result once (battleFx.recorded), view = 'play'
+          sel = -1;
+          return true;
+        }
       }
     }
     return false;
   }
 
-  const CHOT_AT_MS = 50;
+  var CHOT_AT_MS = 50;
 
   function pressA() {
     if (Date.now() - chordAt < CHOT_AT_MS) return;
@@ -5792,6 +5841,7 @@
     if (skipReactionMood()) return;
     if (maybeNewEggCombo()) return;
     if (maybeClockSetCombo()) return;
+    if (typeof maybeMuteCombo === 'function' && maybeMuteCombo()) return;
     if (v1ActionBusy()) return;
     if (v1EggLocked()) { sel = -1; return; }
     if (isClockSetView()) {
@@ -5859,6 +5909,7 @@
     if (anyOverlay()) { hideAllOverlays(); return; }
     if (maybeNewEggCombo()) return;
     if (maybeClockSetCombo()) return;
+    if (typeof maybeMuteCombo === 'function' && maybeMuteCombo()) return;
     if (skipEatAnim97(false)) return;
     if (endEmotionByC97()) return;
     if (v1ActionBusy()) return;
@@ -5871,11 +5922,10 @@
     if (isClockSetView()) {
       engine().confirmClockSet(state);
       persist();
-      // v90: Bandai Ver.1 manual (JP p1 ❸ 「Cボタンで決定します。次にBボタンで
-      // デジタマ表示画面に戻し」; US manual: "Press C to lock in and set the
-      // time. Press B to return to the Main Screen"). C locks the time in and
-      // leaves the running clock up; B (or C) then goes home. DM20 unchanged.
-      view = is1997Brick() ? 'clock' : 'play';
+      // v90 + DM20 A/B/C parity: C locks the time in and leaves the running
+      // clock up; B (or C) then returns to the main screen.
+      var famClock = (typeof currentDevice === 'function' && currentDevice()) ? currentDevice().family : '';
+      view = (is1997Brick() || famClock === 'dm20') ? 'clock' : 'play';
       sel = -1;
       return;
     }
@@ -5892,7 +5942,7 @@
     if (view === 'train') {
       if (window.Engine && window.Engine.cancelTraining) {
         if (ver1CancelLocked()) return;
-        if (!train.decided) window.Engine.cancelTraining(state);
+        if (!train.decided && !train.done) window.Engine.cancelTraining(state);
       }
       if (train && train.done) nextTrainGen();
       persist();

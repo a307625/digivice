@@ -46,13 +46,13 @@ function block(name) {
 console.log('1997 Ver.1 buttons during actions, on the egg, and in clock SET');
 console.log('================================================================\n');
 
-const NAMES = ['goHome', 'isMenuView', 'cycleSel', 'confirmSel', 'pressA', 'pressB', 'pressC',
-  'v1ActionBusy', 'v1EggLocked', 'v1IdleHome', 'maybeNewEggCombo', 'playPose', 'notePoop',
+const NAMES = ['goHome', 'isMenuView', 'grave97Home', 'cycleSel', 'confirmSel', 'pressA', 'pressB', 'pressC',
+  'v1ActionBusy', 'v1EggLocked', 'v1IdleHome', 'maybeNewEggCombo', 'maybeMuteCombo', 'playPose', 'notePoop',
   'skipReactionMood', 'isReactionMoodActive', 'isHealReactionPose', 'skipHealReactionByB', 'decideVer1Train', 'setVer1Phase',
   'goMain97', 'skipEatAnim97', 'skipLinkResult97', 'endEmotionByC97', 'normalizeBattleResult', 'battle97Phase', 'battle97Clock'];
-const code = block('feedReturnPending') + block('poopSeen') + NAMES.map(fn).join('\n') + `
+const code = block('feedReturnPending') + block('poopSeen') + block('GRAVE97_OFF') + block('CHOT_AT_MS') + NAMES.map(fn).join('\n') + `
   this.api = { pressA: pressA, pressB: pressB, pressC: pressC,
-    busy: v1ActionBusy, eggLocked: v1EggLocked, idleHome: v1IdleHome, eggCombo: maybeNewEggCombo, notePoop: notePoop,
+    busy: v1ActionBusy, eggLocked: v1EggLocked, idleHome: v1IdleHome, eggCombo: maybeNewEggCombo, muteCombo: maybeMuteCombo, notePoop: notePoop,
     setFeedPending: function (v) { feedReturnPending = v; },
     getPose: function () { return poseFx; },
     skipEat: skipEatAnim97, endEmotion: endEmotionByC97, skipLink: skipLinkResult97 };`;
@@ -63,20 +63,33 @@ function makeWorld(family) {
     now: 1000,
     calls: [],
     egg: false,
-    setMode: false
+    setMode: false,
+    dualOn: false,
+    bothOn: false,
+    eggSlot: false
   };
   const ctx = {
     performance: { now: () => w.now },
-    window: { Engine: { cancelTraining() { w.calls.push('cancelTraining'); }, finishTraining(st, ok, att) { w.calls.push('finishTraining:' + ok); } }, LinkRoom: { view: () => ctx.linkView } },
-    view: 'play', sel: -1, statusPage: 0, foodSel: 0, lightSel: 0, battleSel: 0,
+    window: {
+      Engine: {
+        cancelTraining() { w.calls.push('cancelTraining'); },
+        finishTraining(st, ok, att) { w.calls.push('finishTraining:' + ok); },
+        dm20Focus(st, idx) { w.calls.push('dm20Focus:' + idx); },
+        dm20ApplyView() { w.calls.push('dm20ApplyView'); },
+        dm20CycleView() { w.calls.push('dm20CycleView'); return true; }
+      },
+      LinkRoom: { view: () => ctx.linkView }
+    },
+    view: 'play', sel: -1, statusPage: 0, statusPet: 0, foodSel: 0, lightSel: 0, battleSel: 0,
     albumSel: 0, albumPose: 0, connectSel: 0, chordAt: 0, lastKeyAt: 0,
-    keyA: false, keyB: false, keyC: false,
+    keyA: false, keyB: false, keyC: false, soundOn: true,
     eatAnim: { on: false }, flushAnim: { on: false }, poseFx: { name: null, until: 0 },
     train: {}, charge: {}, battleFx: { active: false }, cpuBattleCloseAt: 0,
     linkBattleDone: false, linkEnded: false, linkResultWon: null, linkView: null,
     finishLinkCalls: [], finishBattleCalls: 0,
     finishLinkToPlay(won) { ctx.finishLinkCalls.push(won); ctx.linkBattleDone = true; ctx.view = 'play'; },
     finishBattleFx() { ctx.finishBattleCalls++; ctx.battleFx.active = false; ctx.view = 'play'; },
+    toggleSound() { ctx.soundOn = !ctx.soundOn; w.calls.push('toggleSound:' + ctx.soundOn); },
     Date: { now: () => 100000 + w.now * 10 },
     state: { mon: 'agumon', dead: false },
     beep() {}, anyOverlay: () => false, hideAllOverlays() {},
@@ -87,12 +100,25 @@ function makeWorld(family) {
     engine: () => ({ confirmClockSet() { w.calls.push('confirmSet'); w.setMode = false; } }),
     persist() {},
     isDigivice: () => false, isPen20: () => false, isPendulum: () => false,
+    dm20DualOn: () => w.dualOn,
+    dm20Both: () => w.bothOn,
+    dm20EggSlotShown: () => w.eggSlot,
+    openSecondEggPicker() { w.calls.push('openSecondEggPicker'); },
+    openDm20Album() { ctx.view = 'dm20Album'; w.calls.push('openDm20Album'); },
+    openDm20Colosseum() { ctx.view = 'dm20Colo'; w.calls.push('openDm20Colosseum'); },
+    openDm20Connect() { w.calls.push('openDm20Connect'); },
+    startGraveFlush97() { w.calls.push('graveFlush'); },
+    dm20AlbumA() {}, dm20AlbumB() {}, dm20AlbumBack: () => false,
+    dm20ColoConfirm() {}, dm20ColoBack: () => false, dm20ColoItems: () => ['SINGLE', 'TAG'],
+    nextTrainGen() { w.calls.push('nextTrainGen'); },
     currentDevice: () => ({ family: w.family }),
     is1997Brick: () => w.family === 'dm1997',
     isEggStage: () => w.egg,
     statusPages: () => [0, 1, 2, 3, 4],
     battleMenuItems: () => ['SINGLE'],
-    selectable: () => ['STATUS', 'FEED', 'TRAIN', 'BATTLE', 'FLUSH', 'LIGHT', 'MEDIC'],
+    selectable: () => w.family === 'dm20'
+      ? ['STATUS', 'FEED', 'TRAIN', 'COLOSSEUM', 'FLUSH', 'LIGHT', 'MEDIC', 'ALBUM', 'CONNECT']
+      : ['STATUS', 'FEED', 'TRAIN', 'BATTLE', 'FLUSH', 'LIGHT', 'MEDIC'],
     trainInput(k) { w.calls.push('train:' + k); },
     ver1CancelLocked: () => false,
     V25_MODES: { meter: 2, mash: 3, number: 4, meter_slow: 5 },
@@ -153,9 +179,15 @@ console.log('1) Feeding: A is ignored during the meal; B skips to the food menu,
   const df = src.slice(src.indexOf('  function doFeed() {'), src.indexOf('  function dm20Asleep() {'));
   ok(df.indexOf('feedMeat(state)') > 0 && df.indexOf('feedMeat(state)') < df.indexOf('eatAnim = { on: true'), 'doFeed applies the food (Engine.feedMeat / feedProtein) before the animation starts');
   ok(!/feedMeat|feedProtein/.test(src.slice(src.indexOf('function skipEatAnim97'), src.indexOf('function skipLinkResult97'))), 'the skip helper never touches the engine');
-  // DM20 / other devices keep the old behaviour.
-  const d = makeWorld('dm20'); d.ctx.view = 'play'; d.ctx.eatAnim = { on: true, t: 1, kind: 'meat', refused: false, returnToFood: true };
-  d.press('B'); ok(d.ctx.eatAnim.on, 'DM20: B does not skip the meal');
+  // DM20 matches 1997 (B skips back to food, C goes home); Pendulum keeps old behaviour.
+  const d = makeWorld('dm20'); d.ctx.view = 'play'; d.ctx.sel = 1; d.ctx.eatAnim = { on: true, t: 1, kind: 'meat', refused: false, returnToFood: true, pets: [0, 1], petIdx: 0 };
+  d.press('B');
+  eq([d.ctx.view, d.ctx.sel, d.ctx.eatAnim.on, d.ctx.eatAnim.pets], ['food', 1, false, null], 'DM20: B skips meal back to food menu like 1997');
+  d.ctx.view = 'play'; d.ctx.sel = 1; d.ctx.eatAnim = { on: true, t: 1, kind: 'meat', refused: false, returnToFood: true };
+  d.press('C');
+  eq([d.ctx.view, d.ctx.sel, d.ctx.eatAnim.on], ['play', -1, false], 'DM20: C skips meal straight home like 1997');
+  const p = makeWorld('pendulum'); p.ctx.view = 'play'; p.ctx.eatAnim = { on: true, t: 1, kind: 'meat', refused: false, returnToFood: true };
+  p.press('B'); ok(p.ctx.eatAnim.on, 'Pendulum: B does not skip the meal');
 }
 
 console.log('2) Refusal: the head-shake and the way back to the menu are locked');
@@ -235,7 +267,10 @@ console.log('5) Egg: only the clock works before the hatch');
   w.press('B'); eq(c.view, 'play', 'egg clock: B goes back to the egg');
   const d = makeWorld('dm20');
   d.egg = true;
-  ok(!d.api.eggLocked(), 'DM20 egg keeps its own rules');
+  ok(d.api.eggLocked(), 'DM20 egg locked like 1997 (v227)');
+  const p = makeWorld('pendulum');
+  p.egg = true;
+  ok(!p.api.eggLocked(), 'Pendulum egg keeps its own rules');
 }
 
 console.log('6) Clock SET: C locks the time in, the clock stays up, B goes home');
@@ -251,15 +286,21 @@ console.log('6) Clock SET: C locks the time in, the clock stays up, B goes home'
   w.press('B'); eq(c.view, 'play', 'clock: B returns to the main screen');
   const d = makeWorld('dm20');
   d.ctx.view = 'clock'; d.setMode = true;
-  d.press('C'); eq(d.ctx.view, 'play', 'DM20: C confirm still returns to the pet');
+  d.press('C'); eq(d.ctx.view, 'clock', 'DM20: C confirm leaves running clock up like 1997');
+  d.press('B'); eq(d.ctx.view, 'play', 'DM20 clock: B returns to the main screen');
+  const p = makeWorld('pendulum');
+  p.ctx.view = 'clock'; p.setMode = true;
+  p.press('C'); eq(p.ctx.view, 'play', 'Pendulum: C confirm returns straight to the pet');
 }
 
-console.log('7) Other devices are not locked');
+console.log('7) DM20 matches 1997 busy lock; Pendulum is not locked');
 {
-  const w = makeWorld('dm20');
-  const c = w.ctx;
-  c.view = 'play'; c.sel = 1; c.eatAnim.on = true;
-  ok(!w.api.busy(), 'DM20 eating is not covered by the 1997 lock');
+  const d = makeWorld('dm20');
+  d.ctx.view = 'play'; d.ctx.sel = 1; d.ctx.eatAnim.on = true;
+  ok(d.api.busy(), 'DM20 eating is covered by the action busy lock');
+  const p = makeWorld('pendulum');
+  p.ctx.view = 'play'; p.ctx.sel = 1; p.ctx.eatAnim.on = true;
+  ok(!p.api.busy(), 'Pendulum eating is not covered by the 1997/DM20 lock');
 }
 
 console.log('8) Idle count closes any open 1997 menu (disassembly 0x0866)');
@@ -283,8 +324,12 @@ console.log('8) Idle count closes any open 1997 menu (disassembly 0x0866)');
     const x = makeWorld(); x.ctx.view = v;
     ok(!x.api.idleHome() && x.ctx.view === v, v + ': not closed by the menu timeout');
   });
-  const d = makeWorld('dm20'); d.ctx.view = 'status';
-  ok(!d.api.idleHome() && d.ctx.view === 'status', 'DM20 menus unchanged');
+  ['status', 'food', 'lightMenu', 'dm20Colo', 'dm20Album'].forEach(function (v) {
+    const d = makeWorld('dm20'); d.ctx.view = v; d.ctx.sel = 3;
+    ok(d.api.idleHome() === true && d.ctx.view === 'play' && d.ctx.sel === -1, 'DM20 ' + v + ': 60 s idle goes home like 1997');
+  });
+  const p = makeWorld('pendulum'); p.ctx.view = 'status';
+  ok(!p.api.idleHome() && p.ctx.view === 'status', 'Pendulum menus unchanged');
   ok(/v1IdleHome\(\)/.test(src) && /lastKeyAt > 60000\) v1IdleHome/.test(src), 'frame loop calls the menu timeout with the 60 s idle count');
 }
 
@@ -383,7 +428,9 @@ console.log('12) v176: C ends any happy / angry / skull animation and goes to th
   {
     const w = makeWorld('dm20'); const c = w.ctx;
     c.poseFx = { name: 'happy', until: w.now + 4000, extra: 'flush', started: w.now };
-    ok(!w.api.endEmotion(), 'DM20: C is not the emotion skip');
+    ok(w.api.endEmotion() && c.poseFx.name === null && c.sel === -1, 'DM20: C ends emotion pose like 1997');
+    const p = makeWorld('pendulum'); p.ctx.poseFx = { name: 'happy', until: p.now + 4000, extra: 'flush', started: p.now };
+    ok(!p.api.endEmotion(), 'Pendulum: C is not the 1997/DM20 emotion skip');
   }
   // Ver.1 reaction after a round: apply once if decided, otherwise cancel (counted once).
   {
@@ -463,6 +510,58 @@ console.log('11) Source wiring');
   ok(/is1997Brick\(\)/.test(fn('v1ActionBusy')), 'the action lock is 1997 only');
   ok(/feedReturnPending = false;/.test(fn('doFeed')), 'the refusal clears its pending flag when the food menu returns');
   ok(/uiState: function/.test(src), 'VpetDebug.uiState test hook present');
+}
+
+console.log('13) DM20 A/B/C parity with 1997 (icons, status A, A+C mute, grave, battle/train C skip)');
+{
+  // Icon wrap past CONNECT -> -1 (idle), next A -> STATUS (0)
+  const w = makeWorld('dm20');
+  w.ctx.sel = 8; // CONNECT (last of 9 icons)
+  w.press('A'); eq(w.ctx.sel, -1, 'DM20: A on last icon (CONNECT) wraps to -1 (idle)');
+  w.press('A'); eq(w.ctx.sel, 0, 'DM20: next A starts at STATUS');
+  // Idle C still cycles dual-pet view when sel < 0
+  w.dualOn = true; w.ctx.sel = -1;
+  w.press('C'); ok(w.calls.indexOf('dm20CycleView') >= 0, 'DM20: idle C keeps dual-pet view cycling');
+  // Status page turning by A (including dual-pet left -> right switch)
+  w.bothOn = true; w.ctx.view = 'status'; w.ctx.statusPage = 0; w.ctx.statusPet = 0;
+  w.press('A'); eq(w.ctx.statusPage, 1, 'DM20 status: A turns page');
+  w.ctx.statusPage = 4;
+  w.press('A'); eq([w.ctx.statusPage, w.ctx.statusPet], [0, 1], 'DM20 dual-pet status: A wraps from left pet to right pet');
+  ok(w.calls.indexOf('dm20Focus:1') >= 0, 'DM20 dual-pet status: focuses right pet');
+  // A+C mute combo on DM20 play screen (and NOT on clock/grave)
+  const m = makeWorld('dm20');
+  m.ctx.view = 'play'; m.ctx.keyA = true; m.ctx.keyC = true;
+  ok(m.api.muteCombo() && m.ctx.soundOn === false, 'DM20 play: A+C toggles mute');
+  m.ctx.view = 'clock';
+  ok(!m.api.muteCombo(), 'DM20 clock: A+C does not mute (reserved for SET)');
+  m.ctx.view = 'grave'; m.ctx.state.dead = true;
+  ok(!m.api.muteCombo(), 'DM20 grave: A+C does not mute (reserved for new egg)');
+  // Single-dead DM20 grave: A cycles icons, B with sel < 0 opens clock, care/battle disabled, STATUS/LIGHT/FLUSH/ALBUM usable
+  const g = makeWorld('dm20');
+  g.ctx.view = 'grave'; g.ctx.state.dead = true; g.ctx.sel = -1;
+  g.press('B'); eq(g.ctx.view, 'clock', 'DM20 grave: B with no icon opens clock');
+  g.ctx.view = 'grave'; g.ctx.sel = -1;
+  g.press('A'); eq(g.ctx.sel, 0, 'DM20 grave: A selects STATUS');
+  g.press('B'); eq(g.ctx.view, 'status', 'DM20 grave: B on STATUS opens status');
+  g.press('C'); eq([g.ctx.view, g.ctx.sel], ['grave', -1], 'DM20 grave status: C returns to grave');
+  g.ctx.sel = 1; g.press('B'); eq(g.ctx.view, 'grave', 'DM20 grave: FEED disabled');
+  g.ctx.sel = 3; g.press('B'); eq(g.ctx.view, 'grave', 'DM20 grave: COLOSSEUM disabled');
+  g.ctx.sel = 7; g.press('B'); eq(g.ctx.view, 'dm20Album', 'DM20 grave: ALBUM usable');
+  // DM20 Colosseum battle result C skip
+  const b = makeWorld('dm20');
+  b.ctx.view = 'battle'; b.ctx.sel = 3;
+  b.ctx.battleFx = { active: true, ms: 6000, log: [{}, {}, {}], result: 'win' };
+  b.press('C'); eq([b.ctx.view, b.ctx.finishBattleCalls], ['battle', 0], 'DM20 mid-battle: C does not skip');
+  b.ctx.battleFx.ms = 9500;
+  b.press('C'); eq([b.ctx.view, b.ctx.sel, b.ctx.finishBattleCalls, b.ctx.poseFx.name], ['play', -1, 1, null], 'DM20 battle result: C skips cleanly with no extra pose');
+  // DM20 wall finish C skip
+  const tw = makeWorld('dm20');
+  tw.ctx.view = 'train'; tw.ctx.sel = 2; tw.ctx.train = { mode: 'wall', phase: 'result', done: true };
+  tw.press('C');
+  eq([tw.ctx.view, tw.ctx.sel], ['play', -1], 'DM20 wall finish: C returns home cleanly');
+  ok(tw.calls.indexOf('nextTrainGen') >= 0 && tw.calls.indexOf('cancelTraining') < 0, 'DM20 wall finish: C cancels pending pose without double-cancelling training');
+  // openFood resets foodSel to 0 on DM20 like 1997
+  ok(/if \(is1997Brick\(\) \|\| famFood === 'dm20'\) foodSel = 0;/.test(src), 'DM20 openFood resets foodSel to 0 like 1997');
 }
 
 console.log('\n' + passed + ' passed, ' + failed + ' failed');

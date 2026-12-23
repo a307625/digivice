@@ -35,11 +35,11 @@ function block(name) {
 }
 
 
-const NAMES = ['goHome', 'isMenuView', 'cycleSel', 'confirmSel', 'pressA', 'pressB', 'pressC',
+const NAMES = ['goHome', 'isMenuView', 'grave97Home', 'cycleSel', 'confirmSel', 'pressA', 'pressB', 'pressC',
   'v1ActionBusy', 'v1EggLocked', 'v1IdleHome', 'maybeNewEggCombo', 'playPose', 'notePoop',
   'skipReactionMood', 'isReactionMoodActive', 'isHealReactionPose', 'skipHealReactionByB', 'decideVer1Train', 'setVer1Phase',
   'goMain97', 'skipEatAnim97', 'skipLinkResult97', 'endEmotionByC97', 'normalizeBattleResult', 'battle97Phase', 'battle97Clock'];
-const code = block('feedReturnPending') + block('poopSeen') + NAMES.map(fn).join('\n') + `
+const code = block('feedReturnPending') + block('poopSeen') + block('GRAVE97_OFF') + block('CHOT_AT_MS') + NAMES.map(fn).join('\n') + `
   this.api = { pressA: pressA, pressB: pressB, pressC: pressC,
     busy: v1ActionBusy, eggLocked: v1EggLocked, idleHome: v1IdleHome, eggCombo: maybeNewEggCombo, notePoop: notePoop,
     setFeedPending: function (v) { feedReturnPending = v; },
@@ -76,6 +76,7 @@ function makeWorld(family) {
     engine: () => ({ confirmClockSet() { w.calls.push('confirmSet'); w.setMode = false; } }),
     persist() {},
     isDigivice: () => false, isPen20: () => false, isPendulum: () => false,
+    dm20DualOn: () => false, dm20Both: () => false, dm20EggSlotShown: () => false,
     currentDevice: () => ({ family: w.family }),
     is1997Brick: () => w.family === 'dm1997',
     isEggStage: () => w.egg,
@@ -142,11 +143,11 @@ for (const family of ['dm1997', 'dm20']) {
     if (skippable) {
       eq(c.poseFx.name, null, family + ' ' + pose + ' extra=' + extra + ': still skipped by the happy / angry skip');
       eq(heals(w), 0, family + ' ' + pose + ' extra=' + extra + ': skip, no heal');
-    } else if (family === 'dm1997') {
-      eq(c.poseFx.name, pose, family + ' ' + pose + ': 1997 busy lock still swallows B, pose kept');
+    } else if (family === 'dm1997' || family === 'dm20') {
+      eq(c.poseFx.name, pose, family + ' ' + pose + ': 1997/DM20 busy lock swallows B, pose kept');
       eq(heals(w), 0, family + ' ' + pose + ': no heal');
     } else {
-      eq(heals(w), 1, family + ' ' + pose + ': DM20 has no busy lock; B on MEDIC heals once via confirmSel as before');
+      eq(heals(w), 1, family + ' ' + pose + ': non-brick has no busy lock; B on MEDIC heals once via confirmSel as before');
     }
   }
   // Expired heal reaction: B heals normally (one heal).
