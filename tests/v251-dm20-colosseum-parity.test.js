@@ -80,17 +80,17 @@ function host(extra) {
   ok(h.calls.some((c) => c.k === 'dots' && c.len === 16), 'Colosseum shows 16-row BATTLE banner when bannerUntil active');
   eq(h.calls.filter((c) => c.k === 'mon').length, 0, 'no Digimon drawn over BATTLE banner');
 
-  const hPost0 = host({ charge: { on: true, tag: true, phase: 'ready', partner: 'garurumon', bannerUntil: now - 100, postBannerUntil: now + 1150 } });
+  const hPost0 = host({ charge: { on: true, tag: true, phase: 'ready', partner: 'garurumon', bannerUntil: now - 100, postBannerUntil: now + 1400 } });
   UI.drawCharge(hPost0);
-  eq(hPost0.calls.filter((c) => c.k === 'mon').map((m) => [m.id, m.x, m.fr]), [['greymon', 8, 'idle1'], ['garurumon', 24, 'attack']], 'tag post-banner beat 0 (px=8): leader idle1, partner attack');
+  eq(hPost0.calls.filter((c) => c.k === 'mon').map((m) => [m.id, m.x, m.fr]), [['greymon', 8, 'idle1'], ['garurumon', 24, 'attack']], 'tag post-banner beat 0 (px=8, 0..500ms): leader idle1, partner attack');
 
-  const hPost1 = host({ charge: { on: true, tag: true, phase: 'ready', partner: 'garurumon', bannerUntil: now - 500, postBannerUntil: now + 750 } });
+  const hPost1 = host({ charge: { on: true, tag: true, phase: 'ready', partner: 'garurumon', bannerUntil: now - 600, postBannerUntil: now + 900 } });
   UI.drawCharge(hPost1);
-  eq(hPost1.calls.filter((c) => c.k === 'mon').map((m) => [m.id, m.x, m.fr]), [['greymon', 12, 'attack'], ['garurumon', 28, 'idle1']], 'tag post-banner beat 1 (px=12): leader attack, partner idle1');
+  eq(hPost1.calls.filter((c) => c.k === 'mon').map((m) => [m.id, m.x, m.fr]), [['greymon', 12, 'attack'], ['garurumon', 28, 'idle1']], 'tag post-banner beat 1 (px=12, 500..1000ms): leader attack, partner idle1');
 
-  const hPost2 = host({ charge: { on: true, tag: true, phase: 'ready', partner: 'garurumon', bannerUntil: now - 900, postBannerUntil: now + 350 } });
+  const hPost2 = host({ charge: { on: true, tag: true, phase: 'ready', partner: 'garurumon', bannerUntil: now - 1100, postBannerUntil: now + 400 } });
   UI.drawCharge(hPost2);
-  eq(hPost2.calls.filter((c) => c.k === 'mon').map((m) => [m.id, m.x, m.fr]), [['greymon', 16, 'idle1']], 'tag post-banner beat 2 (px=16): leader alone returns to idle1 before "!"');
+  eq(hPost2.calls.filter((c) => c.k === 'mon').map((m) => [m.id, m.x, m.fr]), [['greymon', 16, 'idle1']], 'tag post-banner beat 2 (px=16, 1000..1500ms): leader alone returns to idle1 before "!"');
 
   const hSingleIntroE0 = host({ charge: { on: true, tag: false, phase: 'ready', foe: 'devimon', introAt: now, introEnemyUntil: now + 800, introSelfUntil: now + 1600, bannerUntil: now + 2600, postBannerUntil: now + 3200 } });
   UI.drawCharge(hSingleIntroE0);

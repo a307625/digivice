@@ -5267,7 +5267,7 @@
       var tEnemy = isTagIntro ? 1000 : 800;
       var tSelf = isTagIntro ? 1000 : 800;
       var tBanner = 1000;
-      var tPost = isTagIntro ? 1250 : 600;
+      var tPost = isTagIntro ? 1500 : 600;
       var introTotalMs = tEnemy + tSelf + tBanner + tPost;
       charge.introAt = nowIntro;
       charge.introEnemyUntil = nowIntro + tEnemy;
@@ -7322,10 +7322,17 @@
       // over a running page. It waits; the page lets it in only while the app
       // is hidden (or still behind the boot cover) and then reloads, so one
       // page always runs one build's HTML, JS, shells and pictures.
-      var swPending = null, swReloading = false;
-      var swSwap = function () {
+      var swPending = null, swReloading = false, swReg = null;
+      var updateVerUi = function () {
+        var elV = $('app-version');
+        if (elV && ASSET_V) elV.textContent = '版本：v' + ASSET_V + (swPending ? '（新版已就緒）' : '');
+        var btnU = $('btn-sw-update');
+        if (btnU) btnU.textContent = swPending ? '立即更新到最新版' : '檢查更新';
+      };
+      updateVerUi();
+      var swSwap = function (force) {
         if (!swPending || !navigator.serviceWorker.controller) return;
-        if (document.visibilityState === 'hidden' || document.documentElement.classList.contains('booting')) {
+        if (force || document.visibilityState === 'hidden' || document.documentElement.classList.contains('booting')) {
           try { swPending.postMessage({ type: 'SKIP_WAITING' }); } catch (eM) {}
         }
       };
@@ -7335,16 +7342,38 @@
         persist();
         location.reload();
       });
-      document.addEventListener('visibilitychange', swSwap);
+      document.addEventListener('visibilitychange', function () { swSwap(false); });
+      var btnSwUpd = $('btn-sw-update');
+      if (btnSwUpd) {
+        btnSwUpd.addEventListener('click', function () {
+          if (swPending) { swSwap(true); return; }
+          if (swReg && swReg.update) {
+            toast('正在檢查更新…');
+            swReg.update().then(function () {
+              if (swReg.waiting) { swPending = swReg.waiting; updateVerUi(); swSwap(true); }
+              else if (!swReg.installing) toast('目前已是最新版 v' + ASSET_V);
+            }).catch(function () { toast('無法檢查更新'); });
+          }
+        });
+      }
       navigator.serviceWorker.register('./sw.js').then(function (reg) {
-        var track = function (w) {
+        swReg = reg;
+        var track = function (w, fromBootWaiting) {
           if (!w) return;
-          var ready = function () { if (w.state === 'installed') { swPending = w; swSwap(); } };
+          var ready = function () {
+            if (w.state === 'installed') {
+              swPending = w;
+              updateVerUi();
+              // If a new SW was ALREADY waiting from a prior visit and the page just booted,
+              // activate it right away instead of missing the ~30ms booting-class window.
+              swSwap(!!(fromBootWaiting && Date.now() - bootAt < 2500));
+            }
+          };
           w.addEventListener('statechange', ready);
           ready();
         };
-        track(reg.waiting);
-        reg.addEventListener('updatefound', function () { track(reg.installing); });
+        track(reg.waiting, true);
+        reg.addEventListener('updatefound', function () { track(reg.installing, false); });
       }).catch(function () {});
       try {
         if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(function () {});
