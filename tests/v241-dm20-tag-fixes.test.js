@@ -112,8 +112,9 @@ ok(!/selfHits % 2|foeHits % 2/.test(src), '2: hit-count front/back swap removed'
 const battleFn = (src.match(/function drawDm20Battle\([\s\S]*?\n  \}/) || [''])[0];
 ok(battleFn.length > 0 && !/fx\(-4\)|fx\(24\), fy\(0\)/.test(battleFn), '2: tag battle draws no Digimon at x=-4 or x=24');
 
-// 3. inter-round entrance: lineup L→R other / you (facing left) / 4 cells =
-// shooter strong (top) / weak (bottom) on cols 16 & 24, no hit burst.
+// 3. inter-round entrance: both pets start already spaced at their exact standoff
+// slots (-8 and 24) shifted left by 24 dots (guard=-32, shooter=0) with 4 FX cells
+// on cols 16 & 24, so at the end of the 24-dot slide they land seamlessly at -8 & 24.
 for (const btn of ['A', 'B']) {
   const h = host({
     attackItem: (id, v) => 'atk_' + id + '_' + (v || 'weak'),
@@ -124,15 +125,25 @@ for (const btn of ['A', 'B']) {
   const ms = mons(h);
   const shots = h.calls.filter((c) => c.k === 'item');
   ok(hit.length === 0 && ms.length === 2 &&
-     ms.some((m) => m.id === 'garurumon' && m.x === -24 && m.flip === true) &&
-     ms.some((m) => m.id === 'greymon' && m.x === -8 && m.flip === false),
-     '3: ' + btn + ' intro has no hit burst; other at x=-24, you at x=-8 facing left');
+     ms.some((m) => m.id === 'garurumon' && m.x === -32 && m.flip === true) &&
+     ms.some((m) => m.id === 'greymon' && m.x === 0 && m.flip === false),
+     '3: ' + btn + ' intro start: no hit burst; guard at x=-32, shooter at x=0 facing left');
   ok(shots.length === 4 &&
      shots.some((s) => s.n === 'atk_greymon_strong' && s.x === 16 && s.y === 0) &&
      shots.some((s) => s.n === 'atk_greymon_strong' && s.x === 24 && s.y === 0) &&
      shots.some((s) => s.n === 'atk_greymon_weak' && s.x === 16 && s.y === 8) &&
      shots.some((s) => s.n === 'atk_greymon_weak' && s.x === 24 && s.y === 8),
      '3: ' + btn + ' intro draws top 2 shooter strong + bottom 2 shooter weak on cols 16 & 24');
+
+  const hEnd = host({
+    attackItem: (id, v) => 'atk_' + id + '_' + (v || 'weak'),
+    train: { mode: 'tag', pattern: 'ABABB', shot: 0, hits: 1, done: false, phase: 'intro', phaseAt: 1000, lastBtn: btn, lastHit: true, guard: 'garurumon', shooter: 'greymon' }
+  });
+  at(2250, () => UI.drawTag(hEnd));
+  const msEnd = mons(hEnd);
+  ok(msEnd.some((m) => m.id === 'garurumon' && m.x === -8 && m.flip === true) &&
+     msEnd.some((m) => m.id === 'greymon' && m.x === 24 && m.flip === false),
+     '3: ' + btn + ' intro end lands seamlessly at exact standoff slots (guard=-8, shooter=24)');
 }
 
 // 4. input ignored mid-animation

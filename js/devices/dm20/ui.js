@@ -93,25 +93,24 @@
   function persist() { return H.persist.apply(H, arguments); }
   function scheduleTrainResultPose(success, delay, poseMs) { return H.scheduleTrainResultPose.apply(H, arguments); }
 
-  /* Real JP Ver.20th hardware BATTLE banner (video Round 91-100 0:38.75):
-     bold white cutout letters "BATTLE" on a solid black banner with spiky top/bottom edges. */
+  /* Real Ver.20th / 1997 hardware BATTLE banner (identical to BATTLE_BANNER_97). */
   var BATTLE_BANNER_DM20 = [
-    '................................',
-    '................................',
-    '##..#..##..###..###..###..#..##.',
+    '##....##.....#...#.....#....#..#',
+    '###..####...###.###...###..##.##',
+    '##########.#########.####.######',
     '################################',
+    '##...###..##...#...##.####....##',
+    '##....#....#...#...##.####....##',
+    '##.##.#.##.##.###.###.####.#####',
+    '##....#.##.##.###.###.####...###',
+    '##....#....##.###.###.####...###',
+    '##.##.#.##.##.###.###.####.#####',
+    '##....#.##.##.###.###....#....##',
+    '##...##.##.##.###.###....#....##',
     '################################',
-    '##...###..##...#...#.####....###',
-    '##.##.#.##.##.#.##.#.####.######',
-    '##.##.#.##.##.#.##.#.####.######',
-    '##...##....##.#.##.#.####...####',
-    '##.##.#.##.##.#.##.#.####.######',
-    '##.##.#.##.##.#.##.#.####.######',
-    '##...##.##.##.#.##.#....#....###',
-    '################################',
-    '################################',
-    '###.###..####.####.####..###.###',
-    '##..#.##..##...##...##..##.#..##'
+    '####.######.######.#############',
+    '###..#.###...####...####..###.##',
+    '##......#.....##.....##....#...#'
   ];
 
 
@@ -581,12 +580,11 @@
   }
 
   function drawDm20TagScore(hits, blocks, shooterId) {
-    // v249 (Eric t361u): the scoreboard's left icon is always the coloured
-    // Botamon (idle1, one-dot base), whatever Digimon is raised. This replaces
-    // the v247 baby-of-the-controlled-Digimon icon. blitResultMon draws a
-    // sprite 8 dots tall or less at native dot size (no shrink).
+    // Scoreboard left icon: always the same coloured Botamon used on the
+    // DM20 Age/Weight status page (level yellow eyes, red mouth, 1-row-wide
+    // base with row 4 col 0 & col 7 trimmed).
     var babyId = 'botamon';
-    if (H.blitResultMon) H.blitResultMon(babyId, 3, 'idle1');
+    if (H.blitResultMon) H.blitResultMon(babyId, 3, 'age');
     else drawDots(DM20_TAG_SCORE_MARK, 3, 0);
     if (H.blitShield97) H.blitShield97(23, 0);
     else drawDots(DM20_TAG_SHIELD, 23, 0);
@@ -620,14 +618,17 @@
       ? 0
       : dm20Clamp01((elapsed - DM20_TAG_INTRO0_MS) / (DM20_TAG_SLIDE_STEP_MS * DM20_TAG_SLIDE_STEPS));
     // Camera pans right→left: content slides right 24 dots (v1 500ms + 3×250ms).
-    var offset = p * (8 * DM20_TAG_SLIDE_STEPS);
+    var slideTotal = 8 * DM20_TAG_SLIDE_STEPS;
+    var offset = p * slideTotal;
     var topShot = attackItem(shotId, 'strong');
     var botShot = attackItem(shotId, 'weak');
-    // Lineup L→R at offset 0: other at -24, you at -8 facing left, FX at 16 & 24.
-    blitMon(guardId, fx(-24 + offset), fy(0), H.MON, 'idle0', true);
-    blitMon(shotId, fx(-8 + offset), fy(0), H.MON, 'idle0', false);
+    // Both Digimon start already spaced at their exact standoff slots (-8 and 24),
+    // shifted left by slideTotal (24 dots) -> guard at -32, shooter at 0, FX at 16 & 24.
+    // When offset reaches 24, guard lands cleanly at -8 and shooter at 24 with zero jump!
+    blitMon(guardId, fx(DM20_TAG_SLOT.shadow - slideTotal + offset), fy(0), H.MON, 'idle0', true);
+    blitMon(shotId, fx(DM20_TAG_SLOT.self - slideTotal + offset), fy(0), H.MON, 'idle0', false);
     for (var c = 16; c < 32; c += 8) {
-      var col = shotDot97(c + offset, c, c + 24);
+      var col = shotDot97(c + offset, c, c + slideTotal);
       blitItem(topShot, fx(col), fy(0), H.ITEM, false);
       blitItem(botShot, fx(col), fy(8), H.ITEM, false);
     }
@@ -713,14 +714,15 @@
     if (canClip) H.ctx.restore();
   }
 
-  /* Real JP Ver.20th hardware tag charge (video Round 91-100 0:41.0-0:48.5):
-     - "!" sits at top-left (x = 0, y = 0), your Digimon on the right (x = 16).
-     - Tag chevrons are 5 dots wide at cols 0..4 (hollow underneath, solid top).
-     - After stopping chevrons, the stacked power bar sits right beside them at
-       x = 6 (cols 6..11) with a 1-dot bottom base visible even at 0 presses. */
-  var DM20_CHEVRON_HOLLOW = ['..#..', '.#.#.', '#...#'];
-  var DM20_CHEVRON_SOLID = ['..#..', '.###.', '#####'];
-  var DM20_TAG_METER_STEP_MS = 250;
+  /* Real JP Ver.20th hardware tag charge:
+     - "!" sits at top-left (x = 0, y = 0), leader on the right (x = 16) in attack pose.
+     - After "!" disappears, leader crouches (idle1) while 6-4-2 trapezoids run at 1.5x speed (167 ms/step).
+     - After locking trapezoids, leader flashes attack then returns to idle1 for mashing;
+       power bar sits at x = 7 (1-dot gap after 6-wide trapezoid), empty at 0 presses. */
+  var DM20_CHEVRON_HOLLOW = ['..##..', '.#..#.', '#....#'];
+  var DM20_CHEVRON_SOLID = ['..##..', '.####.', '######'];
+  var DM20_TAG_METER_STEP_MS = 167;
+  var DM20_TAG_LOCK_FLASH_MS = 200;
   function drawChevron(rows, col, row) {
     H.ctx.fillStyle = H.INK;
     for (var r = 0; r < rows.length; r++) {
@@ -776,8 +778,8 @@
         if (c.foePartner) drawClippedMon(c.foePartner, -8, 0, foePartFr, true);
         drawClippedMon(c.foe, 8, 0, foeLeadFr, true);
       } else {
-        var eBeat = Math.floor(Math.max(0, now - (c.introAt || 0)) / 400) % 2;
-        drawClippedMon(c.foe, 0, 0, eBeat ? 'idle1' : 'idle0', true);
+        var eBeat = Math.max(0, now - (c.introAt || 0)) >= 400 ? 1 : 0;
+        drawClippedMon(c.foe, 0, 0, eBeat ? 'attack' : 'idle1', true);
       }
       return;
     }
@@ -789,8 +791,8 @@
         drawClippedMon(H.state.mon, 8, 0, selfLeadFr, false);
         if (c.partner) drawClippedMon(c.partner, 24, 0, selfPartFr, false);
       } else {
-        var sBeat = Math.floor(Math.max(0, now - (c.introEnemyUntil || 0)) / 400) % 2;
-        drawClippedMon(H.state.mon, 16, 0, sBeat ? 'idle1' : 'idle0', false);
+        var sBeat = Math.max(0, now - (c.introEnemyUntil || 0)) >= 400 ? 1 : 0;
+        drawClippedMon(H.state.mon, 16, 0, sBeat ? 'attack' : 'idle1', false);
       }
       return;
     }
@@ -802,9 +804,12 @@
       if (c.tag) {
         var pEl = Math.max(0, now - (c.bannerUntil || 0));
         var px = pEl < 400 ? 8 : (pEl < 800 ? 12 : 16);
-        var pFr = (pEl >= 400 && pEl < 800) ? 'idle1' : 'idle0';
-        drawClippedMon(H.state.mon, px, 0, pFr, false);
-        if (c.partner && px < 16) drawClippedMon(c.partner, px + 16, 0, pFr, false);
+        // After BATTLE banner: initially leader idle1 + partner attack (px=8),
+        // then while stepping back (px=12 -> 16) leader attack + partner idle1.
+        var leadFr = pEl < 400 ? 'idle1' : 'attack';
+        var partFr = pEl < 400 ? 'attack' : 'idle1';
+        drawClippedMon(H.state.mon, px, 0, leadFr, false);
+        if (c.partner && px < 16) drawClippedMon(c.partner, px + 16, 0, partFr, false);
       } else {
         blitMon(H.state.mon, fx(16), fy(0), H.MON, 'idle0', false);
       }
@@ -812,9 +817,18 @@
     }
     var ph = c.phase;
     var holdCleared = (ph === 'hold' && c.holdUntil && (c.holdUntil - now) <= 250);
-    var mashing = ph === 'go' || ph === 'meter' || (ph === 'hold' && !holdCleared);
-    // Same as wall mash: charge holds idle1 still; ready and post-charge clear keep idle0.
-    blitMon(H.state.mon, fx(16), fy(0), H.MON, mashing ? 'idle1' : 'idle0', false);
+    var monFr = 'idle1';
+    if (ph === 'ready') {
+      monFr = c.tag ? 'attack' : 'idle0';
+    } else if (ph === 'meter') {
+      monFr = 'idle1';
+    } else if (ph === 'go') {
+      var lockFlash = !!(c.tag && c.meterLockedAt && (now - c.meterLockedAt) < DM20_TAG_LOCK_FLASH_MS);
+      monFr = lockFlash ? 'attack' : 'idle1';
+    } else if (ph === 'hold') {
+      monFr = 'attack';
+    }
+    blitMon(H.state.mon, fx(16), fy(0), H.MON, monFr, false);
     if (holdCleared) return;
     if (c.tag) {
       if (ph === 'ready') {
@@ -823,13 +837,13 @@
         drawMeterStops(c.meterIdx || 0);
       } else if (ph === 'go' || ph === 'hold') {
         drawMeterStops((c.meter || 1) - 1);
-        drawPowerBar(fx(6), c.presses, 12, true);
+        drawPowerBar(fx(7), c.presses, 12, false);
       }
       return;
     }
-    // Single (單人競技場.mp4 0:06.1-0:10.1): "!" at x=8, then stacked power bar at x=8 with 1-dot base.
+    // Single: "!" at x=8, then stacked power bar at x=8 (empty at 0 presses).
     if (ph === 'ready') drawBang(fx(8), fy(0));
-    else if (ph === 'go' || ph === 'hold') drawPowerBar(fx(8), c.presses, 11, true);
+    else if (ph === 'go' || ph === 'hold') drawPowerBar(fx(8), c.presses, 11, false);
   }
 
   function drawHpTicks(x, y, hp, maxHp) {
@@ -947,9 +961,28 @@
       }
     }
   }
+  var DM20_SKULL_7X8 = [
+    '.......',
+    '.#####.',
+    '#######',
+    '##.#.##',
+    '#######',
+    '#.###.#',
+    '.#####.',
+    '.#.#.#.'
+  ];
   function drawDm20Sun(col, row) {
     if (H.blitSun97) { H.blitSun97(col, row); return; }
     drawDm20Pattern(DM20_SUN_8X8, col, row);
+  }
+  function drawDm20Skull(col, row) {
+    var I = H.items && H.items();
+    if (I && I.ITEMS && I.ITEMS.skull97) {
+      blitItem('skull97', fx(col), fy(row), H.ITEM, false);
+      return;
+    }
+    // 7-wide skull right-aligned inside the 8-wide middle gap (col blank, col+1..col+7 inked)
+    drawDm20Pattern(DM20_SKULL_7X8, col + 1, row);
   }
   function drawFourCornerSuns() {
     drawDm20Sun(0, 0);
@@ -1017,34 +1050,32 @@
       var overMs = Math.max(0, ms - totalStepsMs);
       var beat = Math.floor(overMs / 500);
       var hop = (beat % 2) === 1;
-      var dy = hop ? -H.DOT : 0;
       if (H.battleFx.result === 'win') {
         if (H.battleFx.tag && H.battleFx.partner) {
-          // Real JP Ver.20th hardware 3-stage Tag victory (video 1:22.0-1:26.0):
+          // Real JP Ver.20th hardware 3-stage Tag victory (DM20 happy stays on ground, no 1-dot hop):
           // Stage 1 (0..1000 ms): Fighter 1 solo centered + 4 corner suns
           // Stage 2 (1000..2000 ms): Partner solo centered + 4 corner suns
-          // Stage 3 (2000..4000 ms): Both side-by-side + 2 stacked center suns
+          // Stage 3 (2000..4000 ms): Left 12 cols (-4..11, facing right) + Right 12 cols (20..31, facing left)
+          //                          with 2 stacked 8x8 suns filling the 8-col middle gap (12..19)
           if (overMs < 1000) {
-            blitMon(self, fx(8), fy(0) + dy, H.MON, hop ? 'happy' : 'idle0', false);
+            blitMon(self, fx(8), fy(0), H.MON, hop ? 'happy' : 'idle0', false);
             if (hop) drawFourCornerSuns();
           } else if (overMs < 2000) {
-            blitMon(H.battleFx.partner, fx(8), fy(0) + dy, H.MON, hop ? 'happy' : 'idle0', false);
+            blitMon(H.battleFx.partner, fx(8), fy(0), H.MON, hop ? 'happy' : 'idle0', false);
             if (hop) drawFourCornerSuns();
           } else {
             var pBeat = Math.floor((overMs - 2000) / 500);
             var pHappy = pBeat >= 1;
-            var pHop = (pBeat % 2) === 1;
-            var pDy = pHop ? -H.DOT : 0;
-            blitMon(self, fx(0), fy(0) + pDy, H.MON, pHappy ? 'happy' : 'idle0', true);
-            blitMon(H.battleFx.partner, fx(16), fy(0) + pDy, H.MON, pHappy ? 'happy' : 'idle0', false);
+            drawClippedMon(self, -4, 0, pHappy ? 'happy' : 'idle0', true);
+            drawClippedMon(H.battleFx.partner, 20, 0, pHappy ? 'happy' : 'idle0', false);
             if (pHappy) {
               drawDm20Sun(12, 0);
               drawDm20Sun(12, 8);
             }
           }
         } else {
-          // Single victory: centered happy + 4 corner suns on happy beats
-          blitMon(self, fx(8), fy(0) + dy, H.MON, hop ? 'happy' : 'idle0', false);
+          // Single victory: centered on ground + 4 corner suns on happy beats
+          blitMon(self, fx(8), fy(0), H.MON, hop ? 'happy' : 'idle0', false);
           if (hop) drawFourCornerSuns();
         }
       } else if (H.battleFx.result === 'draw') {
@@ -1056,12 +1087,15 @@
           blitMon(self, fx(8), fy(0), H.MON, drawHop ? 'idle1' : 'idle0', false);
         }
       } else {
-        // Bandai manual p. 18: defeat uses hurt pose (no angry) and Tag defeat shows both partners.
+        // Bandai manual p. 18: defeat uses hurt pose (no angry); Tag defeat puts each partner
+        // in 12 cols (-4..11 and 20..31) keeping original unflipped facing, with two stacked
+        // 7-wide skulls right-aligned in the 8-col middle gap (col 12 blank, cols 13..19 inked).
         var lossHop = (animTick() % 2) === 1;
         if (H.battleFx.tag && H.battleFx.partner) {
-          blitMon(self, fx(0), fy(0), H.MON, 'hurt', true);
-          blitMon(H.battleFx.partner, fx(16), fy(0), H.MON, 'hurt', false);
-          drawBattleGloom(true, lossHop);
+          drawClippedMon(self, -4, 0, 'hurt', false);
+          drawClippedMon(H.battleFx.partner, 20, 0, 'hurt', false);
+          drawDm20Skull(12, 0);
+          drawDm20Skull(12, 8);
         } else {
           blitMon(self, fx(8), fy(0), H.MON, 'hurt', false);
           drawBattleGloom(false, lossHop);
@@ -1555,6 +1589,7 @@
     H.charge.phase = 'go';
     H.charge.presses = 0;
     var now = Date.now();
+    H.charge.meterLockedAt = now;
     H.charge.goAt = now;
     H.charge.endAt = now + DM20_CHARGE_MS;
   }

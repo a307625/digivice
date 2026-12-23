@@ -42,6 +42,8 @@ ok(again >= 0, 'marquee comes back after the name has left (repeats)');
 eq(S.nameOffset(w, 2 * (run + pause) + 3 * step + 1), S.nameOffset(w, 3 * step + 1), 'marquee repeats on the same cycle');
 
 ok(/if \(ground && b\) top = fy\(16\) - \(b\.y1 \+ 1\);/.test(ui), 'v250 t364u: Botamon name page ink bottom on row 15 (ground)');
+ok(/monId === 'botamon' && frame === 'age' && window\.Dm20StatusJP/.test(ui), 'DM20 scoreboard blitResultMon uses Age-page Botamon');
+ok(/cd\[j\]\[1\] === ageRow \+ 4 && \(cd\[j\]\[0\] === col \|\| cd\[j\]\[0\] === col \+ 7\)/.test(ui), 'DM20 scoreboard Botamon trims col 0 and col 7 on row 4 like age page');
 
 console.log('v249-dm20-status-scoreboard: ' + passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);

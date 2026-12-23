@@ -65,7 +65,7 @@ function at(ms, fn) {
   const h1 = makeHost({ train: { mode: 'tag', pattern: 'ABABB', shot: 0, phase: 'intro', phaseAt: 1000, guard: 'gabumon', shooter: 'agumon' } });
   at(1200, () => U.drawTag(h1));
   const ms1 = h1.calls.filter((c) => c.k === 'mon');
-  eq(ms1.map((m) => [m.id, m.x, m.flip]), [['gabumon', -24, true], ['agumon', -8, false]], '1a: intro hold is other at x=-24, you at x=-8 facing left');
+  eq(ms1.map((m) => [m.id, m.x, m.flip]), [['gabumon', -32, true], ['agumon', 0, false]], '1a: intro hold starts already spaced at standoff slots shifted left by 24 (guard=-32, shooter=0)');
   eq(h1.calls.filter((c) => c.k === 'item').map((s) => [s.n, s.x, s.y]), [
     ['atk_agumon_strong', 16, 0], ['atk_agumon_weak', 16, 8],
     ['atk_agumon_strong', 24, 0], ['atk_agumon_weak', 24, 8]
@@ -76,15 +76,15 @@ function at(ms, fn) {
   const ms2 = h2.calls.filter((c) => c.k === 'mon');
   const you = ms2.find((m) => m.id === 'agumon');
   const other = ms2.find((m) => m.id === 'gabumon');
-  ok(ms2.length === 2 && you && you.x > -8 && you.x < 0 && you.flip === false &&
-    other && other.x > -24 && other.x < -8 && other.flip === true,
+  ok(ms2.length === 2 && you && you.x > 0 && you.x < 24 && you.flip === false &&
+    other && other.x > -32 && other.x < -8 && other.flip === true,
     '1c: after 500ms the lineup slides continuously (camera right→left, you facing left)');
 
   const hEnd = makeHost({ train: { mode: 'tag', pattern: 'ABABB', shot: 0, phase: 'intro', phaseAt: 1000, guard: 'gabumon', shooter: 'agumon' } });
   at(1000 + 500 + 750, () => U.drawTag(hEnd));
   eq(hEnd.calls.filter((c) => c.k === 'mon').map((m) => [m.id, m.x, m.flip]),
-    [['gabumon', 0, true], ['agumon', 16, false]],
-    '1d: intro end fills the glass with both Digimon (other left, you right facing left)');
+    [['gabumon', -8, true], ['agumon', 24, false]],
+    '1d: intro end lands directly on standoff slots (guard=-8, shooter=24) with zero jump');
 
   const hShot = makeHost({ train: { mode: 'tag', pattern: 'ABABB', shot: 0, phase: 'shot', phaseAt: 1000, lastBtn: 'A', lastHit: true, guard: 'gabumon', shooter: 'agumon' } });
   at(1100, () => U.drawTag(hShot));
@@ -107,7 +107,7 @@ function at(ms, fn) {
   at(2200, () => U.drawTag(h));
   const rm = h.calls.find((c) => c.k === 'resultMon');
   const sh = h.calls.find((c) => c.k === 'shield97');
-  eq(rm, { k: 'resultMon', id: 'botamon', col: 3, frame: 'idle1' }, '2a: scoreboard left icon is always Botamon at col 3 (v249 t360u)');
+  eq(rm, { k: 'resultMon', id: 'botamon', col: 3, frame: 'age' }, '2a: scoreboard left icon uses Age-page Botamon at col 3');
   eq(sh, { k: 'shield97', col: 23, row: 0 }, '2b: scoreboard right icon uses coloured SHIELD97 at col 23, row 0');
 }
 

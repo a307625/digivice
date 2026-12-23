@@ -1866,7 +1866,7 @@
         // v180: 沖水歡呼、治療成功、訓練結算：同一套 8 拍（4 次），
         // 偶數拍 happy + sun97，奇數拍 idle0；拍子從 poseFx.started 算起。
         fr = monFrame();
-      } else if (poseFx.name === 'happy' && (animTick() % 2) === 1) my = fy(0) - DOT;
+      } else if (poseFx.name === 'happy' && !dm20Jp() && (animTick() % 2) === 1) my = fy(0) - DOT;
     } else if (state.injured && v1) {
       // v96: injured stays put, centred but never over the piles; the skull
       // blinks on its own in the top-right corner (drawn below).
@@ -2064,7 +2064,7 @@
       if (food && food.food) blitItem(food.food, fx(food.xDots), fy(food.yDots), ITEM, false);
       return true;
     }
-    var still = !!flushAnim.on;
+    var still = !!flushAnim.on || (poseActive && poseFx.name === 'happy');
     var y0 = (!p0.sleeping && !p0.injured && hop && !isEggId(p0.mon) && !still) ? -DOT : 0;
     var y1 = (!p1.sleeping && !p1.injured && !hop && !isEggId(p1.mon) && !still) ? -DOT : 0;
     // v228: the right pet moves left of the piles (1-2 piles: col 8, 3-4: col 0)
@@ -2517,7 +2517,7 @@
     for (var i = 0; i < words.length; i++) {
       var row = i === 0 ? 0 : 9;
       if (i === selIdx) K.drawKana(ctx, '→', fx(0), fy(row), ITEM);
-      K.drawKana(ctx, words[i], fx(5), fy(row), ITEM);
+      K.drawKana(ctx, words[i], fx(7), fy(row), ITEM);
     }
   }
 
@@ -3170,6 +3170,27 @@
   function blitResultMon(id, col, frame) {
     var monId = id || RESULT97_MON;
     frame = frame || 'idle0';
+    // DM20 scoreboard Botamon: matches the DM20 Age/Weight status page
+    // (original coloured status Botamon, minus col 0 and col 7 on row 4),
+    // centred vertically inside rows 0-7 (rows 1-6).
+    if (monId === 'botamon' && frame === 'age' && window.Dm20StatusJP && window.Dm20StatusJP.colourDots) {
+      var ageRow = 1;
+      var cd = window.Dm20StatusJP.colourDots({ k: 'item', name: 'pet', col: col, row: ageRow }, 1);
+      if (cd) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(fx(0), fy(0), 32 * DOT, 8 * DOT);
+        ctx.clip();
+        for (var j = 0; j < cd.length; j++) {
+          if (cd[j][1] === ageRow + 4 && (cd[j][0] === col || cd[j][0] === col + 7)) continue;
+          ctx.fillStyle = cd[j][2];
+          ctx.fillRect(fx(cd[j][0]), fy(cd[j][1]), DOT, DOT);
+        }
+        ctx.restore();
+        return;
+      }
+      frame = 'idle0';
+    }
     var c = spriteCanvas(monId, frame, MON, false);
     var b = monInkBox(monId, frame);
     ctx.save();
@@ -3552,6 +3573,7 @@
     // as the one on the ground (poop97, COLOR art, ground orientation).
     // attack-dots.js itself is unchanged.
     if ((name === 'atk_un' || name === 'un') && is1997Brick() && glyph97('poop97')) return 'poop97';
+    if ((name === 'atk_un' || name === 'un') && dm20Jp() && glyph97('poop97')) return 'poop97';
     var I = items();
     if (name && I && I.ITEMS && I.ITEMS[name]) return name;
     return 'shot';
@@ -5052,7 +5074,8 @@
     disturb('battle');
     // Injured / no DP / too young: refuse unless the other on-screen pet can fight.
     var coloCan = window.Engine.canBattle(state);
-    if (!coloCan && dm20Both() && window.Engine.dm20PetCanFight) {
+    var coloHasTwo = dm20DualOn() && window.Engine.dm20HasTwo && window.Engine.dm20HasTwo(state);
+    if (!coloCan && coloHasTwo && window.Engine.dm20PetCanFight) {
       coloCan = window.Engine.dm20PetCanFight(state, 0) || window.Engine.dm20PetCanFight(state, 1);
     }
     if (!coloCan) {
@@ -5085,11 +5108,16 @@
   function dm20ColoFighterOpts() {
     var E = window.Engine;
     var out = [];
-    if (dm20Both() && E.dm20PetCanFight(state, 0) && E.dm20PetCanFight(state, 1)) {
+    // Real DM20 hardware: Colosseum fighter selection lists ALL battle-ready
+    // living Digimon regardless of whether home-screen C-view shows 1 pet or both.
+    var hasTwo = dm20DualOn() && E.dm20HasTwo && E.dm20HasTwo(state);
+    if (hasTwo && E.dm20PetCanFight(state, 0) && E.dm20PetCanFight(state, 1)) {
       out.push({ type: 'fighter', idx: 0, mon: E.dm20Pet(state, 0).mon, label: 'LEFT' });
       out.push({ type: 'fighter', idx: 1, mon: E.dm20Pet(state, 1).mon, label: 'RIGHT' });
     } else {
-      var only = (dm20Both() && !E.dm20PetCanFight(state, 0) && E.dm20PetCanFight(state, 1)) ? 1 : (dm20DualOn() ? window.Dm20Slots.focusIdx(state) : 0);
+      var only = (hasTwo && !E.dm20PetCanFight(state, 0) && E.dm20PetCanFight(state, 1)) ? 1
+        : (hasTwo && E.dm20PetCanFight(state, 0) && !E.dm20PetCanFight(state, 1)) ? 0
+        : (dm20DualOn() ? window.Dm20Slots.focusIdx(state) : 0);
       var p = E.dm20Pet(state, only);
       out.push({ type: 'fighter', idx: only, mon: p ? p.mon : state.mon, label: 'PET' });
     }
@@ -5097,7 +5125,7 @@
   }
   function dm20ColoPartnerList(fighterIdx) {
     var E = window.Engine;
-    if (dm20Both()) E.dm20Focus(state, fighterIdx);
+    if (dm20DualOn()) E.dm20Focus(state, fighterIdx);
     var opts = E.dm20TagOptions ? E.dm20TagOptions(state) : [];
     var out = [];
     for (var i = 0; i < opts.length; i++) {
@@ -5162,6 +5190,20 @@
     if (dm20ColoStep === 'kind') {
       dm20ColoKind = dm20ColoSel === 1 ? 'tag' : 'single';
       dm20ColoOpts = dm20ColoFighterOpts();
+      if (dm20ColoKind === 'tag') {
+        var tagFighters = [];
+        for (var ti = 0; ti < dm20ColoOpts.length; ti++) {
+          if (dm20ColoPartnerList(dm20ColoOpts[ti].idx).length) tagFighters.push(dm20ColoOpts[ti]);
+        }
+        if (!tagFighters.length) {
+          toast('TAG：需要第二隻或複製獸');
+          playPose('refuse', 1500);
+          if (dm20DualOn()) E.dm20ApplyView(state);
+          view = 'play';
+          return;
+        }
+        dm20ColoOpts = tagFighters;
+      }
       dm20ColoPartnerOpts = [];
       dm20ColoPartner = null;
       dm20ColoStep = 'pick';

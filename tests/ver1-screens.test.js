@@ -91,8 +91,9 @@ console.log('5) kana words from the manual fit the 32-dot glass at one dot per p
   }
   for (const w of ['エサ', 'プロテイン']) {
     for (const ch of w) ok(Kana.has(ch), 'glyph ' + ch + ' exists');
-    ok(5 + Kana.kanaDots(w) <= 32, '→ + ' + w + ' fits (' + (5 + Kana.kanaDots(w)) + ' dots)');
+    ok(7 + Kana.kanaDots(w) <= 32, '→ (6w + 1 gap) + ' + w + ' fits (' + (7 + Kana.kanaDots(w)) + ' dots)');
   }
+  eq(Kana.GLYPHS['→'].rows.join(','), '001000,001100,111110,111111,111110,001100,001000', 'menu → arrow matches 6x7 hardware right-pointing arrow');
   ok(Kana.has('才') && Kana.has('→'), '才 and → exist');
   for (const ch in Kana.GLYPHS) {
     const g = Kana.GLYPHS[ch];

@@ -39,7 +39,7 @@ function host(extra) {
     drawDots: (rows) => calls.push({ k: 'dots', len: rows.length }),
     drawHitBurst: (dark) => calls.push({ k: 'burst', dark: !!dark }),
     drawBang: () => calls.push({ k: 'bang' }),
-    drawPowerBar: () => calls.push({ k: 'bar' }),
+    drawPowerBar: (x, presses, full, showBase) => calls.push({ k: 'bar', x: x / DOT, presses, full, showBase: !!showBase }),
     items: () => ({ drawNumber() { calls.push({ k: 'num' }); } }),
     animTick: () => 0, lcdBg() {},
     attackItem: (m, v) => 'atk_' + v,
@@ -80,13 +80,38 @@ function host(extra) {
   ok(h.calls.some((c) => c.k === 'dots' && c.len === 16), 'Colosseum shows 16-row BATTLE banner when bannerUntil active');
   eq(h.calls.filter((c) => c.k === 'mon').length, 0, 'no Digimon drawn over BATTLE banner');
 
-  const hPost = host({ charge: { on: true, tag: true, phase: 'ready', bannerUntil: now - 500, postBannerUntil: now + 750 } });
-  UI.drawCharge(hPost);
-  ok(hPost.calls.some((c) => c.k === 'mon' && c.id === 'greymon' && c.x === 12), 'tag post-banner steps fighter right from x=8 -> 12 -> 16');
+  const hPost0 = host({ charge: { on: true, tag: true, phase: 'ready', partner: 'garurumon', bannerUntil: now - 100, postBannerUntil: now + 1150 } });
+  UI.drawCharge(hPost0);
+  eq(hPost0.calls.filter((c) => c.k === 'mon').map((m) => [m.id, m.x, m.fr]), [['greymon', 8, 'idle1'], ['garurumon', 24, 'attack']], 'tag post-banner beat 0 (px=8): leader idle1, partner attack');
 
-  const hSingleIntroE = host({ charge: { on: true, tag: false, phase: 'ready', foe: 'devimon', introAt: now, introEnemyUntil: now + 800, introSelfUntil: now + 1600, bannerUntil: now + 2600, postBannerUntil: now + 3200 } });
-  UI.drawCharge(hSingleIntroE);
-  ok(hSingleIntroE.calls.some((c) => c.k === 'mon' && c.id === 'devimon' && c.x === 0 && c.flip === true), 'single pre-battle enemy preview stands on left (x=0)');
+  const hPost1 = host({ charge: { on: true, tag: true, phase: 'ready', partner: 'garurumon', bannerUntil: now - 500, postBannerUntil: now + 750 } });
+  UI.drawCharge(hPost1);
+  eq(hPost1.calls.filter((c) => c.k === 'mon').map((m) => [m.id, m.x, m.fr]), [['greymon', 12, 'attack'], ['garurumon', 28, 'idle1']], 'tag post-banner beat 1 (px=12): leader attack, partner idle1');
+
+  const hPost2 = host({ charge: { on: true, tag: true, phase: 'ready', partner: 'garurumon', bannerUntil: now - 900, postBannerUntil: now + 350 } });
+  UI.drawCharge(hPost2);
+  eq(hPost2.calls.filter((c) => c.k === 'mon').map((m) => [m.id, m.x, m.fr]), [['greymon', 16, 'attack']], 'tag post-banner beat 2 (px=16): leader alone in attack');
+
+  const hSingleIntroE0 = host({ charge: { on: true, tag: false, phase: 'ready', foe: 'devimon', introAt: now, introEnemyUntil: now + 800, introSelfUntil: now + 1600, bannerUntil: now + 2600, postBannerUntil: now + 3200 } });
+  UI.drawCharge(hSingleIntroE0);
+  ok(hSingleIntroE0.calls.some((c) => c.k === 'mon' && c.id === 'devimon' && c.x === 0 && c.fr === 'idle1' && c.flip === true), 'single enemy intro beat 0: crouches in idle1 on left (x=0)');
+
+  const hSingleIntroE1 = host({ charge: { on: true, tag: false, phase: 'ready', foe: 'devimon', introAt: now - 500, introEnemyUntil: now + 300, introSelfUntil: now + 1100, bannerUntil: now + 2100, postBannerUntil: now + 2700 } });
+  UI.drawCharge(hSingleIntroE1);
+  ok(hSingleIntroE1.calls.some((c) => c.k === 'mon' && c.id === 'devimon' && c.x === 0 && c.fr === 'attack' && c.flip === true), 'single enemy intro beat 1: switches to attack');
+
+  const hSingleIntroS0 = host({ charge: { on: true, tag: false, phase: 'ready', foe: 'devimon', introAt: now - 900, introEnemyUntil: now - 100, introSelfUntil: now + 700, bannerUntil: now + 1700, postBannerUntil: now + 2300 } });
+  UI.drawCharge(hSingleIntroS0);
+  ok(hSingleIntroS0.calls.some((c) => c.k === 'mon' && c.id === 'greymon' && c.x === 16 && c.fr === 'idle1'), 'single self intro beat 0: crouches in idle1 on right (x=16)');
+
+  const hSingleIntroS1 = host({ charge: { on: true, tag: false, phase: 'ready', foe: 'devimon', introAt: now - 1300, introEnemyUntil: now - 500, introSelfUntil: now + 300, bannerUntil: now + 1300, postBannerUntil: now + 1900 } });
+  UI.drawCharge(hSingleIntroS1);
+  ok(hSingleIntroS1.calls.some((c) => c.k === 'mon' && c.id === 'greymon' && c.x === 16 && c.fr === 'attack'), 'single self intro beat 1: switches to attack');
+
+  // BATTLE_BANNER_DM20 matches 1997 BATTLE_BANNER_97 verbatim
+  const b97Match = uiSrc.match(/var BATTLE_BANNER_97 = \[([\s\S]*?)\];/);
+  const b97Rows = b97Match ? b97Match[1].match(/'[^']*'/g).map((s) => s.slice(1, -1)) : [];
+  eq(UI.BATTLE_BANNER, b97Rows, 'DM20 BATTLE_BANNER matches 1997 BATTLE_BANNER_97 verbatim');
 }
 
 const STEP = UI.BATTLE_STEP_MS;
@@ -181,22 +206,26 @@ eq(outCols.size, 16, 'outgoing shot steps dot-by-dot across all 16 integer LCD c
   const overSingle = UI.battleStepsMs(singleBfx);
   const hs = host({ battleFx: Object.assign({ ms: overSingle + 600 }, singleBfx) });
   UI.drawBattle(hs);
-  eq(hs.calls.filter((c) => c.k === 'mon').map((m) => [m.id, m.x, m.fr]), [['greymon', 8, 'happy']], 'single win centered at x=8 on happy beat');
+  eq(hs.calls.filter((c) => c.k === 'mon').map((m) => [m.id, m.x, m.y, m.fr]), [['greymon', 8, 0, 'happy']], 'single win centered at x=8 on ground (y=0, no 1-dot hop)');
 
   const tagWinBfx = { tag: true, log, hpMax: 30, foe: 'devimon', partner: 'garurumon', foePartner: 'meramon', result: 'win' };
   const overTag = UI.battleStepsMs(tagWinBfx);
   const ht1 = host({ battleFx: Object.assign({ ms: overTag + 600 }, tagWinBfx) });
   UI.drawBattle(ht1);
-  eq(ht1.calls.filter((c) => c.k === 'mon').map((m) => [m.id, m.x, m.fr]), [['greymon', 8, 'happy']], 'tag win stage 1 (0..1s): Fighter 1 solo centered');
+  eq(ht1.calls.filter((c) => c.k === 'mon').map((m) => [m.id, m.x, m.y, m.fr]), [['greymon', 8, 0, 'happy']], 'tag win stage 1 (0..1s): Fighter 1 solo centered on ground');
 
   const ht2 = host({ battleFx: Object.assign({ ms: overTag + 1600 }, tagWinBfx) });
   UI.drawBattle(ht2);
-  eq(ht2.calls.filter((c) => c.k === 'mon').map((m) => [m.id, m.x, m.fr]), [['garurumon', 8, 'happy']], 'tag win stage 2 (1..2s): Partner solo centered');
+  eq(ht2.calls.filter((c) => c.k === 'mon').map((m) => [m.id, m.x, m.y, m.fr]), [['garurumon', 8, 0, 'happy']], 'tag win stage 2 (1..2s): Partner solo centered on ground');
 
   const ht3 = host({ battleFx: Object.assign({ ms: overTag + 2600 }, tagWinBfx) });
   UI.drawBattle(ht3);
-  eq(ht3.calls.filter((c) => c.k === 'mon').map((m) => [m.id, m.x, m.fr]), [['greymon', 0, 'happy'], ['garurumon', 16, 'happy']], 'tag win stage 3 (2..4s): both partners side-by-side happy');
-  ok(ht3.calls.filter((c) => c.k === 'rect').length >= 20, 'tag win stage 3 draws stacked center suns');
+  eq(ht3.calls.filter((c) => c.k === 'mon').map((m) => [m.id, m.x, m.y, m.fr, m.flip]),
+    [['greymon', -4, 0, 'happy', true], ['garurumon', 20, 0, 'happy', false]],
+    'tag win stage 3 (2..4s): left 12 cols (-4..11, facing right) & right 12 cols (20..31, facing left) on ground');
+  ok(ht3.calls.filter((c) => c.k === 'rect').length >= 20, 'tag win stage 3 draws stacked center suns in cols 12..19');
+  ok(uiSrc.includes("poseFx.name === 'happy' && !dm20Jp()"), 'DM20 main-screen happy stays on ground (no 1-dot hop)');
+  ok(uiSrc.includes("var still = !!flushAnim.on || (poseActive && poseFx.name === 'happy');"), 'DM20 dual-pet happy stays on ground');
 }
 
 // 8. Official Bandai DM20 Colosseum UI fixes
@@ -348,11 +377,21 @@ eq(outCols.size, 16, 'outgoing shot steps dot-by-dot across all 16 integer LCD c
   }
 }
 
-// 8c. Tag charge shows "!" during ready, stops meter on A or B, and auto-advances after 15s to meter=1
+// 8c. Tag charge: "!" with leader in attack -> meter in idle1 (6-4-2 trapezoid @ 1.5x speed 167ms) -> lock flash attack -> idle1 mash (no 0-press ground bar) -> hold attack
 {
   const hReady = host({ charge: { on: true, tag: true, phase: 'ready', meterIdx: 0 } });
   UI.drawCharge(hReady);
   ok(hReady.calls.some((c) => c.k === 'bang'), 'tag ready phase draws "!" prompt');
+  eq(hReady.calls.filter((c) => c.k === 'mon').map((m) => [m.id, m.x, m.fr]), [['greymon', 16, 'attack']], 'tag ready phase shows leader alone in attack pose');
+
+  eq(UI.TAG_METER_STEP_MS, 167, 'tag marquee runs at 1.5x speed (167 ms/step vs 250 ms)');
+  const hMeter = host({ charge: { on: true, tag: true, phase: 'meter', meterIdx: 0 } });
+  UI.drawCharge(hMeter);
+  eq(hMeter.calls.filter((c) => c.k === 'mon').map((m) => [m.id, m.x, m.fr]), [['greymon', 16, 'idle1']], 'tag meter phase returns leader to idle1');
+  const mRects = hMeter.calls.filter((c) => c.k === 'rect');
+  const rowCounts = {};
+  mRects.forEach((r) => { rowCounts[r.y] = (rowCounts[r.y] || 0) + 1; });
+  eq([rowCounts[13], rowCounts[14], rowCounts[15]], [2, 4, 6], 'tag marquee draws 2-4-6 trapezoid (bottom 6, mid 4, top 2)');
 
   const realNow = Date.now;
   let now = 20000;
@@ -363,20 +402,39 @@ eq(outCols.size, 16, 'outgoing shot steps dot-by-dot across all 16 integer LCD c
     const h = host({ setView(v) { view = v; }, setCharge(c) { charge = c; }, cpuBattle() {} });
     Object.defineProperties(h, { view: { get() { return view; } }, charge: { get() { return charge; } } });
     global.Battle = { pickCpuFoe: () => 'devimon' };
-    // Stop meter with A (250 ms/step -> 500 ms = meterIdx 2 -> meter 3)
     UI.beginCharge(h, true);
     now += UI.READY_MS; UI.tickMinigame(h);
     eq(charge.phase, 'meter', 'tag ready -> meter');
     now += 2 * UI.TAG_METER_STEP_MS; UI.tickMinigame(h); // meterIdx = 2
     UI.chargeA(h);
-    eq([charge.phase, charge.meter], ['go', 3], 'A stops tag meter and locks chevron level');
+    eq([charge.phase, charge.meter], ['go', 3], 'A stops tag meter and locks trapezoid level');
+
+    // Immediately after locking: leader flashes attack, power bar has showBase=false (no 4x1 ground bar at 0 presses)
+    const hLock0 = host({ charge });
+    UI.drawCharge(hLock0);
+    eq(hLock0.calls.filter((c) => c.k === 'mon')[0].fr, 'attack', 'tag marquee lock flashes leader attack pose');
+    const bar0 = hLock0.calls.find((c) => c.k === 'bar');
+    ok(bar0 && bar0.x === 7 && bar0.showBase === false, 'tag mash bar sits at x=7 with showBase=false (no 4x1 ground bar at 0 presses)');
+
+    // After 200ms lock flash: leader returns to idle1 for mash
+    now += 220;
+    const hMash = host({ charge });
+    UI.drawCharge(hMash);
+    eq(hMash.calls.filter((c) => c.k === 'mon')[0].fr, 'idle1', 'tag mash phase returns leader to idle1');
+
+    // After mash ends (hold): leader switches to attack before battle starts
+    now = charge.endAt; UI.tickMinigame(h);
+    eq(charge.phase, 'hold', 'tag mash -> hold');
+    const hHold = host({ charge });
+    UI.drawCharge(hHold);
+    eq(hHold.calls.filter((c) => c.k === 'mon')[0].fr, 'attack', 'tag hold phase switches leader to attack before battle wind-up');
 
     // Auto-timeout after 15s at meter = 1
     UI.beginCharge(h, true);
     now += UI.READY_MS; UI.tickMinigame(h);
     now += 2 * UI.TAG_METER_STEP_MS; UI.tickMinigame(h); // meterIdx = 2
     now += UI.TAG_METER_TIMEOUT_MS; UI.tickMinigame(h);
-    eq([charge.phase, charge.meter], ['go', 1], 'tag meter auto-advances after 15s with 1 chevron');
+    eq([charge.phase, charge.meter], ['go', 1], 'tag meter auto-advances after 15s with 1 trapezoid');
   } finally {
     Date.now = realNow;
     delete global.Battle;
@@ -425,17 +483,29 @@ eq(outCols.size, 16, 'outgoing shot steps dot-by-dot across all 16 integer LCD c
 
     const htl = host({ animTick: () => tick, battleFx: Object.assign({ ms: UI.battleStepsMs(tLoss) + 600 }, tLoss) });
     UI.drawBattle(htl);
-    eq(htl.calls.filter((c) => c.k === 'mon').map((m) => [m.id, m.x, m.fr]), [['greymon', 0, 'hurt'], ['garurumon', 16, 'hurt']], 'tag loss displays both partners in hurt pose (tick=' + tick + ')');
+    eq(htl.calls.filter((c) => c.k === 'mon').map((m) => [m.id, m.x, m.y, m.fr, m.flip]),
+      [['greymon', -4, 0, 'hurt', false], ['garurumon', 20, 0, 'hurt', false]],
+      'tag loss displays both partners in 12-col slots (-4 & 20) unflipped hurt (tick=' + tick + ')');
+    const skRects = htl.calls.filter((c) => c.k === 'rect');
+    ok(skRects.length >= 40 && skRects.every((r) => r.x >= 13 && r.x <= 19), 'tag loss draws 2 stacked 7-wide skulls right-aligned in cols 13..19 (leaving col 12 blank)');
   }
 }
 
-// 8f. Real JP hardware pick & partner screens: both draw Digimon on left + 6x7 right-pointing arrow (tail 2x3 + base-7 triangle)
+// 8f. Real JP hardware pick & partner screens: both draw Digimon on left + 6x7 right-pointing arrow (tail 2x3 + base-7 triangle),
+// and feed/lights kana menus share the exact same 6x7 arrow with text at col 7; Colosseum pick lists all battle-ready pets regardless of single-pet C-view.
 {
   const i = uiSrc.indexOf('  function dm20ColoLeftArrow(');
   const j = uiSrc.indexOf('  function dm20ColoBack(', i);
   const coloDrawSrc = uiSrc.slice(i, j);
   ok(/\[\[26, 1\], \[26, 2\], \[24, 5\], \[24, 6\], \[24, 5\], \[26, 2\], \[26, 1\]\]/.test(coloDrawSrc), 'dm20ColoLeftArrow draws 6x7 right-pointing arrow (2x3 tail + base-7 triangle)');
   ok(/dm20ColoLeftArrow\(\);\s*dm20ColoPicture\(o && o\.mon, 0\);/.test(coloDrawSrc), 'both pick and partner screens show Digimon on left + 6x7 right arrow on right');
+  eq(K.GLYPHS['→'].rows, ['001000', '001100', '111110', '111111', '111110', '001100', '001000'], 'feed/lights kana → arrow is identical 6x7 right-pointing arrow');
+  ok(uiSrc.includes("K.drawKana(ctx, words[i], fx(7), fy(row), ITEM);"), 'drawKanaMenu shifts words to col 7 after 6-wide arrow');
+  const fi = uiSrc.indexOf('  function dm20ColoFighterOpts(');
+  const fj = uiSrc.indexOf('  function dm20ColoLeftArrow(', fi);
+  const coloOptsSrc = uiSrc.slice(fi, fj);
+  ok(!coloOptsSrc.includes('dm20Both()') && coloOptsSrc.includes('dm20DualOn() && E.dm20HasTwo'), 'Colosseum fighter & partner lists work even when C-view shows only 1 pet');
+  ok(uiSrc.includes("if ((name === 'atk_un' || name === 'un') && dm20Jp() && glyph97('poop97')) return 'poop97';"), 'DM20 poop attack uses ground poop97 palette');
 }
 
 // 9. Official Ver.20th Single Colosseum: 5-round KO, 6th tie-breaker round + draw, explicit single shot ranks

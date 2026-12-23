@@ -61,9 +61,9 @@ check(uiSrc.includes("var tg = train.guard; train.guard = train.shooter; train.s
 check(dm20UiSrc.includes("blitMon(guardId, fx(DM20_TAG_SLOT.shadow), fy(0), H.MON, fr, true)") &&
       dm20UiSrc.includes("blitMon(shotId, fx(DM20_TAG_SLOT.self), fy(0), H.MON, fr, false)"),
   'drawDm20Tag faces guard (x=-8) and shooter (x=24) as 1997 Ver.1');
-check(dm20UiSrc.includes("blitMon(shotId, fx(-8 + offset), fy(0), H.MON, 'idle0', false)") &&
-      dm20UiSrc.includes("blitMon(guardId, fx(-24 + offset), fy(0), H.MON, 'idle0', true)"),
-  'tag intro lineup is other at -24, you at -8 facing left, camera pans right→left');
+check(dm20UiSrc.includes("blitMon(guardId, fx(DM20_TAG_SLOT.shadow - slideTotal + offset), fy(0), H.MON, 'idle0', true)") &&
+      dm20UiSrc.includes("blitMon(shotId, fx(DM20_TAG_SLOT.self - slideTotal + offset), fy(0), H.MON, 'idle0', false)"),
+  'tag intro lineup starts already spaced at standoff slots shifted left by 24, landing on -8 and 24 with zero jump');
 check(dm20UiSrc.includes("drawPowerBar(fx(8), H.train.presses, 13)") &&
       dm20UiSrc.includes("drawBang(fx(8), fy(0))") &&
       dm20UiSrc.includes("var DM20_WALL_HOP_DOTS = 4;") &&
