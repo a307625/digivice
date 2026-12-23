@@ -813,7 +813,7 @@
         drawClippedMon(H.state.mon, px, 0, leadFr, false);
         if (c.partner && px < 16) drawClippedMon(c.partner, px + 16, 0, partFr, false);
       } else {
-        blitMon(H.state.mon, fx(16), fy(0), H.MON, 'idle0', false);
+        blitMon(H.state.mon, fx(16), fy(0), H.MON, 'idle1', false);
       }
       return;
     }
@@ -821,7 +821,7 @@
     var holdCleared = (ph === 'hold' && c.holdUntil && (c.holdUntil - now) <= 250);
     var monFr = 'idle1';
     if (ph === 'ready') {
-      monFr = c.tag ? 'attack' : 'idle0';
+      monFr = 'attack';
     } else if (ph === 'meter') {
       monFr = 'idle1';
     } else if (ph === 'go') {
