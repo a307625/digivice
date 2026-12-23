@@ -26,9 +26,9 @@
      these 10 glyphs (icons/shell/dm20-icons/<id>.png), 5 per row on an even
      94 px pitch across the 470 px glass (shell px 150-620 of 1334; rows
      centred at y 305 / 649 of 926). LCD, buttons and aspect stay LAYOUT_1997. */
-  var DM20_ICON_CX = [237, 311, 385, 459, 533];
-  var DM20_SLOT_W = 62, DM20_SLOT_H = 50, DM20_ART_W = 1334, DM20_ART_H = 926;
-  var DM20_LCD = { left: 13.098, top: 40.058, width: 31.6, height: 22.8 };
+  var DM20_ICON_CX = [233, 309, 385, 461, 537];
+  var DM20_SLOT_W = 72, DM20_SLOT_H = 62, DM20_ART_W = 1334, DM20_ART_H = 926;
+  var DM20_LCD = { left: 13.398, top: 40.258, width: 31.0, height: 22.4 };
   function dm20Row(cy) {
     return DM20_ICON_CX.map(function (cx) {
       return {

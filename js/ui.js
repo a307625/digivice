@@ -1076,12 +1076,12 @@
     var lcdT = (cr.top - dr.top) / dr.height * 100;
     var lcdW = cr.width / dr.width * 100;
     var lcdH = cr.height / dr.height * 100;
-    var insetX = lcdW * 0.07;
+    var insetX = lcdW * 0.025;
     var barL = lcdL + insetX;
     var barW = lcdW - insetX * 2;
-    var iconW = Math.min(lcdW * (4.8 / 32), barW / 5.3);
-    var iconH = Math.min(lcdH * 0.24, iconW * (dr.width / dr.height) * 0.84);
-    var gapY = lcdH * 0.165;
+    var iconW = Math.min(lcdW * (5.9 / 32), barW / 5.1);
+    var iconH = Math.min(lcdH * 0.32, iconW * (dr.width / dr.height) * 0.85);
+    var gapY = lcdH * 0.13;
     var topY = lcdT - gapY - iconH;
     var botY = lcdT + lcdH + gapY;
     var placeRow = function (names, yPct) {

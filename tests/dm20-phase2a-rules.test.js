@@ -66,7 +66,7 @@ console.log('1) 10-icon DM20 face vs 8-icon 1997 face');
     }
     ok(row[0].left > p.layout.lcd.left && row[4].left + row[4].width < p.layout.lcd.left + p.layout.lcd.width, 'row ' + r + ' strictly inside LCD width');
   });
-  eq(JSON.stringify(p.layout.lcd), JSON.stringify({ left: 13.098, top: 40.058, width: 31.6, height: 22.8 }), 'DM20 LCD inset inside shrunken screen opening');
+  eq(JSON.stringify(p.layout.lcd), JSON.stringify({ left: 13.398, top: 40.258, width: 31.0, height: 22.4 }), 'DM20 LCD inset inside square screen opening');
   eq(p.layout.buttons, Devices.LAYOUT_1997.buttons, 'DM20 keeps the v25 buttons');
   eq(JSON.stringify(Devices.SELECTABLE_DM20), JSON.stringify(p.selectable), 'Devices.SELECTABLE_DM20 matches');
   Object.keys(Devices.DM20_EGGS).forEach((k) => {

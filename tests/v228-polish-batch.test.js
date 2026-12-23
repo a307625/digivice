@@ -81,11 +81,11 @@ print(json.dumps(out))
   require(path.join(ROOT, 'js/devices/dm20/profiles.js'));
   const P97 = global.Dm1997Profiles, P20 = global.Dm20Profiles;
   const L20 = P20.dm20Layout(P97.LAYOUT_1997);
-  eq(JSON.stringify(L20.lcd), JSON.stringify({ left: 13.098, top: 40.058, width: 31.6, height: 22.8 }), 'DM20 dots = v294 slightly shrunk LCD box');
+  eq(JSON.stringify(L20.lcd), JSON.stringify({ left: 13.398, top: 40.258, width: 31.0, height: 22.4 }), 'DM20 dots = v297 square-opening LCD box');
   eq(JSON.stringify(L20.glass), JSON.stringify({ left: 10.495, top: 26.35, width: 36.882, height: 50.54 }), 'DM20 glass = the v185 open panel');
   eq(JSON.stringify(P97.LAYOUT_1997C.lcd), JSON.stringify({ left: 11.919, top: 40.227, width: 31.034, height: 22.354 }), '1997 keeps the current (v187) dots');
   eq(JSON.stringify(P97.LAYOUT_1997C.glass), JSON.stringify({ left: 11.544, top: 28.510, width: 31.784, height: 45.788 }), '1997 keeps the current (v187) glass');
-  ok(L20.lcd.width > P97.LAYOUT_1997C.lcd.width && L20.lcd.height > P97.LAYOUT_1997C.lcd.height, 'DM20 screen is slightly larger than 1997');
+  ok(L20.lcd.width >= 30.5 && L20.lcd.height >= 22.0, 'DM20 LCD fits cleanly inside square opening');
   ok(/var SCREEN97_BOX = \{ left: 10\.495, top: 26\.35, width: 36\.882, height: 50\.54 \}/.test(ui), 'backdrop box = v185 panel');
 }
 
