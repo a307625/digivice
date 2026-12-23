@@ -5214,16 +5214,23 @@
     toast((dm20ColoKind === 'tag' ? 'TAG' : 'SINGLE') + ' 第 ' + info.round + ' 輪');
     view = 'play';
     cpuBattle(dm20ColoKind === 'tag');
-    // Real JP Ver.20th hardware pre-charge intro (video Round 91-100 0:36.5-0:41.0):
-    // 1) Enemy preview (1.0 s) -> 2) Your team preview (1.0 s) ->
-    // 3) BATTLE banner (1.0 s) -> 4) Your team steps right x=8->12->16 (1.25 s) -> "!" charge.
+    // Real JP Ver.20th hardware pre-charge intro:
+    // - Tag (video Round 91-100 0:36.5-0:41.0): enemy team (1.0s) -> self team (1.0s) ->
+    //   BATTLE (1.0s) -> step right x=8->12->16 (1.25s) -> "!" charge.
+    // - Single (video 0:02.7-0:06.1): enemy on left (0.8s) -> self on right (0.8s) ->
+    //   BATTLE (1.0s) -> brief ready pause on right (0.6s) -> "!" charge.
     if (view === 'charge' && charge && charge.on) {
       var nowIntro = Date.now();
-      var introTotalMs = 4250;
+      var isTagIntro = dm20ColoKind === 'tag';
+      var tEnemy = isTagIntro ? 1000 : 800;
+      var tSelf = isTagIntro ? 1000 : 800;
+      var tBanner = 1000;
+      var tPost = isTagIntro ? 1250 : 600;
+      var introTotalMs = tEnemy + tSelf + tBanner + tPost;
       charge.introAt = nowIntro;
-      charge.introEnemyUntil = nowIntro + 1000;
-      charge.introSelfUntil = nowIntro + 2000;
-      charge.bannerUntil = nowIntro + 3000;
+      charge.introEnemyUntil = nowIntro + tEnemy;
+      charge.introSelfUntil = nowIntro + tEnemy + tSelf;
+      charge.bannerUntil = nowIntro + tEnemy + tSelf + tBanner;
       charge.postBannerUntil = nowIntro + introTotalMs;
       charge.goAt += introTotalMs;
       charge.endAt += introTotalMs;
@@ -5788,7 +5795,7 @@
     // Solo 1997 / DM20 Colosseum battle: only the result screen (after shots finish).
     if (view === 'battle' && battleFx && battleFx.active) {
       if (fam === 'dm20' && battleFx.log) {
-        var dmStepMs = (typeof dm20Ui === 'function' && dm20Ui() && dm20Ui().BATTLE_STEP_MS) ? dm20Ui().BATTLE_STEP_MS : 3800;
+        var dmStepMs = (typeof dm20Ui === 'function' && dm20Ui() && dm20Ui().BATTLE_STEP_MS) ? dm20Ui().BATTLE_STEP_MS : 3600;
         var bMs = (typeof battleFx.ms === 'number') ? battleFx.ms
           : (battleFx.at ? Math.max(0, Date.now() - battleFx.at) : (battleFx.t || 0) * 500);
         if (bMs >= battleFx.log.length * dmStepMs) {
@@ -6140,8 +6147,8 @@
         var battleEnd = 8;
         if (currentDevice().family === 'dm20' && battleFx.log) {
           var dmU = dm20Ui();
-          var dmStep = (dmU && dmU.BATTLE_STEP_MS) ? dmU.BATTLE_STEP_MS : 3800;
-          var dmEnd = (dmU && dmU.battleEndMs) ? dmU.battleEndMs(battleFx) : 3000;
+          var dmStep = (dmU && dmU.BATTLE_STEP_MS) ? dmU.BATTLE_STEP_MS : 3600;
+          var dmEnd = (dmU && dmU.battleEndMs) ? dmU.battleEndMs(battleFx) : 4000;
           if (battleFx.at) {
             if (Date.now() - battleFx.at >= battleFx.log.length * dmStep + dmEnd) finishBattleFx();
           } else {

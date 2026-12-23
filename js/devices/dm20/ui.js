@@ -763,20 +763,29 @@
     if (!H.state) return;
     var now = Date.now();
     var c = H.charge;
-    // Real JP Ver.20th hardware pre-charge cutscenes (video Round 91-100 0:36.5-0:41.0):
-    // 1) Enemy team preview -> 2) Your team preview -> 3) BATTLE banner -> 4) Step right to x=16.
+    // Real JP Ver.20th hardware pre-charge cutscenes:
+    // - Tag (Round 91-100 0:36.5-0:41.0): enemy team (x=8/-8) -> self team (x=8/24) -> BATTLE -> step x=8->12->16.
+    // - Single (單人競技場.mp4 0:02.7-0:06.1): enemy on left (x=0) -> self on right (x=16) -> BATTLE -> wait on right.
     if (c.introEnemyUntil && now < c.introEnemyUntil) {
-      var eBeat = Math.floor(Math.max(0, now - (c.introAt || 0)) / 500) % 2;
+      var eBeat = Math.floor(Math.max(0, now - (c.introAt || 0)) / 400) % 2;
       var eFr = eBeat ? 'idle1' : 'idle0';
-      if (c.tag && c.foePartner) drawClippedMon(c.foePartner, -8, 0, eFr, true);
-      drawClippedMon(c.foe, 8, 0, eFr, true);
+      if (c.tag) {
+        if (c.foePartner) drawClippedMon(c.foePartner, -8, 0, eFr, true);
+        drawClippedMon(c.foe, 8, 0, eFr, true);
+      } else {
+        drawClippedMon(c.foe, 0, 0, eFr, true);
+      }
       return;
     }
     if (c.introSelfUntil && now < c.introSelfUntil) {
-      var sBeat = Math.floor(Math.max(0, now - (c.introEnemyUntil || 0)) / 500) % 2;
+      var sBeat = Math.floor(Math.max(0, now - (c.introEnemyUntil || 0)) / 400) % 2;
       var sFr = sBeat ? 'idle1' : 'idle0';
-      drawClippedMon(H.state.mon, 8, 0, sFr, false);
-      if (c.tag && c.partner) drawClippedMon(c.partner, 24, 0, sFr, false);
+      if (c.tag) {
+        drawClippedMon(H.state.mon, 8, 0, sFr, false);
+        if (c.partner) drawClippedMon(c.partner, 24, 0, sFr, false);
+      } else {
+        drawClippedMon(H.state.mon, 16, 0, sFr, false);
+      }
       return;
     }
     if (c.bannerUntil && now < c.bannerUntil) {
@@ -784,15 +793,19 @@
       return;
     }
     if (c.postBannerUntil && now < c.postBannerUntil) {
-      var pEl = Math.max(0, now - (c.bannerUntil || 0));
-      var px = pEl < 400 ? 8 : (pEl < 800 ? 12 : 16);
-      var pFr = (pEl >= 400 && pEl < 800) ? 'idle1' : 'idle0';
-      drawClippedMon(H.state.mon, px, 0, pFr, false);
-      if (c.tag && c.partner && px < 16) drawClippedMon(c.partner, px + 16, 0, pFr, false);
+      if (c.tag) {
+        var pEl = Math.max(0, now - (c.bannerUntil || 0));
+        var px = pEl < 400 ? 8 : (pEl < 800 ? 12 : 16);
+        var pFr = (pEl >= 400 && pEl < 800) ? 'idle1' : 'idle0';
+        drawClippedMon(H.state.mon, px, 0, pFr, false);
+        if (c.partner && px < 16) drawClippedMon(c.partner, px + 16, 0, pFr, false);
+      } else {
+        blitMon(H.state.mon, fx(16), fy(0), H.MON, 'idle0', false);
+      }
       return;
     }
     var ph = c.phase;
-    var holdCleared = (ph === 'hold' && c.holdUntil && (c.holdUntil - now) <= 300);
+    var holdCleared = (ph === 'hold' && c.holdUntil && (c.holdUntil - now) <= 250);
     var mashing = ph === 'go' || ph === 'meter' || (ph === 'hold' && !holdCleared);
     // Same as wall mash: charge holds idle1 still; ready and post-charge clear keep idle0.
     blitMon(H.state.mon, fx(16), fy(0), H.MON, mashing ? 'idle1' : 'idle0', false);
@@ -808,9 +821,9 @@
       }
       return;
     }
-    // Single: "!" top-left (x=0), stacked power bar at x=6 with base line at 0 presses.
-    if (ph === 'ready') drawBang(fx(0), fy(0));
-    else if (ph === 'go' || ph === 'hold') drawPowerBar(fx(6), c.presses, 11, true);
+    // Single (單人競技場.mp4 0:06.1-0:10.1): "!" at x=8, then stacked power bar at x=8 with 1-dot base.
+    if (ph === 'ready') drawBang(fx(8), fy(0));
+    else if (ph === 'go' || ph === 'hold') drawPowerBar(fx(8), c.presses, 11, true);
   }
 
   function drawHpTicks(x, y, hp, maxHp) {
@@ -821,37 +834,43 @@
     }
   }
 
-  /* Real JP Ver.20th hardware Colosseum Single & Tag battle (video Round 91-100):
-     - Each turn (3800 ms total):
+  /* Real JP Ver.20th hardware Colosseum Single & Tag battle
+     (verified against both Tag Round 91-100 & 單人競技場.mp4):
+     - Each turn (3600 ms total):
        1) Launch (0..600 ms): attacker slides in from screen edge (idx > 0, 350 ms)
           then recoils 4 dots back to wind up (250 ms), NO HP bar.
-       2) Outgoing (600..1600 ms): attacker at home in attack pose, projectile(s)
-          step 1 whole LCD dot at a time across 12 dots (0.012 dot/ms), NO HP bar.
-       3) Incoming (1600..2600 ms): defender at home in idle0, incoming shot(s)
-          step across 12 dots (0.012 dot/ms) WITH bottom 32-col HP bar visible!
-       4) Impact / Dodge (2600..3600 ms):
-          - Hit: defender vanishes; 4 alternating 250 ms beats of 7x7 hollow
-            diamond spark ✦ -> 16x16 large hit burst -> spark -> burst (on KO
-            final beat shows brief hurt pose), while bottom HP bar fills lost HP.
-          - Dodge: defender leaps up / turns away, missed shot flies past, HP bar intact.
-       5) Clear (3600..3800 ms): brief blank LCD transition before next slide-in.
-     - Victory:
-       - Single: 3000 ms centered happy + 4 corner 8x8 suns blinking on happy beats.
-       - Tag: 4000 ms 3-stage celebration — Fighter 1 solo (1 s) -> Partner solo (1 s)
+       2) Outgoing (600..1400 ms, 800 ms): attacker at home in attack pose, shot(s)
+          step 16 whole LCD dots at 50 ms/dot (0.020 dot/ms). Single shots fly at
+          y = 0 (top half, clear of bottom HP bar); double/critical stack at y = 0 & 8.
+       3) Incoming (1400..2200 ms, 800 ms): defender at home in idle0, incoming shot(s)
+          step 16 whole LCD dots at 50 ms/dot WITH bottom HP bar visible!
+       4) Impact / Dodge (2200..3400 ms, 1200 ms):
+          - Single Hit: 200 ms full-screen white jagged burst -> 200 ms full-screen dark
+            jagged burst -> 800 ms defender hurt pose over 10-box gridded HP bar blinking
+            the lost boxes.
+          - Tag Hit: 4 alternating 250 ms beats of 7x7 hollow diamond spark ✦ -> 16x16
+            hit burst -> spark -> burst (final KO beat shows hurt pose) over smooth
+            32-col HP bar.
+          - Dodge (Single & Tag): defender stays facing forward, jumps backward up to
+            8 dots (clipped at edge), pauses briefly, then leaps forward back to home.
+       5) Clear (3400..3600 ms): brief blank LCD transition before next slide-in.
+     - Victory (4000 ms):
+       - Single: 4 cheers (8 beats) centered happy + 4 corner 8x8 suns.
+       - Tag: 3-stage celebration — Fighter 1 solo (1 s) -> Partner solo (1 s)
          -> Both partners side-by-side with stacked center suns (2 s). */
   var DM20_BATTLE_SLIDE_MS = 350;
   var DM20_BATTLE_WINDUP_MS = 250;
   var DM20_BATTLE_LAUNCH_MS = DM20_BATTLE_SLIDE_MS + DM20_BATTLE_WINDUP_MS; // 600
-  var DM20_BATTLE_SHOT_MS = 1000;
-  var DM20_BATTLE_IN_MS = 1000;
-  var DM20_BATTLE_HIT_MS = 1000;
+  var DM20_BATTLE_SHOT_MS = 800;
+  var DM20_BATTLE_IN_MS = 800;
+  var DM20_BATTLE_HIT_MS = 1200;
   var DM20_BATTLE_CLEAR_MS = 200;
-  var DM20_BATTLE_STEP_MS = DM20_BATTLE_LAUNCH_MS + DM20_BATTLE_SHOT_MS + DM20_BATTLE_IN_MS + DM20_BATTLE_HIT_MS + DM20_BATTLE_CLEAR_MS; // 3800
-  var DM20_BATTLE_END_MS = 3000;
+  var DM20_BATTLE_STEP_MS = DM20_BATTLE_LAUNCH_MS + DM20_BATTLE_SHOT_MS + DM20_BATTLE_IN_MS + DM20_BATTLE_HIT_MS + DM20_BATTLE_CLEAR_MS; // 3600
+  var DM20_BATTLE_END_MS = 4000;
 
   function battleEndMs(bfx) {
     if (!bfx) return DM20_BATTLE_END_MS;
-    if (bfx.result === 'win') return (bfx.tag && bfx.partner) ? 4000 : 3000;
+    if (bfx.result === 'win') return 4000;
     return 2500;
   }
 
@@ -1042,11 +1061,12 @@
       return;
     }
 
-    /* Sub-phase 2 (600..1600 ms): attacker fires across 12 whole LCD dots (0.012 dot/ms), no HP bar. */
+    /* Sub-phase 2 (600..1400 ms): attacker fires across 16 whole LCD dots at 50 ms/dot (0.020 dot/ms), no HP bar.
+       Both Single and Tag fire single shots at y = 0 (top half) and double/critical at y = 0 & y = 8. */
     var shotStart = DM20_BATTLE_LAUNCH_MS;
     if (subMs < shotStart + DM20_BATTLE_SHOT_MS) {
       var shotMs = subMs - shotStart;
-      var dOut = Math.min(12, Math.floor((shotMs / DM20_BATTLE_SHOT_MS) * 12));
+      var dOut = Math.min(15, Math.floor((shotMs / DM20_BATTLE_SHOT_MS) * 16));
       if (selfAtk) {
         blitMon(selfMon, fx(16), fy(0), H.MON, 'attack', false);
         var outColL = 8 - dOut;
@@ -1054,7 +1074,7 @@
           drawDm20BattleShot(shotName, outColL, 0, false);
           drawDm20BattleShot(shotName, outColL, 8, false);
         } else {
-          drawDm20BattleShot(shotName, outColL, 4, false);
+          drawDm20BattleShot(shotName, outColL, 0, false);
         }
       } else {
         blitMon(foeMon, fx(0), fy(0), H.MON, 'attack', true);
@@ -1063,7 +1083,7 @@
           drawDm20BattleShot(shotName, outColR, 0, true);
           drawDm20BattleShot(shotName, outColR, 8, true);
         } else {
-          drawDm20BattleShot(shotName, outColR, 4, true);
+          drawDm20BattleShot(shotName, outColR, 0, true);
         }
       }
       return;
@@ -1074,12 +1094,13 @@
     var postHp = selfAtk ? cur.foeHp : cur.selfHp;
     var prevSegs = dm20HpSegs(prevHp, hpMax);
     var postSegs = dm20HpSegs(postHp, hpMax);
+    var isGriddedHp = !H.battleFx.tag;
 
-    /* Sub-phase 3 (1600..2600 ms): defender receives incoming shot across 12 whole dots WITH bottom HP bar! */
+    /* Sub-phase 3 (1400..2200 ms): defender receives incoming shot across 16 whole dots (50 ms/dot) WITH bottom HP bar! */
     var inStart = shotStart + DM20_BATTLE_SHOT_MS;
     if (subMs < inStart + DM20_BATTLE_IN_MS) {
       var inMs = subMs - inStart;
-      var dIn = Math.min(12, Math.floor((inMs / DM20_BATTLE_IN_MS) * 12));
+      var dIn = Math.min(15, Math.floor((inMs / DM20_BATTLE_IN_MS) * 16));
       if (selfAtk) {
         blitMon(foeMon, fx(0), fy(0), H.MON, 'idle0', true);
         var inColL = 28 - dIn;
@@ -1087,7 +1108,7 @@
           drawDm20BattleShot(shotName, inColL, 0, false);
           drawDm20BattleShot(shotName, inColL, 8, false);
         } else {
-          drawDm20BattleShot(shotName, inColL, 4, false);
+          drawDm20BattleShot(shotName, inColL, 0, false);
         }
       } else {
         blitMon(selfMon, fx(16), fy(0), H.MON, 'idle0', false);
@@ -1096,14 +1117,14 @@
           drawDm20BattleShot(shotName, inColR, 0, true);
           drawDm20BattleShot(shotName, inColR, 8, true);
         } else {
-          drawDm20BattleShot(shotName, inColR, 4, true);
+          drawDm20BattleShot(shotName, inColR, 0, true);
         }
       }
-      drawDm20LinkHpBar(prevSegs, prevSegs, -1);
+      drawDm20BattleHpBar(prevSegs, prevSegs, -1, isGriddedHp);
       return;
     }
 
-    /* Sub-phase 4 (2600..3600 ms): impact spark ⇄ large burst (4 beats) OR dodge + bottom HP bar. */
+    /* Sub-phase 4 (2200..3400 ms): impact (Single full-screen flash + hurt / Tag spark ⇄ burst) OR dodge + bottom HP bar. */
     var hitStart = inStart + DM20_BATTLE_IN_MS;
     if (subMs < hitStart + DM20_BATTLE_HIT_MS) {
       var holdMs = subMs - hitStart;
@@ -1112,47 +1133,103 @@
       var defFlip = selfAtk;
 
       if (cur.hit) {
-        var hitBeat = Math.floor(holdMs / 250);
-        if (postHp <= 0 && holdMs >= 750) {
-          // Final KO beat: brief hurt pose over full-black empty HP bar (video 1:21.50).
-          blitMon(defMon, fx(defX), fy(0), H.MON, 'hurt', defFlip);
-        } else if ((hitBeat % 2) === 0) {
-          // Beats 0 & 2: 7x7 hollow diamond spark centered on defender (video 0:50.75 / 0:55.50).
-          drawDm20Pattern(DM20_HIT_SPARK, defX + 4, 3);
+        if (!H.battleFx.tag) {
+          // Single Colosseum hardware hit (單人競技場.mp4 0:18.3-0:19.9 / 0:23.1-0:24.5):
+          // 0..200 ms white full-screen jagged burst -> 200..400 ms dark jagged burst ->
+          // 400..1200 ms defender hurt pose over 10-box gridded HP bar blinking lost boxes.
+          if (holdMs < 400) {
+            if (H.drawHitBurst) drawHitBurst(holdMs >= 200);
+            else blitItem('hit', fx(defX), fy(0), H.ITEM);
+          } else {
+            blitMon(defMon, fx(defX), fy(0), H.MON, 'hurt', defFlip);
+            drawDm20BattleHpBar(prevSegs, postSegs, holdMs - 400, true);
+          }
         } else {
-          // Beats 1 & 3: 16x16 large hit burst covering defender (video 0:51.00 / 0:55.75).
-          blitItem('hit', fx(defX), fy(0), H.ITEM);
-        }
-        // HP bar updates on beat 2 (500 ms) so beats 0-1 show pre-hit, beats 2-3 show post-hit.
-        if (holdMs < 500) {
-          drawDm20LinkHpBar(prevSegs, prevSegs, -1);
-        } else {
-          drawDm20LinkHpBar(prevSegs, postSegs, holdMs - 500);
+          // Tag Colosseum hardware hit (Round 91-100 0:50.75-0:51.75):
+          // 4 alternating 250 ms beats of 7x7 hollow diamond spark ✦ <-> 16x16 hit burst.
+          var hitBeat = Math.floor(holdMs / 250);
+          if (postHp <= 0 && holdMs >= 950) {
+            blitMon(defMon, fx(defX), fy(0), H.MON, 'hurt', defFlip);
+          } else if (holdMs >= 1000) {
+            blitItem('hit', fx(defX), fy(0), H.ITEM);
+          } else if ((hitBeat % 2) === 0) {
+            drawDm20Pattern(DM20_HIT_SPARK, defX + 4, 3);
+          } else {
+            blitItem('hit', fx(defX), fy(0), H.ITEM);
+          }
+          if (holdMs < 500) {
+            drawDm20BattleHpBar(prevSegs, prevSegs, -1, false);
+          } else {
+            drawDm20BattleHpBar(prevSegs, postSegs, holdMs - 500, false);
+          }
         }
       } else {
-        // Real JP Ver.20th hardware dodge (video 1:57-2:00 / 118.8-120.3 s):
+        // Real JP Ver.20th hardware dodge (Single 0:13.1 / 0:28.5 & Tag 1:57-2:00):
         // Defender faces forward (no flip), jumps backward up to 8 dots (clipped
         // at the screen edge), pauses briefly, then leaps forward back to home.
         var backDots = 0;
         var dodgeDy = 0;
         var dodgeFr = 'idle0';
-        if (holdMs < 300) {
-          backDots = Math.round((holdMs / 300) * 8);
-          if (holdMs >= 75 && holdMs < 225) { dodgeDy = -1; dodgeFr = 'idle1'; }
-        } else if (holdMs < 550) {
+        if (holdMs < 350) {
+          backDots = Math.round((holdMs / 350) * 8);
+          if (holdMs >= 90 && holdMs < 260) { dodgeDy = -1; dodgeFr = 'idle1'; }
+        } else if (holdMs < 650) {
           backDots = 8;
-        } else if (holdMs < 850) {
-          backDots = Math.round((1 - (holdMs - 550) / 300) * 8);
-          if (holdMs >= 625 && holdMs < 775) { dodgeDy = -1; dodgeFr = 'idle1'; }
+        } else if (holdMs < 1000) {
+          backDots = Math.round((1 - (holdMs - 650) / 350) * 8);
+          if (holdMs >= 740 && holdMs < 910) { dodgeDy = -1; dodgeFr = 'idle1'; }
         }
         var dodgeX = selfAtk ? (defX - backDots) : (defX + backDots);
         drawClippedMon(defMon, dodgeX, dodgeDy, dodgeFr, defFlip);
-        drawDm20LinkHpBar(prevSegs, prevSegs, -1);
+        drawDm20BattleHpBar(prevSegs, prevSegs, -1, isGriddedHp);
       }
       return;
     }
 
-    /* Sub-phase 5 (3600..3800 ms): brief blank LCD clear before next attacker slides in. */
+    /* Sub-phase 5 (3400..3600 ms): brief blank LCD clear before next attacker slides in. */
+  }
+
+  /* Single vs Tag bottom HP bar dispatcher:
+     - Single Colosseum (10 HP, 單人競技場.mp4): 10 discrete 2x2 gridded cells with
+       vertical 1-dot dividers at cols 0, 3, 6, ..., 30 (total 31 cols, rows 12..15).
+       Lost HP boxes fill solid black from the left; newly-lost boxes blink twice.
+     - Tag Colosseum (30 HP, Round 91-100): smooth 32-col bar (cols 0..31, inner 30 cols)
+       without internal dividers. */
+  function drawDm20BattleHpBar(prevSegs, postSegs, holdMs, gridded) {
+    if (!gridded) {
+      drawDm20LinkHpBar(prevSegs, postSegs, holdMs);
+      return;
+    }
+    var totalSegs = 10;
+    var safePrev = Math.max(0, Math.min(totalSegs, Number(prevSegs) || 0));
+    var safePost = Math.max(0, Math.min(totalSegs, Number(postSegs) || 0));
+
+    // Blink lost boxes twice over 0..800 ms (0..200 post, 200..400 prev, 400..600 post, 600..800 post)
+    var showPrev = false;
+    if (typeof holdMs === 'number' && holdMs >= 200 && holdMs < 400 && safePrev > safePost) {
+      showPrev = true;
+    }
+    var activeSegs = showPrev ? safePrev : safePost;
+    var lostSegs = totalSegs - activeSegs;
+
+    var D = H.DOT;
+    H.ctx.save();
+    // Paper mask over all 10 cell interiors (cols 1..29, rows 13..14) so feet never bleed through.
+    H.ctx.fillStyle = H.PAPER || '#c6cbb8';
+    H.ctx.fillRect(fx(1), fy(13), 29 * D, 2 * D);
+    H.ctx.fillStyle = H.INK;
+    // Outer top/bottom borders spanning cols 0..30 (31 dots)
+    H.ctx.fillRect(fx(0), fy(12), 31 * D, D);
+    H.ctx.fillRect(fx(0), fy(15), 31 * D, D);
+    // 11 vertical cell dividers at cols 0, 3, 6, ..., 30
+    for (var b = 0; b <= totalSegs; b++) {
+      H.ctx.fillRect(fx(b * 3), fy(12), D, 4 * D);
+    }
+    // Fill lost HP boxes from left (2x2 dots per cell)
+    for (var fi = 0; fi < lostSegs; fi++) {
+      H.ctx.fillRect(fx(1 + fi * 3), fy(13), 2 * D, 2 * D);
+    }
+    H.ctx.restore();
   }
 
   // Real JP Ver.20th hardware bottom HP bar (video Round 91-100 0:50.0 / 0:55.0):
@@ -1523,9 +1600,11 @@
     H = host;
     if (!H.charge.on) return;
     if (chargeInIntro(Date.now())) return;
-    // Bandai manual pp. 16-17: Tag meter stops on A or B; Single mash accepts A from "!" (ready) and go.
+    // Real JP Ver.20th hardware (單人競技場.mp4 0:06.1-0:06.7):
+    // Tag meter stops on A or B. Single mash ONLY starts AFTER "!" disappears (phase === 'go'),
+    // never while "!" (ready) is still on screen!
     if (H.charge.tag && H.charge.phase === 'meter') { stopTagMeter(); return; }
-    if (H.charge.phase === 'go' || (!H.charge.tag && H.charge.phase === 'ready')) H.charge.presses++;
+    if (H.charge.phase === 'go') H.charge.presses++;
   }
   function chargeB(host) {
     H = host;

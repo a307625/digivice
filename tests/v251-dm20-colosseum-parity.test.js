@@ -37,6 +37,7 @@ function host(extra) {
     blitMon: (id, x, y, s, fr, flip) => calls.push({ k: 'mon', id, x: x / DOT, y: y / DOT, fr, flip: !!flip }),
     blitItem: (n, x, y, s, flip) => calls.push({ k: 'item', n, x: x / DOT, y: y / DOT, flip: !!flip }),
     drawDots: (rows) => calls.push({ k: 'dots', len: rows.length }),
+    drawHitBurst: (dark) => calls.push({ k: 'burst', dark: !!dark }),
     drawBang: () => calls.push({ k: 'bang' }),
     drawPowerBar: () => calls.push({ k: 'bar' }),
     items: () => ({ drawNumber() { calls.push({ k: 'num' }); } }),
@@ -66,9 +67,13 @@ function host(extra) {
   ok(h.calls.some((c) => c.k === 'dots' && c.len === 16), 'Colosseum shows 16-row BATTLE banner when bannerUntil active');
   eq(h.calls.filter((c) => c.k === 'mon').length, 0, 'no Digimon drawn over BATTLE banner');
 
-  const hPost = host({ charge: { on: true, tag: false, phase: 'ready', bannerUntil: now - 500, postBannerUntil: now + 750 } });
+  const hPost = host({ charge: { on: true, tag: true, phase: 'ready', bannerUntil: now - 500, postBannerUntil: now + 750 } });
   UI.drawCharge(hPost);
-  ok(hPost.calls.some((c) => c.k === 'mon' && c.id === 'greymon' && c.x === 12), 'post-banner steps fighter right from x=8 -> 12 -> 16');
+  ok(hPost.calls.some((c) => c.k === 'mon' && c.id === 'greymon' && c.x === 12), 'tag post-banner steps fighter right from x=8 -> 12 -> 16');
+
+  const hSingleIntroE = host({ charge: { on: true, tag: false, phase: 'ready', foe: 'devimon', introAt: now, introEnemyUntil: now + 800, introSelfUntil: now + 1600, bannerUntil: now + 2600, postBannerUntil: now + 3200 } });
+  UI.drawCharge(hSingleIntroE);
+  ok(hSingleIntroE.calls.some((c) => c.k === 'mon' && c.id === 'devimon' && c.x === 0 && c.flip === true), 'single pre-battle enemy preview stands on left (x=0)');
 }
 
 const STEP = UI.BATTLE_STEP_MS;
@@ -76,7 +81,7 @@ const LAUNCH = UI.BATTLE_LAUNCH_MS;
 const IN_START = LAUNCH + UI.BATTLE_SHOT_MS;
 const HIT_START = IN_START + UI.BATTLE_IN_MS;
 
-// 4. Launch wind-up (0..599 ms) + Outgoing shot movement (600..1599 ms, strictly integer LCD dots)
+// 4. Launch wind-up (0..599 ms) + Outgoing shot movement (600..1399 ms, 16 integer LCD dots @ 50 ms/dot = 0.020 dot/ms)
 const log = [
   { side: 'self', dmg: 2, hit: true, selfHp: 10, foeHp: 8 },
   { side: 'foe', dmg: 2, hit: false, selfHp: 10, foeHp: 8 }
@@ -91,43 +96,58 @@ const log = [
   ok(fm && fm.id === 'devimon' && fm.x < 0 && fm.x > -16, 'step > 0 slides foe attacker in from left edge');
 }
 const outCols = new Set();
-for (let ms = LAUNCH; ms < IN_START; ms += 40) {
+for (let ms = LAUNCH; ms < IN_START; ms += 50) {
   const h = host({ battleFx: { ms, tag: false, log, hpMax: 10, foe: 'devimon', result: 'win' } });
   UI.drawBattle(h);
   const shots = h.calls.filter((c) => c.k === 'item');
-  ok(shots.length === 1 && Number.isInteger(shots[0].x), 'outgoing ms=' + ms + ' shot on integer LCD dot');
+  ok(shots.length === 1 && Number.isInteger(shots[0].x) && shots[0].y === 0, 'outgoing ms=' + ms + ' single shot on integer LCD dot at y=0');
   eq(h.getHpFills(), 0, 'outgoing ms=' + ms + ' has no HP bar');
   outCols.add(shots[0].x);
 }
-ok(outCols.size >= 10, 'outgoing shot steps dot-by-dot across >=10 distinct integer LCD columns (got ' + outCols.size + ')');
+eq(outCols.size, 16, 'outgoing shot steps dot-by-dot across all 16 integer LCD columns in 800 ms (50 ms/dot)');
 
-// 5. Incoming phase (1600..2599 ms): defender on left (x=0), incoming shot from right, bottom HP bar ALWAYS shown
+// 5. Incoming phase (1400..2199 ms): defender on left (x=0), incoming shot from right at y=0, bottom HP bar ALWAYS shown
 {
-  const h = host({ battleFx: { ms: IN_START + 500, tag: false, log, hpMax: 10, foe: 'devimon', result: 'win' } });
+  const h = host({ battleFx: { ms: IN_START + 400, tag: false, log, hpMax: 10, foe: 'devimon', result: 'win' } });
   UI.drawBattle(h);
   const ms = h.calls.filter((c) => c.k === 'mon');
   eq(ms.map((m) => [m.id, m.x, m.flip]), [['devimon', 0, true]], 'incoming: foe on left facing right');
   const shots = h.calls.filter((c) => c.k === 'item');
-  ok(shots.length === 1 && Number.isInteger(shots[0].x), 'incoming shot on integer LCD dot');
-  ok(h.getHpFills() > 0, 'incoming shows bottom HP bar throughout (hardware video 0:50.0)');
+  ok(shots.length === 1 && Number.isInteger(shots[0].x) && shots[0].y === 0, 'incoming single shot on integer LCD dot at y=0');
+  ok(h.getHpFills() > 0, 'incoming shows bottom HP bar throughout');
 }
 
-// 6. Impact phase (2600..3599 ms): 4 alternating beats spark ✦ -> 16x16 hit burst -> spark -> burst + 32-col HP bar
+// 6. Impact phase (2200..3399 ms):
+//    - Single: white jagged burst (0..200 ms) -> dark jagged burst (200..400 ms) -> hurt pose + 10-box gridded HP bar
+//    - Tag: 4 alternating 250 ms beats of 7x7 spark ✦ <-> 16x16 hit burst + smooth 32-col HP bar
 {
-  const hSpark = host({ battleFx: { ms: HIT_START + 100, tag: false, log, hpMax: 10, foe: 'devimon', result: 'win' } });
+  const hSingleW = host({ battleFx: { ms: HIT_START + 100, tag: false, log, hpMax: 10, foe: 'devimon', result: 'win' } });
+  UI.drawBattle(hSingleW);
+  ok(hSingleW.calls.some((c) => c.k === 'burst' && c.dark === false), 'single impact 0..200 ms draws white jagged burst');
+
+  const hSingleB = host({ battleFx: { ms: HIT_START + 300, tag: false, log, hpMax: 10, foe: 'devimon', result: 'win' } });
+  UI.drawBattle(hSingleB);
+  ok(hSingleB.calls.some((c) => c.k === 'burst' && c.dark === true), 'single impact 200..400 ms draws dark jagged burst');
+
+  const hSingleHurt = host({ battleFx: { ms: HIT_START + 500, tag: false, log, hpMax: 10, foe: 'devimon', result: 'win' } });
+  UI.drawBattle(hSingleHurt);
+  ok(hSingleHurt.calls.some((c) => c.k === 'mon' && c.id === 'devimon' && c.fr === 'hurt'), 'single impact 400..1200 ms draws defender hurt');
+  ok(hSingleHurt.getHpFills() > 0, 'single impact draws 10-box gridded bottom HP bar');
+  eq(hSingleHurt.calls.filter((c) => c.k === 'num').length, 0, 'no invented floating damage number');
+
+  // Tag impact: 7x7 hollow diamond spark -> 16x16 hit burst
+  const hSpark = host({ battleFx: { ms: HIT_START + 100, tag: true, log, hpMax: 30, foe: 'devimon', partner: 'garurumon', foePartner: 'meramon', result: 'win' } });
   UI.drawBattle(hSpark);
-  eq(hSpark.calls.filter((c) => c.k === 'mon').length, 0, 'impact beat 0 hides defender during 7x7 hollow diamond spark');
-  ok(hSpark.calls.filter((c) => c.k === 'rect' && c.y < 12).length >= 16, 'impact beat 0 draws 7x7 hollow diamond spark');
-  ok(hSpark.getHpFills() > 0, 'impact beat 0 draws bottom HP bar');
+  eq(hSpark.calls.filter((c) => c.k === 'mon').length, 0, 'tag impact beat 0 hides defender during 7x7 hollow diamond spark');
+  ok(hSpark.calls.filter((c) => c.k === 'rect' && c.y < 12).length >= 16, 'tag impact beat 0 draws 7x7 hollow diamond spark');
+  ok(hSpark.getHpFills() > 0, 'tag impact beat 0 draws smooth bottom HP bar');
 
-  const hBurst = host({ battleFx: { ms: HIT_START + 350, tag: false, log, hpMax: 10, foe: 'devimon', result: 'win' } });
+  const hBurst = host({ battleFx: { ms: HIT_START + 350, tag: true, log, hpMax: 30, foe: 'devimon', partner: 'garurumon', foePartner: 'meramon', result: 'win' } });
   UI.drawBattle(hBurst);
-  ok(hBurst.calls.some((c) => c.k === 'item' && c.n === 'hit' && c.x === 0 && c.y === 0), 'impact beat 1 draws 16x16 hit burst covering defender');
-  eq(hBurst.calls.filter((c) => c.k === 'mon').length, 0, 'impact beat 1 hides defender (no hurt mid-fight)');
-  ok(hBurst.getHpFills() > 0, 'impact beat 1 draws bottom HP bar');
-  eq(hBurst.calls.filter((c) => c.k === 'num').length, 0, 'no invented floating damage number');
+  ok(hBurst.calls.some((c) => c.k === 'item' && c.n === 'hit' && c.x === 0 && c.y === 0), 'tag impact beat 1 draws 16x16 hit burst covering defender');
+  eq(hBurst.calls.filter((c) => c.k === 'mon').length, 0, 'tag impact beat 1 hides defender');
 
-  // Blank clear transition (3600..3799 ms)
+  // Blank clear transition (3400..3599 ms)
   const hClear = host({ battleFx: { ms: HIT_START + UI.BATTLE_HIT_MS + 100, tag: false, log, hpMax: 10, foe: 'devimon', result: 'win' } });
   UI.drawBattle(hClear);
   eq(hClear.calls.length, 0, 'clear sub-phase leaves LCD blank before next slide-in');
@@ -164,41 +184,56 @@ ok(outCols.size >= 10, 'outgoing shot steps dot-by-dot across >=10 distinct inte
     'Colosseum dm20ColoGo sets enemy/self intro, BATTLE banner, and post-banner step');
 }
 
-// 8g. Real-hardware Dodge animation (video 1:57-2:00: jump backward +8 dots facing forward, then jump forward back to home)
+// 8g. Real-hardware Dodge animation (Single 0:13.1/0:28.5 & Tag 1:57-2:00: jump back +8 dots facing forward, then jump forward back to home)
 {
   const dodgeBase = STEP + HIT_START;
-  const hdBack = host({ battleFx: { ms: dodgeBase + 400, tag: false, log, hpMax: 10, foe: 'devimon', result: 'win' } });
+  const hdBack = host({ battleFx: { ms: dodgeBase + 450, tag: false, log, hpMax: 10, foe: 'devimon', result: 'win' } });
   UI.drawBattle(hdBack);
   const mb = hdBack.calls.filter((c) => c.k === 'mon');
   eq(mb.length, 1, 'dodge draws defender');
   eq([mb[0].x, mb[0].flip], [24, false], 'dodge: self jumps back 8 dots (x=24) still facing forward (no flip)');
   ok(hdBack.getHpFills() > 0, 'dodge: bottom HP bar still drawn');
 
-  const hdRet = host({ battleFx: { ms: dodgeBase + 900, tag: false, log, hpMax: 10, foe: 'devimon', result: 'win' } });
+  const hdRet = host({ battleFx: { ms: dodgeBase + 1050, tag: false, log, hpMax: 10, foe: 'devimon', result: 'win' } });
   UI.drawBattle(hdRet);
   const mr = hdRet.calls.filter((c) => c.k === 'mon');
   eq([mr[0].x, mr[0].y, mr[0].flip], [16, 0, false], 'dodge: defender jumps forward back to home (x=16)');
 }
 
-// 8h. Full 32-col HP bar masks full interior (rows 13..14, 30 cols) with LCD paper so feet do not show through
+// 8h. HP bar styles: Single = 10-box gridded (cols 0..30, 11 dividers); Tag = smooth 32-col (cols 0..31, 30 inner cols)
 {
-  const styles = [];
-  const hhp = host({ PAPER: '#c6cbb8', battleFx: { ms: HIT_START + 600, tag: false, log, hpMax: 10, foe: 'devimon', result: 'win' } });
-  const origFillRect = hhp.ctx.fillRect;
-  hhp.ctx.fillRect = function (x, y, w, h) {
-    styles.push({ style: this.fillStyle, x: x / DOT, y: y / DOT, w: w / DOT, h: h / DOT });
-    origFillRect.call(this, x, y, w, h);
+  const sStyles = [];
+  const hsHp = host({ PAPER: '#c6cbb8', battleFx: { ms: HIT_START + 500, tag: false, log, hpMax: 10, foe: 'devimon', result: 'win' } });
+  const origS = hsHp.ctx.fillRect;
+  hsHp.ctx.fillRect = function (x, y, w, h) {
+    sStyles.push({ style: this.fillStyle, x: x / DOT, y: y / DOT, w: w / DOT, h: h / DOT });
+    origS.call(this, x, y, w, h);
   };
-  UI.drawBattle(hhp);
-  ok(styles.some((s) => s.y === 13 && s.h === 2 && s.w === 30 && s.style === '#c6cbb8'),
-    'HP bar interior (row 13..14, 30 cols) cleared to LCD paper before fill');
-  ok(styles.some((s) => s.y === 12 && s.w === 32 && s.style === '#000'),
-    'HP bar outer frame spans full 32 LCD columns (cols 0..31)');
-  ok(styles.some((s) => s.y === 13 && s.h === 2 && s.style === '#000' && s.w > 0 && s.w < 30),
-    'lost HP still fills from the left in INK over the paper');
+  UI.drawBattle(hsHp);
+  ok(sStyles.some((s) => s.y === 13 && s.h === 2 && s.w === 29 && s.style === '#c6cbb8'),
+    'Single HP bar interior (row 13..14, 29 cols) cleared to LCD paper');
+  eq(sStyles.filter((s) => s.y === 12 && s.w === 1 && s.h === 4 && s.style === '#000').length, 11,
+    'Single HP bar draws 11 vertical dividers for 10 discrete cells (cols 0, 3, ..., 30)');
+  eq(sStyles.filter((s) => s.y === 13 && s.w === 2 && s.h === 2 && s.style === '#000').length, 2,
+    'Single HP bar fills 2 lost HP cells (2x2 each) from the left');
+
+  const tStyles = [];
+  const htHp = host({ PAPER: '#c6cbb8', battleFx: { ms: HIT_START + 600, tag: true, log, hpMax: 10, foe: 'devimon', partner: 'garurumon', foePartner: 'meramon', result: 'win' } });
+  const origT = htHp.ctx.fillRect;
+  htHp.ctx.fillRect = function (x, y, w, h) {
+    tStyles.push({ style: this.fillStyle, x: x / DOT, y: y / DOT, w: w / DOT, h: h / DOT });
+    origT.call(this, x, y, w, h);
+  };
+  UI.drawBattle(htHp);
+  ok(tStyles.some((s) => s.y === 13 && s.h === 2 && s.w === 30 && s.style === '#c6cbb8'),
+    'Tag HP bar interior (row 13..14, 30 cols) cleared to LCD paper before fill');
+  ok(tStyles.some((s) => s.y === 12 && s.w === 32 && s.style === '#000'),
+    'Tag HP bar outer frame spans full 32 LCD columns (cols 0..31)');
+  ok(tStyles.some((s) => s.y === 13 && s.h === 2 && s.style === '#000' && s.w > 0 && s.w < 30),
+    'Tag lost HP fills smoothly from the left in INK over the paper');
 }
 
-// 8b. Single charge accepts A during ready ("!") and holds final bar before fightCpu; ignores A during hold
+// 8b. Single charge IGNORES A during ready ("!") and ONLY starts counting after "!" disappears (go)
 {
   const realNow = Date.now;
   let now = 10000;
@@ -212,11 +247,11 @@ ok(outCols.size >= 10, 'outgoing shot steps dot-by-dot across >=10 distinct inte
     global.Battle = { pickCpuFoe: () => 'devimon', chargeTier: (p) => Math.min(4, Math.floor(p / 2)) };
     UI.beginCharge(h, false);
     UI.chargeA(h); UI.chargeA(h);
-    eq(charge.presses, 2, 'single charge counts A presses during ready ("!") phase');
+    eq(charge.presses, 0, 'single charge IGNORES A while "!" (ready) is still visible');
     now += UI.READY_MS; UI.tickMinigame(h);
-    eq(charge.phase, 'go', 'single charge advances ready -> go');
-    UI.chargeA(h);
-    eq(charge.presses, 3, 'single charge counts A presses during go phase');
+    eq(charge.phase, 'go', 'single charge advances ready -> go after "!" disappears');
+    UI.chargeA(h); UI.chargeA(h); UI.chargeA(h);
+    eq(charge.presses, 3, 'single charge counts A presses only during go phase');
     now += UI.CHARGE_MS; UI.tickMinigame(h);
     eq(charge.phase, 'hold', 'single charge enters post-mash result hold phase');
     eq(cpuCalls, 0, 'battle does not start before hold completes');
@@ -340,11 +375,16 @@ ok(outCols.size >= 10, 'outgoing shot steps dot-by-dot across >=10 distinct inte
   const dwShots = hDw.calls.filter((c) => c.k === 'item');
   eq(dwShots.map((s) => [s.n, s.y]), [['atk_weak', 0], ['atk_weak', 8]], 'doubleWeak renders two weak shots at y=0 and y=8');
 
-  // 9d. Strong + max Str (dmg=3, rank='strong') still draws ONE strong projectile at y=4 (not misread as double!)
+  // 9d. Strong + max Str (dmg=3, rank='strong') still draws ONE strong projectile at y=0 (not misread as double!)
   const hSt = host({ battleFx: { ms: LAUNCH + 200, tag: false, log: [{ side: 'self', dmg: 3, rank: 'strong', hit: true, selfHp: 10, foeHp: 7 }], hpMax: 10, foe: 'devimon', result: 'win' } });
   UI.drawBattle(hSt);
   const stShots = hSt.calls.filter((c) => c.k === 'item');
-  eq(stShots.map((s) => [s.n, s.y]), [['atk_strong', 4]], 'strong with +1 Str (dmg=3) still renders one strong shot at y=4');
+  eq(stShots.map((s) => [s.n, s.y]), [['atk_strong', 0]], 'strong with +1 Str (dmg=3) still renders one strong shot at y=0');
+
+  // 9e. Tag single shot ALSO flies at y=0 (top half, matching Tag Round 91-100 01:03.5 & 01:08.5)
+  const hTagSt = host({ battleFx: { ms: LAUNCH + 200, tag: true, log: [{ side: 'self', dmg: 6, rank: 'strong', hit: true, selfHp: 30, foeHp: 24 }], hpMax: 30, foe: 'devimon', partner: 'garurumon', foePartner: 'meramon', result: 'win' } });
+  UI.drawBattle(hTagSt);
+  eq(hTagSt.calls.filter((c) => c.k === 'item').map((s) => [s.n, s.y]), [['atk_strong', 0]], 'tag single shot renders at y=0');
 }
 
 console.log(pass + ' passed, ' + fail + ' failed');
