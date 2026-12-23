@@ -804,9 +804,11 @@
       if (c.tag) {
         var pEl = Math.max(0, now - (c.bannerUntil || 0));
         var px = pEl < 400 ? 8 : (pEl < 800 ? 12 : 16);
-        // After BATTLE banner: initially leader idle1 + partner attack (px=8),
-        // then while stepping back (px=12 -> 16) leader attack + partner idle1.
-        var leadFr = pEl < 400 ? 'idle1' : 'attack';
+        // After BATTLE banner:
+        // - Beat 0 (px=8,  0..400ms):   leader idle1  + partner attack
+        // - Beat 1 (px=12, 400..800ms): leader attack + partner idle1
+        // - Beat 2 (px=16, 800..1250ms): leader alone in idle1 -> then attack when "!" appears
+        var leadFr = (pEl >= 400 && pEl < 800) ? 'attack' : 'idle1';
         var partFr = pEl < 400 ? 'attack' : 'idle1';
         drawClippedMon(H.state.mon, px, 0, leadFr, false);
         if (c.partner && px < 16) drawClippedMon(c.partner, px + 16, 0, partFr, false);

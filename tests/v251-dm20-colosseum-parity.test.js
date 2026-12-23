@@ -90,7 +90,7 @@ function host(extra) {
 
   const hPost2 = host({ charge: { on: true, tag: true, phase: 'ready', partner: 'garurumon', bannerUntil: now - 900, postBannerUntil: now + 350 } });
   UI.drawCharge(hPost2);
-  eq(hPost2.calls.filter((c) => c.k === 'mon').map((m) => [m.id, m.x, m.fr]), [['greymon', 16, 'attack']], 'tag post-banner beat 2 (px=16): leader alone in attack');
+  eq(hPost2.calls.filter((c) => c.k === 'mon').map((m) => [m.id, m.x, m.fr]), [['greymon', 16, 'idle1']], 'tag post-banner beat 2 (px=16): leader alone returns to idle1 before "!"');
 
   const hSingleIntroE0 = host({ charge: { on: true, tag: false, phase: 'ready', foe: 'devimon', introAt: now, introEnemyUntil: now + 800, introSelfUntil: now + 1600, bannerUntil: now + 2600, postBannerUntil: now + 3200 } });
   UI.drawCharge(hSingleIntroE0);
