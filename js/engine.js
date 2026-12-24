@@ -944,6 +944,10 @@
       var r = stepFn(state, stepLen);
       t = nb;
       if (r && r.evolved) res.evolved = true;
+      if (r && typeof r.petDied === 'number') {
+        res.petDied = r.petDied;
+        res.petDiedMon = r.petDiedMon || null;
+      }
       if (r && r.died) { res.died = true; break; }
     }
     state.simAt = t;
@@ -1731,6 +1735,10 @@
   function dm20DualStep(state, step, opts) {
     var r = { evolved: false, died: false };
     var f0 = DS.focusIdx(state);
+    var wasAlive0 = slotAlive(DS.slot(state, 0));
+    var wasAlive1 = slotAlive(DS.slot(state, 1));
+    var mon0 = DS.slot(state, 0) && DS.slot(state, 0).mon;
+    var mon1 = DS.slot(state, 1) && DS.slot(state, 1).mon;
     var cap = poopCapOf(state);
     var capBy = -1, ran = [], i;
     for (i = 0; i < 2; i++) {
@@ -1750,24 +1758,26 @@
       }
     }
     var a0 = slotAlive(DS.slot(state, 0)), a1 = slotAlive(DS.slot(state, 1));
-    if (!a0 && a1) {
-      // The left pet died: the survivor moves to the left (focus 0) and the
+    if (wasAlive0 && !a0 && a1) {
+      // The left pet just died: the survivor moves to the left (focus 0) and the
       // dead one becomes the right-hand grave.
       DS.focus(state, 1);
       DS.swapSlots(state);
       state.activeView = 'left';
       r.petDied = 0;
+      r.petDiedMon = mon0 || (DS.slot(state, 1) && DS.slot(state, 1).mon) || null;
       DS.sync(state);
       return r;
     }
-    if (a0 && !a1) {
+    if (wasAlive1 && a0 && !a1) {
       DS.focus(state, 0);
       if (state.activeView !== 'left') state.activeView = 'left';
       r.petDied = 1;
+      r.petDiedMon = mon1 || (DS.slot(state, 1) && DS.slot(state, 1).mon) || null;
       DS.sync(state);
       return r;
     }
-    if (!a0 && !a1) {
+    if ((wasAlive0 || wasAlive1) && !a0 && !a1) {
       DS.focus(state, 0);
       r.died = true;
       DS.sync(state);

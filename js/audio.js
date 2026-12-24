@@ -102,6 +102,33 @@
     }
   }
 
+  var DEATH_NOTES = [880, 659, 523, 392];
+  function deathTone(enabled) {
+    if (!enabled) return false;
+    var c = audioContext();
+    if (!c) return false;
+    if (c.state === 'suspended' && typeof c.resume === 'function') {
+      try { c.resume(); } catch (e) {}
+    }
+    try {
+      for (var i = 0; i < DEATH_NOTES.length; i++) {
+        var o = c.createOscillator();
+        var g = c.createGain();
+        o.type = 'square';
+        o.frequency.value = DEATH_NOTES[i];
+        g.gain.value = 0.045;
+        o.connect(g);
+        g.connect(c.destination);
+        var t = c.currentTime + i * 0.22;
+        o.start(t);
+        o.stop(t + 0.18);
+      }
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
   function state() {
     return ctx ? ctx.state : 'none';
   }
@@ -115,6 +142,7 @@
     unlock: unlock,
     beep: beep,
     callAlarm: callAlarm,
+    deathTone: deathTone,
     CALL_BEEPS: CALL_BEEPS,
     state: state,
     _resetForTests: _resetForTests
