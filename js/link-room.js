@@ -1152,12 +1152,193 @@
     };
   }
 
+  /* ---- v306: DM20 Copymon SEND / RECEIVE transfer ------------------
+     Uses BroadcastChannel('digivice-dm20-copy') for instant same-browser
+     tab pairing AND Firebase RTDB /copyRooms for cross-device online copy. */
+  var copyOpened = false;
+  var copyMode = '';
+  var copyCode = '';
+  var copyHooks = {};
+  var copyChannel = null;
+  var copyTimer = null;
+  var copyES = null;
+  var copyRoomId = '';
+  var copyOfferId = '';
+  var copyClaiming = false;
+  var COPY_STALE_MS = 30000;
+
+  function closeCopy() {
+    var oldId = copyRoomId;
+    var wasSend = copyMode === 'send';
+    copyOpened = false;
+    copyMode = '';
+    copyCode = '';
+    copyHooks = {};
+    copyRoomId = '';
+    copyOfferId = '';
+    copyClaiming = false;
+    if (copyTimer) { clearInterval(copyTimer); copyTimer = null; }
+    if (copyES) { try { copyES.close(); } catch (e) {} copyES = null; }
+    if (copyChannel) { try { copyChannel.close(); } catch (e) {} copyChannel = null; }
+    if (wasSend && oldId && configured()) del('copyRooms/' + oldId);
+  }
+
+  function finishCopy(res) {
+    if (!copyOpened) return;
+    var cb = copyHooks && copyHooks.onDone;
+    closeCopy();
+    if (cb) cb(res);
+  }
+
+  function openCopy(opts) {
+    closeCopy();
+    opts = opts || {};
+    var mode = opts.mode === 'send' ? 'send' : 'receive';
+    var hasBC = (typeof BroadcastChannel !== 'undefined');
+    var hasFB = configured();
+    if (!hasBC && !hasFB) {
+      if (opts.onError) opts.onError('無法建立連線通道');
+      return false;
+    }
+    copyOpened = true;
+    copyMode = mode;
+    copyCode = String(opts.code || ('c_' + Math.floor(Math.random() * 100000)));
+    copyHooks = opts;
+    copyOfferId = 'cp_' + Date.now() + '_' + Math.floor(Math.random() * 10000);
+    copyClaiming = false;
+
+    if (opts.onStatus) {
+      opts.onStatus(mode === 'send' ? '等待接收端連線...' : '等待發送端傳送...');
+    }
+
+    if (hasBC) {
+      try {
+        copyChannel = new BroadcastChannel('digivice-dm20-copy');
+        copyChannel.onmessage = function (ev) {
+          if (!copyOpened) return;
+          var msg = ev && ev.data;
+          if (!msg || typeof msg !== 'object') return;
+          if (copyMode === 'send') {
+            if (msg.type === 'copy_hello' && msg.code !== copyCode) {
+              copyChannel.postMessage({ type: 'copy_offer', id: copyOfferId, code: copyCode, payload: opts.payload });
+            } else if (msg.type === 'copy_ack' && msg.id === copyOfferId) {
+              finishCopy({ via: 'local', mode: 'send' });
+            }
+          } else {
+            if (msg.type === 'copy_offer' && msg.code !== copyCode && msg.payload && msg.payload.mon) {
+              copyChannel.postMessage({ type: 'copy_ack', id: msg.id, to: msg.code, from: copyCode });
+              finishCopy({ via: 'local', mode: 'receive', payload: msg.payload });
+            }
+          }
+        };
+        if (mode === 'send') {
+          copyChannel.postMessage({ type: 'copy_offer', id: copyOfferId, code: copyCode, payload: opts.payload });
+        } else {
+          copyChannel.postMessage({ type: 'copy_hello', code: copyCode });
+        }
+      } catch (eBC) {
+        copyChannel = null;
+      }
+    }
+
+    if (hasFB) {
+      if (mode === 'send') {
+        var cid = copyOfferId;
+        var body = {
+          id: cid,
+          status: 'waiting',
+          createdAt: Date.now(),
+          from: copyCode,
+          payload: opts.payload || null,
+          ackBy: null
+        };
+        copyRoomId = cid;
+        put('copyRooms/' + cid, body).then(function (res) {
+          if (!copyOpened || !res) return;
+          copyES = listen('copyRooms/' + cid, function (data) {
+            if (!copyOpened || !data) return;
+            if (data.ackBy || data.status === 'done') {
+              del('copyRooms/' + cid);
+              copyRoomId = '';
+              finishCopy({ via: 'firebase', mode: 'send' });
+            }
+          });
+        });
+      } else {
+        var scanCopyRooms = function (tree) {
+          if (!copyOpened || copyClaiming || !tree) return;
+          var now = Date.now();
+          var keys = Object.keys(tree);
+          for (var i = 0; i < keys.length; i++) {
+            var id = keys[i];
+            var r = tree[id];
+            if (!r || !r.payload || !r.payload.mon) continue;
+            if (now - (r.createdAt || 0) > COPY_STALE_MS) {
+              del('copyRooms/' + id);
+              continue;
+            }
+            if (r.status !== 'waiting' || r.ackBy || r.from === copyCode) continue;
+            copyClaiming = true;
+            (function (targetId, payload) {
+              claimEmpty('copyRooms/' + targetId + '/ackBy', copyCode).then(function (ok) {
+                copyClaiming = false;
+                if (!ok || !copyOpened) return;
+                patch('copyRooms/' + targetId, { status: 'done' });
+                finishCopy({ via: 'firebase', mode: 'receive', payload: payload });
+              }).catch(function () { copyClaiming = false; });
+            })(id, r.payload);
+            return;
+          }
+        };
+        copyES = listen('copyRooms', scanCopyRooms);
+        get('copyRooms').then(scanCopyRooms);
+      }
+    }
+
+    copyTimer = setInterval(function () {
+      if (!copyOpened) return;
+      if (copyChannel) {
+        try {
+          if (copyMode === 'send') copyChannel.postMessage({ type: 'copy_offer', id: copyOfferId, code: copyCode, payload: opts.payload });
+          else copyChannel.postMessage({ type: 'copy_hello', code: copyCode });
+        } catch (e) {}
+      }
+      if (hasFB) {
+        if (copyMode === 'send' && copyRoomId) {
+          patch('copyRooms/' + copyRoomId, { createdAt: Date.now() });
+        } else if (copyMode === 'receive') {
+          get('copyRooms').then(function (data) {
+            if (!copyOpened || !data || copyClaiming) return;
+            var now = Date.now();
+            Object.keys(data).some(function (id) {
+              var r = data[id];
+              if (!r || !r.payload || !r.payload.mon) return false;
+              if (now - (r.createdAt || 0) > COPY_STALE_MS) { del('copyRooms/' + id); return false; }
+              if (r.status !== 'waiting' || r.ackBy || r.from === copyCode) return false;
+              copyClaiming = true;
+              claimEmpty('copyRooms/' + id + '/ackBy', copyCode).then(function (ok) {
+                copyClaiming = false;
+                if (!ok || !copyOpened) return;
+                patch('copyRooms/' + id, { status: 'done' });
+                finishCopy({ via: 'firebase', mode: 'receive', payload: r.payload });
+              }).catch(function () { copyClaiming = false; });
+              return true;
+            });
+          });
+        }
+      }
+    }, 1500);
+    return true;
+  }
+
   root.LinkRoom = {
     configured: configured,
     open: open,
     close: close,
     press: press,
     animTick: animTick,
-    view: view
+    view: view,
+    openCopy: openCopy,
+    closeCopy: closeCopy
   };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

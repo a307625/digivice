@@ -115,6 +115,10 @@
   var dm20AlbumTab = 0, dm20AlbumIn = false, dm20CopySel = 0, dm20CopySrc = null, dm20CopySrcSel = 0, dm20RecPage = 0;
   var dm20ColoStep = 'kind', dm20ColoSel = 0, dm20ColoKind = 'single', dm20ColoRound = null, dm20ColoOpts = [];
   var dm20Colo = null, dm20ColoRestore = false, dm20JogressPending = null;
+  // v306: DM20 Connect menu (BATTLE 20th/OTHER, COPY SEND/RECEIVE + overwrite picker).
+  var dm20ConnStep = 'top', dm20ConnSel = 0, dm20ConnMode = 'single', dm20ConnOpts = [];
+  var dm20ConnPartnerOpts = [], dm20ConnFighter = 0;
+  var dm20CopyWait = { on: false, mode: 'send', msg: 'WAIT...', pending: null };
   // v223 DM20 Phase 2B: second-egg picker mode and which pet Status shows.
   var secondEggMode = false;
   var statusPet = 0;
@@ -916,6 +920,23 @@
     if (!anim || !anim.on || anim.refused) return null;
     var phase = anim.t;
     var kind = anim.kind;
+    // v306: Real DM20 hardware feeding:
+    // phase 0: whole food drops in at top (y=0) while Digimon watches (idle0)
+    // phase 1: food lands at y=8, bite 1 open (eat1)
+    // phase 2-3: bite 1 close (eat0) -> half, bite 2 open (eat1)
+    // phase 4-5: bite 2 close (eat0) -> bone (meat) / half_pill (protein), bite 3 open (eat1)
+    // phase 6: bite 3 close (eat0) -> food gone
+    if (typeof dm20Jp === 'function' && dm20Jp()) {
+      var dmPiece = null;
+      if (kind === 'protein') {
+        if (phase <= 1) dmPiece = 'pill';
+        else if (phase <= 5) dmPiece = 'half_pill';
+      } else if (phase <= 1) dmPiece = 'meat';
+      else if (phase <= 3) dmPiece = 'half_meat';
+      else if (phase <= 5) dmPiece = 'empty_meat';
+      if (!dmPiece) return null;
+      return { food: dmPiece, xDots: 24, yDots: (phase === 0) ? 0 : 8 };
+    }
     if (brickThreeBite()) {
       var piece = null;
       if (kind === 'protein') {
@@ -945,7 +966,7 @@
   }
 
   function idleFrame() {
-    if ((is1997Brick() || dm20Jp()) && !isEggStage() && walk && walk.pose === 'eat1') return 'eat1';
+    if ((is1997Brick() || (typeof dm20Jp === 'function' && dm20Jp())) && !isEggStage() && walk && walk.pose === 'eat1') return 'eat1';
     return (animTick() % 2) ? 'idle1' : 'idle0';
   }
 
@@ -994,7 +1015,9 @@
       poseFx = { name: null, until: 0, extra: null };
     }
     if (eatAnim.on && !eatAnim.refused) {
-      // Brick: even frame is the chomp, so the first frame is already bite 1.
+      // DM20: phase 0 watches food drop from top (idle0), then odd=open (eat1), even=close (eat0).
+      if (typeof dm20Jp === 'function' && dm20Jp()) return eatAnim.t === 0 ? 'idle0' : ((eatAnim.t % 2 === 1) ? 'eat1' : 'eat0');
+      // Brick (1997): even frame is the chomp, so the first frame is already bite 1.
       if (brickThreeBite()) return (eatAnim.t % 2 === 0) ? 'eat1' : 'eat0';
       return (eatAnim.t % 2) ? 'eat1' : 'eat0';
     }
@@ -1779,14 +1802,20 @@
     return !!(poseFx && poseFx.name === 'refuse' && performance.now() < poseFx.until);
   }
 
+  function isDm20DualEmotionPose() {
+    if (!(typeof dm20Both === 'function' && dm20Both())) return false;
+    if (!poseFx || !poseFx.name || performance.now() >= poseFx.until) return false;
+    return poseFx.name === 'happy' || poseFx.name === 'angry' || poseFx.name === 'heal_more';
+  }
+
   /* Ver.1–5 share this system graphic (not a per-version minigame).
      Piles: lower row y=8, upper row y=0, columns from the right.
      Flush: piles slide down, and a column of waves scrolls in front
      of them, 1 dot / 50 ms, until they leave the 16-dot glass. */
   function drawPoop() {
     if (!state && !flushAnim.on) return;
-    // 進食中或拒食搖頭時，地上大便不顯示；進食結束（eatAnim.on 轉為 false）後會重新顯示
-    if (!flushAnim.on && ((eatAnim.on && !eatAnim.refused) || isRefusingFood())) return;
+    // 進食中、拒食搖頭或 DM20 雙隻情緒演出時，地上大便暫不顯示；結束後會重新顯示
+    if (!flushAnim.on && ((eatAnim.on && !eatAnim.refused) || isRefusingFood() || (typeof isDm20DualEmotionPose === 'function' && isDm20DualEmotionPose()))) return;
     var n = poopCount();
     if (n <= 0) return;
     var v97 = is1997Brick();
@@ -1841,15 +1870,17 @@
   function walkMaxX() {
     return Math.max(0, FW - 16 - poopCols() * 8);
   }
-  // v228: a DM20 Digimon column clamped left of the piles.
+  // v228 + v306: a DM20 Digimon column clamped left of the piles (x + 16 <= leftPile),
+  // preserving left-shifted negative walk positions when piles narrow the screen.
   function dm20MonCol(col) {
-    return Math.max(0, Math.min(col, walkMaxX()));
+    var minC = poopCols() > 0 ? -8 : 0;
+    return Math.max(minC, Math.min(col, walkMaxX()));
   }
 
   function walkUpdate() {
-    // v305: DM20 two-pet walking bounds shift left cleanly with poop columns so
-    // the right pet never walks under poop (x1 + 16 <= leftPile) and at 3-4 poops
-    // both pets stay visible side-by-side inside 0..15 (left 0..7, right 8..15).
+    // v306: DM20 two-pet walking viewport shifts cleanly left by poop columns so
+    // the rightmost pet ALWAYS satisfies x + 16 <= leftPile (never enters poop),
+    // and left overflow is clipped naturally by the left edge of the 32x16 glass.
     if (typeof dm20Both === 'function' && dm20Both()) {
       if (view !== 'play' || poseFx.name || eatAnim.on || flushAnim.on) return;
       var E2 = window.Engine;
@@ -1880,14 +1911,15 @@
         stepDual(walkDual[0], p0, -8, 0, 0, !!(p1 && p1.sleeping));
         stepDual(walkDual[1], p1, 16, 24, 16, !!(p0 && p0.sleeping));
       } else if (pColsW === 1) {
-        // 1-2 poops at 24..31: left pet walks [-12..-8], right pet walks [max(4, x0+16)..8] (never enters 24..31)
-        stepDual(walkDual[0], p0, -12, -8, -8, !!(p1 && p1.sleeping));
-        var rLo1 = Math.min(8, Math.max(4, walkDual[0].x + 16));
+        // 1-2 poops at 24..31: viewport shifted -8; p0 in [-16..-8], p1 in [max(0, x0+16)..8] (x1+16 <= 24)
+        stepDual(walkDual[0], p0, -16, -8, -8, !!(p1 && p1.sleeping));
+        var rLo1 = Math.min(8, Math.max(0, walkDual[0].x + 16));
         stepDual(walkDual[1], p1, rLo1, 8, 8, !!(p0 && p0.sleeping));
       } else {
-        // 3-4 poops at 16..31: left pet in [-10..-8] (visible 0..7), right pet in [8..10] (visible 8..15, clipped <16)
-        stepDual(walkDual[0], p0, -10, -8, -8, !!(p1 && p1.sleeping));
-        stepDual(walkDual[1], p1, 8, 10, 8, !!(p0 && p0.sleeping));
+        // 3-4 poops at 16..31: viewport shifted -16; p1 in [-8..0] (x1+16 <= 16), p0 left of p1 in [-24..-16]
+        stepDual(walkDual[1], p1, -8, 0, 0, !!(p0 && p0.sleeping));
+        var lHi2 = Math.min(-16, walkDual[1].x - 16);
+        stepDual(walkDual[0], p0, -24, lHi2, -16, !!(p1 && p1.sleeping));
       }
       return;
     }
@@ -1907,16 +1939,19 @@
       return;
     }
     // v303 + v304 (Ver.20th / 1997 hardware): occasional mouth-open (eat1) 3rd idle expression
-    if (is1997Brick() || dm20Jp()) {
+    var isDm20W = (typeof dm20Jp === 'function' && dm20Jp());
+    if ((is1997Brick() || isDm20W) && !isCalling()) {
       if (walk.pose === 'eat1') { walk.pose = null; return; }
       if ((animTick() % 2) === 0 && Math.random() < 0.16) { walk.pose = 'eat1'; return; }
     }
     walk.pose = null;
     var maxX = walkMaxX();
     if (typeof dm20PeekEggShown === 'function' && dm20PeekEggShown()) maxX = Math.min(maxX, 8);
-    var minX = 0;
+    // v306: DM20 single-pet shifts its walk range left when poop narrows the right side,
+    // so at 3-4 poops (maxX=0) the pet patrols [-8..0] instead of freezing at 0.
+    var minX = (isDm20W && poopCols() > 0) ? -8 : 0;
     // v303: allow natural mid-screen random turnaround (not just bouncing off edges).
-    if ((is1997Brick() || dm20Jp()) && walk.x > minX && walk.x < maxX && Math.random() < 0.14) {
+    if ((is1997Brick() || isDm20W) && walk.x > minX && walk.x < maxX && Math.random() < 0.14) {
       walk.dir = -walk.dir;
     }
     walk.x += walk.dir;
@@ -1930,7 +1965,7 @@
     // v272 (Eric 2026-12-20): head-shake refuse shows only the Digimon.
     // Skull / other status marks stay off until the refuse pose ends.
     // v302: DM20 uses blinking skull97_v2 positioned outside the Digimon in drawPlay / drawDm20Dual.
-    if (state.injured && !isHealingMore() && !isRefusePose() && view !== 'dying' && view !== 'grave' && !state.dead && !is1997Brick() && !dm20Jp()) {
+    if (state.injured && !isHealingMore() && !isRefusePose() && view !== 'dying' && view !== 'grave' && !state.dead && !is1997Brick() && !(typeof dm20Jp === 'function' && dm20Jp())) {
       var bob = (animTick() % 2) ? DOT : 0;
       blitItem('skull', x + 8 * DOT, y + bob, ITEM);
     }
@@ -2000,7 +2035,7 @@
       // Sick, or the attention hop: stay put. A call lifts the sprite one dot.
       // v302: DM20 injured shifts left to x=0 when poop is present so the blinking
       // skull97_v2 sits cleanly left of the poop column (x=16 for 1-2, x=8 for 3-4).
-      var sickCol = (dm20Jp() && state.injured && poopCols() > 0) ? 0 : Math.floor((FW - monW) / 2);
+      var sickCol = (typeof dm20Jp === 'function' && dm20Jp() && state.injured && poopCols() > 0) ? 0 : Math.floor((FW - monW) / 2);
       mx = fx(sickCol);
       flip = false;
       if (calling && (animTick() % 2) === 1) my = fy(0) - DOT;
@@ -2013,19 +2048,24 @@
       flip = false;
       var dyId = dyingMon || state.mon;
       blitMon(dyId, mx, my, MON, fr, false);
-      if (dm20Jp() && (animTick() % 2) === 0) blitGlyph97('skull97', 24, 0);
+      if (typeof dm20Jp === 'function' && dm20Jp() && (animTick() % 2) === 0) blitGlyph97('skull97', 24, 0);
       return;
     }
     // v228 (Eric): on the DM20 every pose (walking, sick / injured, call
     // hop, sleep, cheer, refuse) stays left of the piles, so 3-4 piles (two
     // columns) shrink the room and never sit on the Digimon.
+    var dm20NowPose = performance.now();
+    var dm20HasEmo = !!(poseFx && poseFx.name && dm20NowPose < poseFx.until &&
+      (poseFx.name === 'happy' || poseFx.name === 'angry' || poseFx.name === 'heal_more'));
     if (!v1 && currentDevice().family === 'dm20' && !isEggStage() && !eatAnim.on && view !== 'dying') {
       mx = fx(dm20MonCol(Math.round((mx - fx(0)) / DOT)));
-      // v303 (Ver.20th hardware yokfVCqYmFM 04:14-04:27): with 3-4 poops (x=16..31)
-      // and injured, shift the Digimon left to x=-8..7 (left half clipped off glass)
-      // so the blinking skull at x=8..15 never overlaps the Digimon.
-      if (state.injured && !isHealingMore() && !isRefusePose() && poopCols() >= 2) {
-        mx = fx(-8);
+      // v303 + v306 (Ver.20th hardware): when poop is present and the pet shows a
+      // right-side 8-dot mark (injured skull, happy sun, angry/heal_more beats),
+      // shift the Digimon left by poopCols()*8 (0 for 1-2 poops, -8 for 3-4 poops)
+      // so Digimon, right-side icon (16..23 / 8..15), and poop never overlap.
+      var pColsPlay = poopCols();
+      if (pColsPlay > 0 && (dm20HasEmo || (state.injured && !isRefusePose()))) {
+        mx = fx(8 - pColsPlay * 8);
       }
     }
     // v181 (Eric t230u, 1997 flush): the whole screen is frozen on the frame
@@ -2066,40 +2106,42 @@
     if (v1 && state.injured && !isHealingMore() && !isRefusePose() && !battleHoldAlerts() && view !== 'dying' && !state.dead && (animTick() % 2) === 0) {
       blitGlyph97('skull97', SKULL97_COL, SKULL97_ROW);
     }
-    // v302 (DM20 single-pet): blinking Ver.20th horned skull (skull97_v2), no bob.
-    // 0 poop -> x=24..31 (right of centred Digimon 8..23); 1-2 poops -> x=16..23; 3-4 poops -> x=8..15.
-    if (dm20Jp() && state.injured && !isHealingMore() && !isRefusePose() && !battleHoldAlerts() && view !== 'dying' && !state.dead && !eatAnim.on && (animTick() % 2) === 0) {
-      var dm20SkCol = Math.max(0, Math.min(Math.round((mx - fx(0)) / DOT) + 16, FW - poopCols() * 8 - 8));
+    // v302 + v306 (DM20 single-pet): blinking Ver.20th horned skull (skull97_v2), no bob.
+    // 0 poop -> mon 8..23, skull 24..31; 1-2 poops -> mon 0..15, skull 16..23; 3-4 poops -> mon -8..7, skull 8..15.
+    var isDm20Play = (typeof dm20Jp === 'function' && dm20Jp());
+    if (isDm20Play && state.injured && !isHealingMore() && !isRefusePose() && !battleHoldAlerts() && view !== 'dying' && !state.dead && !eatAnim.on && (animTick() % 2) === 0) {
+      var dm20SkCol = Math.max(0, FW - poopCols() * 8 - 8);
       blitGlyph97('skull97', dm20SkCol, 0);
     }
 
     var nowPlay = performance.now();
     var poseElapsed = Math.max(0, nowPlay - (poseFx.started || nowPlay));
     var poseBeat = Math.floor(poseElapsed / EMO97_BEAT_MS);
+    var emoColOff = isDm20Play ? (-poopCols() * 8) : 0;
 
     if (nowPlay < poseFx.until) {
       // 1997: cross on even beats, squares on odd beats, EMO97_BEATS (8).
       // Other devices keep the older 7-beat drawing (see drawTrainLoseBeats97).
       if (poseFx.name === 'heal_more' && poseBeat < (v1 ? EMO97_BEATS : 7)) {
-        drawTrainLoseBeats97(poseElapsed, poseBeat, v1);
+        drawTrainLoseBeats97(poseElapsed, poseBeat, v1, emoColOff);
       }
     }
 
-    if (v1 && nowPlay < poseFx.until) {
+    if ((v1 || isDm20Play) && nowPlay < poseFx.until) {
       if (poseFx.name === 'angry' && poseBeat < EMO97_BEATS) {
         if (poseFx.extra === 'train_lose') {
-          drawTrainLoseBeats97(poseElapsed, undefined, true);
+          drawTrainLoseBeats97(poseElapsed, undefined, true, emoColOff);
         } else if (poseFx.extra === 'train') {
-          drawTrainLoseBeats97(poseElapsed, poseBeat, true);
+          drawTrainLoseBeats97(poseElapsed, poseBeat, true, emoColOff);
         }
       }
     }
     // v96 (1997) + v302 (DM20): sun = Ver.1 shape in DMC colours, top right. Training,
     // heal and the after-flush cheer all blink it at 2 Hz with the happy cell.
-    if ((v1 || dm20Jp()) && poseFx.name === 'happy' && nowPlay < poseFx.until) {
+    if ((v1 || isDm20Play) && poseFx.name === 'happy' && nowPlay < poseFx.until) {
       // v176: sun on the happy beats only (0, 2, 4, 6), from the pose start.
       if (poseBeat < EMO97_BEATS && (poseBeat % 2) === 0) {
-        var sunCol = dm20Jp() ? Math.max(0, Math.min(SUN97_COL, FW - poopCols() * 8 - 8)) : SUN97_COL;
+        var sunCol = isDm20Play ? Math.max(0, FW - poopCols() * 8 - 8) : SUN97_COL;
         if (poseFx.extra === 'train') blitGlyph97('sun97', sunCol, 0);
         else if (poseFx.extra === 'heal' || poseFx.extra === 'flush') blitGlyph97('sun97', sunCol, 1);
       }
@@ -2109,7 +2151,7 @@
       // v294: DM20 single-pet feed peek — when the other live pet is hungry (meat)
       // or has 0 strength (protein), it peeks in from the left edge.
       if (eatAnim.peekMon && currentDevice().family === 'dm20') {
-        var peekFr = (eatAnim.t % 2 === 0) ? 'eat0' : 'idle0';
+        var peekFr = (eatAnim.t === 0) ? 'idle0' : ((eatAnim.t % 2 === 1) ? 'eat1' : 'idle0');
         if (ctx && ctx.save && ctx.clip) {
           ctx.save(); ctx.beginPath(); ctx.rect(fx(0), fy(0), FW * DOT, FH * DOT); ctx.clip();
           blitMon(eatAnim.peekMon, fx(-10), fy(0), MON, peekFr, true);
@@ -2128,7 +2170,7 @@
     if (v1 && flushAnim.on) drawFlushSweep97();
     // v303 (Ver.20th yokfVCqYmFM 05:40-06:12): once the 1st pet reaches Rookie and
     // the 2nd slot is open (unhatched ? egg), peek half the ? egg at the right edge.
-    if (dm20PeekEggShown()) {
+    if (typeof dm20PeekEggShown === 'function' && dm20PeekEggShown()) {
       var peekS1 = state.slots && state.slots[1];
       if (peekS1 && peekS1.dead) {
         if (ctx && ctx.save && ctx.clip) {
@@ -2323,7 +2365,7 @@
     var eating = !!(eatAnim.on && !eatAnim.refused);
     var fr0 = dm20PetFrame(p0, 0), fr1 = dm20PetFrame(p1, 1);
     if (eating) {
-      var eatFr = (eatAnim.t % 2) ? 'eat1' : 'eat0';
+      var eatFr = (eatAnim.t === 0) ? 'idle0' : ((eatAnim.t % 2 === 1) ? 'eat1' : 'eat0');
       if (!p0.sleeping) fr0 = eatFr;
       if (!p1.sleeping) fr1 = eatFr;
     } else if (poseActive) {
@@ -2333,12 +2375,12 @@
       if (!p0.sleeping) fr0 = pFr;
       if (!p1.sleeping) fr1 = pFr;
     }
-    // v303 (Ver.20th hardware PatGOSQv1fg 00:25.5-00:29.5): when both pets eat,
+    // v303 + v306 (Ver.20th hardware PatGOSQv1fg 00:25.5-00:29.5): when both pets eat,
     // both stay on screen simultaneously (left facing right at -4..11, right facing
-    // left at 20..31) with food in the center (x=12..19). If only one pet could eat
-    // (other full or asleep), only that pet eats solo at x=8 facing food at x=24.
+    // left at 20..31) with food dropping at center (x=12, y=0 -> y=8) for 3 bites.
+    // If only one pet could eat (other full or asleep), only that pet eats solo at x=8.
     if (eating) {
-      var eatFr1 = (eatAnim.t % 2 === 0) ? 'eat1' : 'eat0';
+      var eatFr1 = (eatAnim.t === 0) ? 'idle0' : ((eatAnim.t % 2 === 1) ? 'eat1' : 'eat0');
       var food = eatFoodSprite(eatAnim);
       var bothAte = !!(eatAnim.pets && eatAnim.pets.length >= 2);
       if (bothAte) {
@@ -2360,11 +2402,13 @@
       }
       return true;
     }
-    // v305: DM20 two-pet layout shifted left cleanly by poop columns:
-    // - 0 poop (leftPile=32): p0 in [-8..0], p1 in [16..24]
-    // - 1-2 poops (leftPile=24): p0 in [-12..-8], p1 in [max(4, x0+16)..8] (x1+16 <= 24, never under poop)
-    // - 3-4 poops (leftPile=16): p0 in [-10..-8] clipped to [0..8), p1 in [8..10] clipped to [8..16)
-    //   so both pets remain visible side-by-side with zero pet-on-pet overlap and zero poop overlap.
+    // v306: DM20 two-pet viewport shifted left cleanly by poop columns:
+    // - Active dual emotion pose (happy / angry / heal_more): poop temporarily hidden,
+    //   p0 at -4 (0..11, facing right) & p1 at 20 (20..31, facing left), effects in center 12..19.
+    // - 0 poop (leftPile=32): p0 in [-8..0], p1 in [16..24].
+    // - 1-2 poops (leftPile=24): p0 in [-16..-8], p1 in [max(0, x0+16)..8] (x1+16 <= 24).
+    // - 3-4 poops (leftPile=16): p1 in [-8..0] (x1+16 <= 16, never enters poop), p0 in [-24..-16]
+    //   clipped naturally at x=0.
     var wd = (typeof walkDual !== 'undefined' && walkDual) ? walkDual : null;
     var poopN = (typeof poopCount === 'function') ? poopCount() : (state.poop || 0);
     var pCols = Math.ceil(poopN / 2);
@@ -2373,41 +2417,37 @@
     var x0 = Math.max(-8, Math.min(0, x1 - 16));
     var flip0 = false, flip1 = false;
     var refuseFlip = !!(poseActive && poseFx.name === 'refuse');
+    var dualEmoPose = !!(poseActive && (poseFx.name === 'happy' || poseFx.name === 'angry' || poseFx.name === 'heal_more'));
     var p0Walk = !!(wd && !p0.sleeping && !p0.injured && !isEggId(p0.mon) && !poseActive && !flushAnim.on);
     var p1Walk = !!(wd && !p1.sleeping && !p1.injured && !isEggId(p1.mon) && !poseActive && !flushAnim.on);
-    if (pCols === 0) {
+    if (dualEmoPose) {
+      x0 = -4; flip0 = (poseFx.name === 'happy');
+      x1 = 20; flip1 = false;
+    } else if (pCols === 0) {
       if (p0Walk) { x0 = Math.max(-8, Math.min(0, wd[0].x)); flip0 = wd[0].dir > 0; }
       else { x0 = 0; flip0 = refuseFlip ? hop : false; }
       if (p1Walk) { x1 = Math.max(16, Math.min(24, wd[1].x)); flip1 = wd[1].dir > 0; }
       else { x1 = 16; flip1 = refuseFlip ? hop : false; }
     } else if (pCols === 1) {
-      if (p0Walk) { x0 = Math.max(-12, Math.min(-8, wd[0].x)); flip0 = wd[0].dir > 0; }
+      if (p0Walk) { x0 = Math.max(-16, Math.min(-8, wd[0].x)); flip0 = wd[0].dir > 0; }
       else { x0 = -8; flip0 = refuseFlip ? hop : false; }
-      var rLo = Math.min(8, Math.max(4, x0 + 16));
+      var rLo = Math.min(8, Math.max(0, x0 + 16));
       if (p1Walk) { x1 = Math.max(rLo, Math.min(8, wd[1].x)); flip1 = wd[1].dir > 0; }
-      else { x1 = 8; flip1 = refuseFlip ? hop : false; }
+      else { x1 = (p1 && p1.injured && !p0.injured) ? 0 : 8; flip1 = refuseFlip ? hop : false; }
+      if (p1 && p1.injured && !p0.injured) x0 = -16;
     } else {
-      if (p0Walk) { x0 = Math.max(-10, Math.min(-8, wd[0].x)); flip0 = wd[0].dir > 0; }
-      else { x0 = -8; flip0 = refuseFlip ? hop : false; }
-      if (p1Walk) { x1 = Math.max(8, Math.min(10, wd[1].x)); flip1 = wd[1].dir > 0; }
-      else { x1 = 8; flip1 = refuseFlip ? hop : false; }
+      if (p1Walk) { x1 = Math.max(-8, Math.min(0, wd[1].x)); flip1 = wd[1].dir > 0; }
+      else { x1 = (p1 && p1.injured) ? -8 : 0; flip1 = refuseFlip ? hop : false; }
+      var lHi = Math.min(-16, x1 - 16);
+      if (p0Walk) { x0 = Math.max(-24, Math.min(lHi, wd[0].x)); flip0 = wd[0].dir > 0; }
+      else { x0 = lHi; flip0 = refuseFlip ? hop : false; }
     }
-    var clipW = (pCols > 0 ? leftPile : FW) * DOT;
+    var clipW = (dualEmoPose ? FW : (pCols > 0 ? leftPile : FW)) * DOT;
     if (typeof ctx !== 'undefined' && ctx && ctx.save && ctx.clip) {
-      if (pCols >= 2) {
-        // Strict side-by-side clip inside 0..15: p0 occupies 0..7, p1 occupies 8..15
-        ctx.save(); ctx.beginPath(); ctx.rect(fx(0), fy(0), 8 * DOT, FH * DOT); ctx.clip();
-        blitMon(p0.mon, fx(x0), fy(0), MON, fr0, flip0);
-        ctx.restore();
-        ctx.save(); ctx.beginPath(); ctx.rect(fx(8), fy(0), 8 * DOT, FH * DOT); ctx.clip();
-        blitMon(p1.mon, fx(x1), fy(0), MON, fr1, flip1);
-        ctx.restore();
-      } else {
-        ctx.save(); ctx.beginPath(); ctx.rect(fx(0), fy(0), clipW, FH * DOT); ctx.clip();
-        blitMon(p0.mon, fx(x0), fy(0), MON, fr0, flip0);
-        blitMon(p1.mon, fx(x1), fy(0), MON, fr1, flip1);
-        ctx.restore();
-      }
+      ctx.save(); ctx.beginPath(); ctx.rect(fx(0), fy(0), clipW, FH * DOT); ctx.clip();
+      blitMon(p0.mon, fx(x0), fy(0), MON, fr0, flip0);
+      blitMon(p1.mon, fx(x1), fy(0), MON, fr1, flip1);
+      ctx.restore();
     } else {
       blitMon(p0.mon, fx(x0), fy(0), MON, fr0, flip0);
       blitMon(p1.mon, fx(x1), fy(0), MON, fr1, flip1);
@@ -2416,38 +2456,37 @@
     if (bl === 'shared') drawDm20Blanket(0, 32);
     else if (bl === 'individual') {
       if (p0.sleeping && !p0.lights) {
-        var b0L = Math.max(0, x0), b0R = Math.min(pCols >= 2 ? 8 : leftPile, x0 + 16);
+        var b0L = Math.max(0, x0), b0R = Math.min(leftPile, x0 + 16);
         if (b0R > b0L) drawDm20Blanket(b0L, b0R - b0L);
       }
       if (p1.sleeping && !p1.lights) {
-        var b1L = Math.max(pCols >= 2 ? 8 : 0, x1), b1R = Math.min(leftPile, x1 + 16);
+        var b1L = Math.max(0, x1), b1R = Math.min(leftPile, x1 + 16);
         if (b1R > b1L) drawDm20Blanket(b1L, b1R - b1L);
       }
     }
-    // v302: blinking Ver.20th horned skull (skull97_v2) for each injured pet in dual view.
+    // v302 + v306: blinking Ver.20th horned skull (skull97_v2) for each injured pet in dual view.
     // 0 poop -> p0 at 8..15, p1 at 24..31; 1-2 poops -> p0 at 0..7, p1 at 16..23;
-    // 3-4 poops -> p0 at 0..7, p1 at 8..15 (both clear of 16..31 poop wall).
-    if (!isHealingMore() && !isRefusePose() && !flushAnim.on && (animTick() % 2) === 0) {
-      if (p0 && !p0.dead && p0.injured) {
+    // 3-4 poops -> visible pet (p1 at -8..7) skull at 8..15, clear of both pet and 16..31 poop wall.
+    if (!isHealingMore() && !isRefusePose() && !dualEmoPose && !flushAnim.on && (animTick() % 2) === 0) {
+      if (p0 && !p0.dead && p0.injured && pCols < 2) {
         var sk0 = pCols === 0 ? 8 : 0;
-        blitGlyph97('skull97', sk0, 0);
+        if (x0 + 16 > 0) blitGlyph97('skull97', sk0, 0);
       }
       if (p1 && !p1.dead && p1.injured) {
         var sk1 = pCols === 0 ? 24 : (pCols === 1 ? 16 : 8);
         blitGlyph97('skull97', sk1, 0);
       }
     }
-    // v302 + v303: dual-view heal / flush / train sun97 & angry cross beats.
-    if (poseActive) {
+    // v302 + v306: dual-view heal / flush / train sun97 & angry cross beats centered in 12..19 gap.
+    if (dualEmoPose) {
       var dualBeat = poseBeatNow();
       var dualElapsed = Math.max(0, nowMs - (poseFx.started || nowMs));
       if (poseFx.name === 'heal_more' && dualBeat < 7) {
-        drawTrainLoseBeats97(dualElapsed, dualBeat, false);
+        drawTrainLoseBeats97(dualElapsed, dualBeat, false, -12);
       } else if (poseFx.name === 'angry' && poseFx.extra === 'train' && dualBeat < EMO97_BEATS) {
-        drawTrainLoseBeats97(dualElapsed, dualBeat, true);
+        drawTrainLoseBeats97(dualElapsed, dualBeat, true, -12);
       } else if (poseFx.name === 'happy' && (poseFx.extra === 'heal' || poseFx.extra === 'flush' || poseFx.extra === 'train') && dualBeat < EMO97_BEATS && (dualBeat % 2) === 0) {
-        var dualSunCol = Math.max(0, Math.min(12, leftPile - 8));
-        blitGlyph97('sun97', dualSunCol, 0);
+        blitGlyph97('sun97', 12, 0);
       }
     }
     drawPoop();
@@ -2847,7 +2886,8 @@
     DIGI: 'デジモン', COPY: 'ストック', REC: 'せんせき', NAME: 'なまえ',
     START: 'さいしょ', CONT: 'つづき', SINGLE: 'シングル', TAG: 'タッグ',
     LEFT: 'ひだり', RIGHT: 'みぎ', PET: 'デジモン', LINK: 'つうしん',
-    PAIR: 'なかま', COPY1: 'コピー1', COPY2: 'コピー2', NONE: 'なし', ERROR: 'エラー', EGG: 'デジタマ'
+    PAIR: 'なかま', COPY1: 'コピー1', COPY2: 'コピー2', NONE: 'なし', ERROR: 'エラー', EGG: 'デジタマ',
+    BATTLE: 'バトル', COPY_MENU: 'コピー', VER20: '20th', OTHER: 'そのた', SEND: 'おくる', RECEIVE: 'もらう'
   };
   function dm20JpWord(w) { return DM20_JP[w] || w; }
   // Kana list with the arrow, two lines a page (like menuList).
@@ -3468,24 +3508,25 @@
   // 1, 3, 5, 7. Stop drawing once ms >= EMO97_MS so a 5th flash never appears.
   // Without it (other devices' heal_more) the older drawing is kept: 7 beats,
   // squares on beat 1 only.
-  function drawTrainLoseBeats97(ms, beatOverride, fullRun) {
+  function drawTrainLoseBeats97(ms, beatOverride, fullRun, colOffset) {
     var t = Math.max(0, ms || 0);
     var beat = (typeof beatOverride === 'number') ? beatOverride : Math.floor(t / EMO97_BEAT_MS);
     var lastBeat = fullRun ? (EMO97_BEATS - 1) : 6;
     if (typeof beatOverride !== 'number' && t >= (lastBeat + 1) * EMO97_BEAT_MS) return;
     if (beat < 0 || beat > lastBeat) return;
+    var dx = (typeof colOffset === 'number') ? colOffset : 0;
 
     ctx.save();
     ctx.fillStyle = LOSE_BEAT_COLOR;
 
     if ((beat % 2) === 0) {
       // 喊叫拍（angry）：帶情緒符號
-      fillBitmap97(BEAT_SMALL_CROSS, 25, 6);
-      fillBitmap97(BEAT_LARGE_CROSS, 27, 1);
+      fillBitmap97(BEAT_SMALL_CROSS, 25 + dx, 6);
+      fillBitmap97(BEAT_LARGE_CROSS, 27 + dx, 1);
     } else if (fullRun || beat === 1) {
       // 間隔拍（奇數拍，idle0）：方塊組
-      fillBitmap97(BEAT_SMALL_SQ, 26, 8);
-      fillBitmap97(BEAT_LARGE_SQ, 27, 6);
+      fillBitmap97(BEAT_SMALL_SQ, 26 + dx, 8);
+      fillBitmap97(BEAT_LARGE_SQ, 27 + dx, 6);
     }
 
     ctx.restore();
@@ -4109,7 +4150,7 @@
     return I.ITEMS[name] ? name : null;
   }
   function blitGlyph97(name, col, row) {
-    if (name === 'skull97' && ((is1997Brick() && backdropVersion() === 2) || dm20Jp()) && glyph97('skull97_v2')) name = 'skull97_v2';
+    if (name === 'skull97' && ((is1997Brick() && backdropVersion() === 2) || (typeof dm20Jp === 'function' && dm20Jp())) && glyph97('skull97_v2')) name = 'skull97_v2';
     if (glyph97(name)) blitItem(name, fx(col), fy(row), ITEM);
   }
   function resolveShot97Key(mon) {
@@ -4454,6 +4495,11 @@
     if (wasLinkView && window.LinkRoom && typeof window.LinkRoom.close === 'function') {
       window.LinkRoom.close(shouldMarkLeft);
     }
+    if (dm20CopyWait && dm20CopyWait.on) {
+      dm20CopyWait.on = false;
+      dm20CopyWait.pending = null;
+      if (window.LinkRoom && typeof window.LinkRoom.closeCopy === 'function') window.LinkRoom.closeCopy();
+    }
   }
 
   
@@ -4588,6 +4634,10 @@
   }
 
   function handleLinkBackgrounded() {
+    if (view === 'linkCopyWait') {
+      cancelCopyWait();
+      return;
+    }
     if (view === 'linkWait') {
       cancelLinkWait();
       return;
@@ -4787,6 +4837,7 @@
       return;
     }
     if (view === 'linkWait') { drawLinkWait(); updateIcons(); return; }
+    if (view === 'linkCopyWait') { drawDm20CopyWait(); updateIcons(); return; }
     if (isDigivice() && window.Dv1999UI) {
       window.Dv1999UI.draw(penHost());
       updateIcons();
@@ -4809,6 +4860,7 @@
     else if (view === 'lightMenu') drawLightMenu();
     else if (view === 'dm20Album') drawDm20Album();
     else if (view === 'dm20Colo') drawDm20Colo();
+    else if (view === 'dm20Connect') drawDm20Connect();
     else if (view === 'dm20EggPick') drawDm20EggPick();
     else if (view === 'album' || view === 'albumView') drawAlbumMenu();
     else if (view === 'albumRecord') drawAlbumRecord();
@@ -4840,19 +4892,31 @@
         suppressLcdBg = true;
         try {
           if (!hasTwoSc && ((fv === 'left' && tv === 'right') || (fv === 'right' && tv === 'left'))) {
-            // Single-world 16-dot pan: pet 0 sits at walk.x, single "?" egg / grave sits at x=24.
-            // cam pans 0 -> 16 (left->right) or 16 -> 0 (right->left) in 8 discrete 2-dot steps.
-            var step8 = Math.min(7, Math.max(1, Math.floor((scEl / scDur) * 8)));
-            var cam = (fv === 'left') ? (step8 * 2) : (16 - step8 * 2);
+            // v306: With 0 poop the "?" egg peeks at x=24 so a 16-dot pan slides it 24 <-> 8.
+            // With poop present (no peek egg), pan 32 dots so pet0 AND poop translate together
+            // by -cam off the left edge while the "?" egg / grave enters cleanly from the right.
+            var pColsSc = poopCols();
             var p0s = EScroll && EScroll.dm20Pet ? EScroll.dm20Pet(state, 0) : state;
             var s1s = state.slots && state.slots[1];
-            var p0Col = (p0s && p0s.sleeping) ? 8 : Math.min(walk.x, walkMaxX(), 8);
+            var p0Col = (p0s && p0s.sleeping) ? dm20MonCol(8) : Math.min(walk.x, walkMaxX(), pColsSc > 0 ? walkMaxX() : 8);
             var p0Fr = p0s ? dm20PetFrame(p0s) : idleFrame();
             var p0Flip = (!p0s || (!p0s.sleeping && !p0s.injured)) ? (walk.dir > 0) : false;
+            var cam, eggWorldX;
+            if (pColsSc > 0) {
+              var step16 = Math.min(15, Math.max(1, Math.floor((scEl / scDur) * 16)));
+              cam = (fv === 'left') ? (step16 * 2) : (32 - step16 * 2);
+              eggWorldX = 40;
+            } else {
+              var step8 = Math.min(7, Math.max(1, Math.floor((scEl / scDur) * 8)));
+              cam = (fv === 'left') ? (step8 * 2) : (16 - step8 * 2);
+              eggWorldX = 24;
+            }
             if (p0s && p0s.mon) blitMon(p0s.mon, fx(p0Col - cam), fy(0), MON, p0Fr, p0Flip);
-            if (s1s && s1s.dead) blitItem('grave', fx(24 - cam), fy(0), ITEM);
-            else drawDm20QuestionEgg(24 - cam);
-            drawPoop();
+            if (pColsSc > 0) {
+              ctx.save(); ctx.translate(-cam * DOT, 0); drawPoop(); ctx.restore();
+            }
+            if (s1s && s1s.dead) blitItem('grave', fx(eggWorldX - cam), fy(0), ITEM);
+            else drawDm20QuestionEgg(eggWorldX - cam);
           } else if (hasTwoSc && ((fv === 'left' && tv === 'both') || (fv === 'both' && tv === 'right'))) {
             // 64-dot dual-room 16-dot pan: cam 0 -> 16 (left->both) or 16 -> 32 (both->right).
             // Left pet sits in left room (world x0w in [8..16]), right pet in right room (world x1w in [32..40]).
@@ -4861,8 +4925,11 @@
             var dp0 = EScroll.dm20Pet(state, 0), dp1 = EScroll.dm20Pet(state, 1);
             var x0w = Math.max(8, Math.min(16, 16 + (walkDual[0] ? walkDual[0].x : 0)));
             var x1w = Math.max(32, Math.min(40, 16 + (walkDual[1] ? walkDual[1].x : 16)));
+            var leftPileSc = FW - poopCols() * 8;
+            ctx.save(); ctx.beginPath(); ctx.rect(fx(0), fy(0), leftPileSc * DOT, FH * DOT); ctx.clip();
             if (dp0 && dp0.mon) blitMon(dp0.mon, fx(x0w - camB), fy(0), MON, dm20PetFrame(dp0, 0), !dp0.sleeping && !dp0.injured && walkDual[0].dir > 0);
             if (dp1 && dp1.mon) blitMon(dp1.mon, fx(x1w - camB), fy(0), MON, dm20PetFrame(dp1, 1), !dp1.sleeping && !dp1.injured && walkDual[1].dir > 0);
+            ctx.restore();
             drawPoop();
           } else {
             var stepIdx = Math.min(15, Math.max(1, Math.floor((scEl / scDur) * 16)));
@@ -4907,6 +4974,7 @@
     if (devIcons && devIcons.family === 'dm20') {
       if (view === 'dm20Album') current = 'ALBUM';
       else if (view === 'dm20Colo') current = 'COLOSSEUM';
+      else if (view === 'dm20Connect' || view === 'linkCopyWait') current = 'CONNECT';
       else if (view === 'charge') current = 'COLOSSEUM';
       else if (current === 'BATTLE') current = (view === 'link' || view === 'linkWait') ? 'CONNECT' : 'COLOSSEUM';
     }
@@ -5081,10 +5149,11 @@
   function v1IdleHome() {
     if (!is1997Brick() && !(typeof currentDevice === 'function' && currentDevice() && currentDevice().family === 'dm20')) return false;
     if (!state) return false;
-    if (view === 'status' || view === 'food' || view === 'lightMenu' || view === 'dm20Colo' || view === 'dm20Album') {
+    if (view === 'status' || view === 'food' || view === 'lightMenu' || view === 'dm20Colo' || view === 'dm20Album' || view === 'dm20Connect') {
       if (typeof dm20DualOn === 'function' && dm20DualOn() && window.Engine && window.Engine.dm20ApplyView) {
         window.Engine.dm20ApplyView(state); statusPet = 0;
       }
+      if (typeof dm20CopyWait !== 'undefined' && dm20CopyWait) dm20CopyWait.pending = null;
       view = 'play';
       sel = -1;
       return true;
@@ -5108,7 +5177,7 @@
     return view === 'clock' || view === 'status' || view === 'food' ||
       view === 'battleMenu' || view === 'lightMenu' || view === 'album' ||
       view === 'albumView' || view === 'albumRecord' || view === 'connect' ||
-      view === 'dm20EggPick' || view === 'dm20Album' || view === 'dm20Colo';
+      view === 'dm20EggPick' || view === 'dm20Connect' || view === 'dm20Album' || view === 'dm20Colo';
   }
 
   // v227 (Eric t333u item 4): on the 1997 (and DM20 single-dead) grave A still
@@ -5157,6 +5226,7 @@
       else if (view === 'connect') connectSel = (connectSel + 1) % 3;
       else if (view === 'dm20Album') dm20AlbumA();
       else if (view === 'dm20Colo') dm20ColoSel = (dm20ColoSel + 1) % Math.max(1, dm20ColoItems().length);
+      else if (view === 'dm20Connect') dm20ConnectA();
       else if (view === 'dm20EggPick') dm20EggPickA();
       return;
     }
@@ -5780,12 +5850,319 @@
     } catch (eL) {}
   }
 
-  /* v222 DM20 Phase 2A, Connect (two figures): the link battle room. */
+  /* v222 + v306 DM20 Connect (two figures): full Ver.20th Connect menu:
+     - バトル (BATTLE): 20th (シングル / タッグ) or そのた (OTHER) -> link battle room
+     - コピー (COPY): おくる (SEND) / もらう (RECEIVE) -> Copymon transfer with 2-slot overwrite UI */
   function openDm20Connect() {
     if (!state || state.dead) return;
+    if (dm20Asleep()) return;
+    if (dm20Col()) dm20Col().ensureDevice(state);
     dm20BattleKind = 'link';
-    // startLinkWait checks sleep, DP / injury / stage and the link config.
+    dm20ConnStep = 'top';
+    dm20ConnSel = 0;
+    dm20ConnMode = 'single';
+    dm20ConnOpts = [];
+    dm20ConnPartnerOpts = [];
+    dm20ConnFighter = 0;
+    dm20CopyWait.pending = null;
+    view = 'dm20Connect';
+  }
+  function dm20ConnectCopyOpts() {
+    var E = window.Engine, C = dm20Col(), out = [];
+    if (!C || !state) return out;
+    if (dm20DualOn()) {
+      for (var i = 0; i < 2; i++) {
+        var p = E.dm20Pet(state, i);
+        if (p && !p.dead && !p.sleeping && C.makeCopymonFromSlot(p)) {
+          out.push({ idx: i, mon: p.mon, label: i === 0 ? 'LEFT' : 'RIGHT' });
+        }
+      }
+    } else if (!state.sleeping && C.makeCopymonFromSlot(state)) {
+      out.push({ idx: 0, mon: state.mon, label: 'PET' });
+    }
+    return out;
+  }
+  function dm20ConnectLen() {
+    if (dm20ConnStep === 'battlePick' || dm20ConnStep === 'copyPick') return Math.max(1, dm20ConnOpts.length);
+    if (dm20ConnStep === 'battlePartner') return Math.max(1, dm20ConnPartnerOpts.length);
+    return 2;
+  }
+  function dm20ConnectA() {
+    dm20ConnSel = (dm20ConnSel + 1) % dm20ConnectLen();
+  }
+  function dm20ConnectBack() {
+    var E = window.Engine;
+    if (dm20ConnStep === 'copyOverwrite') {
+      dm20CopyWait.pending = null;
+      return false;
+    }
+    if (dm20ConnStep === 'copyPick') { dm20ConnStep = 'copyDir'; dm20ConnSel = 0; return true; }
+    if (dm20ConnStep === 'copyDir') { dm20ConnStep = 'top'; dm20ConnSel = 1; return true; }
+    if (dm20ConnStep === 'battlePartner') {
+      dm20ConnStep = 'battlePick'; dm20ConnSel = 0;
+      if (dm20DualOn()) E.dm20ApplyView(state);
+      return true;
+    }
+    if (dm20ConnStep === 'battlePick') {
+      dm20ConnStep = (dm20ConnMode === 'other') ? 'battleDev' : 'battleMode';
+      dm20ConnSel = (dm20ConnMode === 'tag' || dm20ConnMode === 'other') ? 1 : 0;
+      if (dm20DualOn()) E.dm20ApplyView(state);
+      return true;
+    }
+    if (dm20ConnStep === 'battleMode') { dm20ConnStep = 'battleDev'; dm20ConnSel = 0; return true; }
+    if (dm20ConnStep === 'battleDev') { dm20ConnStep = 'top'; dm20ConnSel = 0; return true; }
+    return false;
+  }
+  function dm20ConnectStartBattle(fighterIdx) {
+    var E = window.Engine;
+    if (dm20DualOn() && typeof fighterIdx === 'number') E.dm20Focus(state, fighterIdx);
+    dm20BattleKind = 'link';
+    view = 'play';
     startLinkWait();
+  }
+  function cancelCopyWait() {
+    if (window.LinkRoom && typeof window.LinkRoom.closeCopy === 'function') window.LinkRoom.closeCopy();
+    dm20CopyWait.on = false;
+    dm20CopyWait.msg = 'WAIT...';
+    dm20CopyWait.pending = null;
+    view = 'play';
+    sel = -1;
+  }
+  function startDm20CopyWait(mode, petIdx) {
+    var E = window.Engine, C = dm20Col();
+    if (!state || !C) { view = 'play'; return; }
+    C.ensureDevice(state);
+    var payload = null;
+    if (mode === 'send') {
+      var pet = dm20DualOn() ? E.dm20Pet(state, petIdx) : state;
+      var cm = C.makeCopymonFromSlot(pet);
+      if (!cm) { toast('COPY：需成長期以上'); view = 'play'; playPose('refuse', 1500); return; }
+      var mInfo = (window.EvolutionData && window.EvolutionData.MONSTERS && window.EvolutionData.MONSTERS[cm.mon]) || {};
+      payload = {
+        mon: cm.mon,
+        name: mInfo.nameZh || cm.mon,
+        strength: cm.strength || 0,
+        tamerName: state.tamerName || 'DM20'
+      };
+    }
+    if (!window.LinkRoom || typeof window.LinkRoom.openCopy !== 'function') {
+      view = 'play';
+      playPose('refuse', 1500);
+      return;
+    }
+    dm20CopyWait = { on: true, mode: mode, msg: 'WAIT...', pending: null };
+    view = 'linkCopyWait';
+    var okOpen = window.LinkRoom.openCopy({
+      mode: mode,
+      code: lobbyCode(),
+      payload: payload,
+      onStatus: function (txt) {
+        dm20CopyWait.msg = txt || 'WAIT...';
+      },
+      onError: function () {
+        dm20CopyWait.msg = 'ERR';
+      },
+      onDone: function (res) {
+        dm20CopyWait.on = false;
+        if (mode === 'send') {
+          view = 'play';
+          sel = -1;
+          playPose('happy', 1600, 'heal');
+          toast('COPY 送出完成！');
+          return;
+        }
+        var got = res && res.payload;
+        var rec = got && C.makeCopymonFromLink(got);
+        if (!rec) {
+          view = 'play';
+          sel = -1;
+          playPose('refuse', 1500);
+          toast('COPY 接收失敗');
+          return;
+        }
+        if (typeof got.strength === 'number') rec.strength = Math.max(0, Math.min(4, got.strength | 0));
+        C.ensureDevice(state);
+        var full = !!(state.copymon[0] && state.copymon[1]);
+        if (!full) {
+          var saved = C.addCopymon(state, rec);
+          persist();
+          view = 'play';
+          sel = -1;
+          playPose('happy', 1600, 'heal');
+          var rName = (got && got.name) || rec.mon;
+          toast('收到 COPYMON ' + ((saved && typeof saved.slot === 'number') ? (saved.slot + 1) : 1) + '：' + rName);
+        } else {
+          // Both Copymon slots full -> let user choose slot 1 or 2 to overwrite.
+          dm20CopyWait.pending = rec;
+          dm20ConnStep = 'copyOverwrite';
+          dm20ConnSel = 0;
+          view = 'dm20Connect';
+          toast('COPYMON 已滿：選 1 / 2 覆蓋（A 切換 / B 確認）');
+        }
+      }
+    });
+    if (!okOpen) {
+      dm20CopyWait.on = false;
+      dm20CopyWait.msg = 'ERR';
+    }
+  }
+  function dm20ConnectConfirm() {
+    var E = window.Engine, C = dm20Col();
+    if (!state) { view = 'play'; return; }
+    if (dm20ConnStep === 'top') {
+      if (dm20ConnSel === 0) { dm20ConnStep = 'battleDev'; dm20ConnSel = 0; }
+      else { dm20ConnStep = 'copyDir'; dm20ConnSel = 0; }
+      return;
+    }
+    if (dm20ConnStep === 'battleDev') {
+      if (dm20ConnSel === 0) {
+        dm20ConnStep = 'battleMode'; dm20ConnSel = 0;
+      } else {
+        dm20ConnMode = 'other';
+        dm20ConnOpts = dm20ColoFighterOpts();
+        if (dm20ConnOpts.length > 1) { dm20ConnStep = 'battlePick'; dm20ConnSel = 0; }
+        else dm20ConnectStartBattle(dm20ConnOpts[0] ? dm20ConnOpts[0].idx : 0);
+      }
+      return;
+    }
+    if (dm20ConnStep === 'battleMode') {
+      dm20ConnMode = (dm20ConnSel === 1) ? 'tag' : 'single';
+      dm20ConnOpts = dm20ColoFighterOpts();
+      if (dm20ConnMode === 'tag') {
+        var tagFighters = [];
+        for (var ti = 0; ti < dm20ConnOpts.length; ti++) {
+          if (dm20ColoPartnerList(dm20ConnOpts[ti].idx).length) tagFighters.push(dm20ConnOpts[ti]);
+        }
+        if (!tagFighters.length) {
+          toast('TAG：需要第二隻或複製獸');
+          playPose('refuse', 1500);
+          if (dm20DualOn()) E.dm20ApplyView(state);
+          view = 'play';
+          return;
+        }
+        dm20ConnOpts = tagFighters;
+        dm20ConnStep = 'battlePick';
+        dm20ConnSel = 0;
+        return;
+      }
+      if (dm20ConnOpts.length > 1) { dm20ConnStep = 'battlePick'; dm20ConnSel = 0; }
+      else dm20ConnectStartBattle(dm20ConnOpts[0] ? dm20ConnOpts[0].idx : 0);
+      return;
+    }
+    if (dm20ConnStep === 'battlePick') {
+      var fp = dm20ConnOpts[dm20ConnSel] || dm20ConnOpts[0];
+      if (!fp) return;
+      dm20ConnFighter = fp.idx;
+      if (dm20ConnMode === 'tag') {
+        dm20ConnPartnerOpts = dm20ColoPartnerList(fp.idx);
+        if (!dm20ConnPartnerOpts.length) {
+          toast('TAG：需要第二隻或複製獸');
+          playPose('refuse', 1500);
+          if (dm20DualOn()) E.dm20ApplyView(state);
+          view = 'play';
+          return;
+        }
+        dm20ConnStep = 'battlePartner';
+        dm20ConnSel = 0;
+        return;
+      }
+      dm20ConnectStartBattle(fp.idx);
+      return;
+    }
+    if (dm20ConnStep === 'battlePartner') {
+      dm20ConnectStartBattle(dm20ConnFighter);
+      return;
+    }
+    if (dm20ConnStep === 'copyDir') {
+      if (dm20ConnSel === 0) {
+        dm20ConnOpts = dm20ConnectCopyOpts();
+        if (!dm20ConnOpts.length) {
+          toast('COPY：需成長期以上');
+          playPose('refuse', 1500);
+          view = 'play';
+          return;
+        }
+        if (dm20ConnOpts.length > 1) { dm20ConnStep = 'copyPick'; dm20ConnSel = 0; }
+        else startDm20CopyWait('send', dm20ConnOpts[0].idx);
+      } else {
+        startDm20CopyWait('receive', null);
+      }
+      return;
+    }
+    if (dm20ConnStep === 'copyPick') {
+      var cp = dm20ConnOpts[dm20ConnSel] || dm20ConnOpts[0];
+      if (cp) startDm20CopyWait('send', cp.idx);
+      return;
+    }
+    if (dm20ConnStep === 'copyOverwrite') {
+      if (C && dm20CopyWait.pending) {
+        C.addCopymon(state, dm20CopyWait.pending, dm20ConnSel);
+        persist();
+        toast('COPYMON ' + (dm20ConnSel + 1) + ' 已覆蓋');
+        dm20CopyWait.pending = null;
+        view = 'play';
+        sel = -1;
+        playPose('happy', 1600, 'heal');
+      } else {
+        view = 'play';
+      }
+      return;
+    }
+  }
+  function drawDm20Connect() {
+    lcdBg();
+    var K = kanaApi(), I = items();
+    if (dm20ConnStep === 'top') {
+      if (K) drawKanaMenu(['バトル', 'コピー'], dm20ConnSel);
+      else menuList(I, ['BATTLE', 'COPY'], dm20ConnSel);
+      return;
+    }
+    if (dm20ConnStep === 'battleDev') {
+      if (K) drawKanaMenu(['20th', 'そのた'], dm20ConnSel);
+      else menuList(I, ['20TH', 'OTHER'], dm20ConnSel);
+      return;
+    }
+    if (dm20ConnStep === 'battleMode') {
+      if (K) drawKanaMenu(['シングル', 'タッグ'], dm20ConnSel);
+      else menuList(I, ['SINGLE', 'TAG'], dm20ConnSel);
+      return;
+    }
+    if (dm20ConnStep === 'copyDir') {
+      if (K) drawKanaMenu(['おくる', 'もらう'], dm20ConnSel);
+      else menuList(I, ['SEND', 'RECV'], dm20ConnSel);
+      return;
+    }
+    if (dm20ConnStep === 'battlePick' || dm20ConnStep === 'battlePartner' || dm20ConnStep === 'copyPick') {
+      var src = (dm20ConnStep === 'battlePartner') ? dm20ConnPartnerOpts : dm20ConnOpts;
+      var o = src[dm20ConnSel] || src[0];
+      dm20ColoLeftArrow();
+      dm20ColoPicture(o && o.mon, 0);
+      return;
+    }
+    if (dm20ConnStep === 'copyOverwrite') {
+      var cm = state && state.copymon && state.copymon[dm20ConnSel];
+      I.drawNumber(ctx, dm20ConnSel + 1, fx(0), fy(0), ITEM, 0);
+      if (cm && cm.mon) blitMon(cm.mon, fx(8), fy(0), MON, 'idle0', false);
+      dm20ColoLeftArrow();
+      return;
+    }
+  }
+  function drawDm20CopyWait() {
+    lcdBg();
+    var K = kanaApi(), I = items();
+    if (dm20CopyWait.msg === 'ERR') {
+      if (K) K.drawKana(ctx, 'エラー', fx(8), fy(4), ITEM);
+      else if (I && I.drawText) I.drawText(ctx, 'ERROR', fx(4), fy(5), ITEM);
+      return;
+    }
+    var blink = (animTick() % 2) === 0;
+    if (K) {
+      K.drawKana(ctx, 'コピー', fx(8), fy(0), ITEM);
+      if (blink) K.drawKana(ctx, '→', fx(0), fy(8), ITEM);
+      K.drawKana(ctx, dm20CopyWait.mode === 'send' ? 'おくる' : 'もらう', fx(7), fy(8), ITEM);
+    } else if (I && I.drawText) {
+      I.drawText(ctx, dm20CopyWait.mode === 'send' ? 'SEND' : 'RECV', fx(4), fy(5), ITEM);
+    }
   }
 
   /* v222 DM20 Phase 2A, Album (book): a light list of the species this save
@@ -6058,6 +6435,7 @@
     if (view === 'connect') { confirmConnect(); return; }
     if (view === 'dm20Album') { dm20AlbumB(); return; }
     if (view === 'dm20Colo') { dm20ColoConfirm(); return; }
+    if (view === 'dm20Connect') { dm20ConnectConfirm(); return; }
     if (view === 'dm20EggPick') { dm20EggPickB(); return; }
     if (view === 'battleMenu') {
       if (is1997Brick()) {
@@ -6330,7 +6708,7 @@
     lastKeyAt = Date.now();
     beep();
     if (!anyOverlay() && view === 'link') { if (window.LinkRoom) window.LinkRoom.press('A'); return; }
-    if (!anyOverlay() && view === 'linkWait') return;
+    if (!anyOverlay() && (view === 'linkWait' || view === 'linkCopyWait')) return;
     if (anyOverlay()) return;
     if (skipReactionMood()) return;
     if (maybeNewEggCombo()) return;
@@ -6365,7 +6743,7 @@
     lastKeyAt = Date.now();
     beep();
     if (!anyOverlay() && view === 'link') { if (window.LinkRoom) window.LinkRoom.press('B'); return; }
-    if (!anyOverlay() && view === 'linkWait') return;
+    if (!anyOverlay() && (view === 'linkWait' || view === 'linkCopyWait')) return;
     if (anyOverlay()) return;
     // Eric t284u: B during a heal reaction only ends the animation (no heal).
     if (skipHealReactionByB()) return;
@@ -6400,6 +6778,7 @@
       return;
     }
     if (!anyOverlay() && view === 'linkWait') { cancelLinkWait(); return; }
+    if (!anyOverlay() && view === 'linkCopyWait') { cancelCopyWait(); return; }
     if (anyOverlay()) { hideAllOverlays(); return; }
     if (maybeNewEggCombo()) return;
     if (maybeClockSetCombo()) return;
@@ -6451,6 +6830,7 @@
     }
     if (view === 'dm20Album' && dm20AlbumBack()) return;
     if (view === 'dm20Colo' && dm20ColoBack()) return;
+    if (view === 'dm20Connect' && dm20ConnectBack()) return;
     if (isMenuView()) {
       goHome();
       return;
@@ -6645,6 +7025,7 @@
       if (eatAnim.on) {
         eatAnim.t++;
         var maxT = 6;
+        if (dm20Jp()) maxT = 7;
         if (eatAnim.t >= maxT) {
           var wantFoodMenu = !!eatAnim.returnToFood;
           eatAnim.on = false;
@@ -6722,7 +7103,7 @@
         }
       }
     }
-    if (state && (view === 'play' || view === 'train' || view === 'charge' || view === 'clock' || view === 'status' || view === 'food' || view === 'battleMenu' || view === 'linkWait' || view === 'lightMenu' || view === 'album' || view === 'albumView' || view === 'albumRecord' || view === 'connect' || view === 'dm20Album' || view === 'dm20Colo' || view === 'healMenu' || view === 'soundMenu')) {
+    if (state && (view === 'play' || view === 'train' || view === 'charge' || view === 'clock' || view === 'status' || view === 'food' || view === 'battleMenu' || view === 'linkWait' || view === 'linkCopyWait' || view === 'lightMenu' || view === 'album' || view === 'albumView' || view === 'albumRecord' || view === 'connect' || view === 'dm20Album' || view === 'dm20Colo' || view === 'dm20Connect' || view === 'healMenu' || view === 'soundMenu')) {
       var prevMon = state.mon;
       var r = simTickNow();
       if (state && state.injured && state.sleeping) {
