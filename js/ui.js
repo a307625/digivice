@@ -1745,7 +1745,8 @@
   }
 
   function poopCount() {
-    return flushAnim.on ? flushAnim.n : Math.min(8, (state && state.poop) || 0);
+    var cap = (typeof dm20Jp === 'function' && dm20Jp()) ? 4 : 8;
+    return flushAnim.on ? flushAnim.n : Math.min(cap, (state && state.poop) || 0);
   }
 
   function poopCols() {
@@ -1877,7 +1878,8 @@
     blitMon(state.mon, x, y, MON, fr, flip);
     // v272 (Eric 2026-12-20): head-shake refuse shows only the Digimon.
     // Skull / other status marks stay off until the refuse pose ends.
-    if (state.injured && !isHealingMore() && !isRefusePose() && view !== 'dying' && view !== 'grave' && !state.dead && !is1997Brick()) {
+    // v302: DM20 uses blinking skull97_v2 positioned outside the Digimon in drawPlay / drawDm20Dual.
+    if (state.injured && !isHealingMore() && !isRefusePose() && view !== 'dying' && view !== 'grave' && !state.dead && !is1997Brick() && !dm20Jp()) {
       var bob = (animTick() % 2) ? DOT : 0;
       blitItem('skull', x + 8 * DOT, y + bob, ITEM);
     }
@@ -1945,7 +1947,10 @@
       flip = false;
     } else if (state.injured || calling) {
       // Sick, or the attention hop: stay put. A call lifts the sprite one dot.
-      mx = fx(Math.floor((FW - monW) / 2));
+      // v302: DM20 injured shifts left to x=0 when poop is present so the blinking
+      // skull97_v2 sits cleanly left of the poop column (x=16 for 1-2, x=8 for 3-4).
+      var sickCol = (dm20Jp() && state.injured && poopCols() > 0) ? 0 : Math.floor((FW - monW) / 2);
+      mx = fx(sickCol);
       flip = false;
       if (calling && (animTick() % 2) === 1) my = fy(0) - DOT;
     } else {
@@ -1992,6 +1997,12 @@
     if (v1 && state.injured && !isHealingMore() && !isRefusePose() && !battleHoldAlerts() && view !== 'dying' && !state.dead && (animTick() % 2) === 0) {
       blitGlyph97('skull97', SKULL97_COL, SKULL97_ROW);
     }
+    // v302 (DM20 single-pet): blinking Ver.20th horned skull (skull97_v2), no bob.
+    // 0 poop -> x=24..31 (right of centred Digimon 8..23); 1-2 poops -> x=16..23; 3-4 poops -> x=8..15.
+    if (dm20Jp() && state.injured && !isHealingMore() && !isRefusePose() && !battleHoldAlerts() && view !== 'dying' && !state.dead && !eatAnim.on && (animTick() % 2) === 0) {
+      var dm20SkCol = Math.max(0, Math.min(Math.round((mx - fx(0)) / DOT) + 16, FW - poopCols() * 8 - 8));
+      blitGlyph97('skull97', dm20SkCol, 0);
+    }
 
     var nowPlay = performance.now();
     var poseElapsed = Math.max(0, nowPlay - (poseFx.started || nowPlay));
@@ -2014,13 +2025,14 @@
         }
       }
     }
-    // v96 (1997): sun = Ver.1 shape in DMC colours, top right. Training,
+    // v96 (1997) + v302 (DM20): sun = Ver.1 shape in DMC colours, top right. Training,
     // heal and the after-flush cheer all blink it at 2 Hz with the happy cell.
-    if (v1 && poseFx.name === 'happy' && nowPlay < poseFx.until) {
+    if ((v1 || dm20Jp()) && poseFx.name === 'happy' && nowPlay < poseFx.until) {
       // v176: sun on the happy beats only (0, 2, 4, 6), from the pose start.
       if (poseBeat < EMO97_BEATS && (poseBeat % 2) === 0) {
-        if (poseFx.extra === 'train') blitGlyph97('sun97', SUN97_COL, 0);
-        else if (poseFx.extra === 'heal' || poseFx.extra === 'flush') blitGlyph97('sun97', SUN97_COL, 1);
+        var sunCol = dm20Jp() ? Math.max(0, Math.min(SUN97_COL, FW - poopCols() * 8 - 8)) : SUN97_COL;
+        if (poseFx.extra === 'train') blitGlyph97('sun97', sunCol, 0);
+        else if (poseFx.extra === 'heal' || poseFx.extra === 'flush') blitGlyph97('sun97', sunCol, 1);
       }
     }
 
@@ -2182,6 +2194,8 @@
     // sprite facing follows each pet's own walk direction.
     var wd = (typeof walkDual !== 'undefined' && walkDual) ? walkDual : null;
     var poopN = (typeof poopCount === 'function') ? poopCount() : (state.poop || 0);
+    var pCols = Math.ceil(poopN / 2);
+    var leftPile = FW - pCols * 8;
     var x1 = dm20MonCol(16);
     var x0 = Math.max(-8, Math.min(0, x1 - 16));
     var flip0 = false, flip1 = false;
@@ -2209,20 +2223,49 @@
       if (!p0.sleeping && !p0.injured && !isEggId(p0.mon) && !poseActive) flip0 = wd[0].dir > 0;
       if (!p1.sleeping && !p1.injured && !isEggId(p1.mon) && !poseActive) flip1 = wd[1].dir > 0;
     }
+    // v302: when 3-4 poops occupy x=16..31 (leftPile=16), keep both pets squeezed visibly
+    // side-by-side inside x=0..15 (p0 at -8 -> 0..7, p1 at +4 -> 4..15) clipped strictly at
+    // leftPile so p1 does not completely erase p0 and neither touches the 2x2 poop wall.
+    var drawX1 = (pCols >= 2) ? 4 : x1;
+    var clipW = (pCols > 0 ? leftPile : FW) * DOT;
     if (typeof ctx !== 'undefined' && ctx && ctx.save && ctx.clip) {
-      ctx.save(); ctx.beginPath(); ctx.rect(fx(0), fy(0), FW * DOT, FH * DOT); ctx.clip();
+      ctx.save(); ctx.beginPath(); ctx.rect(fx(0), fy(0), clipW, FH * DOT); ctx.clip();
       blitMon(p0.mon, fx(x0), fy(0), MON, fr0, flip0);
-      blitMon(p1.mon, fx(x1), fy(0), MON, fr1, flip1);
+      blitMon(p1.mon, fx(drawX1), fy(0), MON, fr1, flip1);
       ctx.restore();
     } else {
       blitMon(p0.mon, fx(x0), fy(0), MON, fr0, flip0);
-      blitMon(p1.mon, fx(x1), fy(0), MON, fr1, flip1);
+      blitMon(p1.mon, fx(drawX1), fy(0), MON, fr1, flip1);
     }
     var bl = E.dm20BlanketMode(state);
     if (bl === 'shared') drawDm20Blanket(0, 32);
     else if (bl === 'individual') {
       if (p0.sleeping) drawDm20Blanket(Math.max(0, x0), 16 + Math.min(0, x0));
-      if (p1.sleeping) drawDm20Blanket(x1, 16);
+      if (p1.sleeping) drawDm20Blanket(x1, Math.min(16, Math.max(0, leftPile - x1)));
+    }
+    // v302: blinking Ver.20th horned skull (skull97_v2) for each injured pet in dual view.
+    // 0 poop -> p0 at 8..15, p1 at 24..31; 1-2 poops -> p0 at 0..7, p1 at 16..23;
+    // 3-4 poops -> p0 at 0..7, p1 at 8..15 (both clear of 16..31 poop wall).
+    if (!isHealingMore() && !isRefusePose() && !flushAnim.on && (animTick() % 2) === 0) {
+      if (p0 && !p0.dead && p0.injured) {
+        var sk0 = pCols === 0 ? 8 : 0;
+        blitGlyph97('skull97', sk0, 0);
+      }
+      if (p1 && !p1.dead && p1.injured) {
+        var sk1 = pCols === 0 ? 24 : (pCols === 1 ? 16 : 8);
+        blitGlyph97('skull97', sk1, 0);
+      }
+    }
+    // v302: dual-view heal / flush sun97 & heal_more angry cross beats.
+    if (poseActive) {
+      var dualBeat = poseBeatNow();
+      var dualElapsed = Math.max(0, nowMs - (poseFx.started || nowMs));
+      if (poseFx.name === 'heal_more' && dualBeat < 7) {
+        drawTrainLoseBeats97(dualElapsed, dualBeat, false);
+      } else if (poseFx.name === 'happy' && (poseFx.extra === 'heal' || poseFx.extra === 'flush') && dualBeat < EMO97_BEATS && (dualBeat % 2) === 0) {
+        var dualSunCol = Math.max(0, Math.min(12, leftPile - 8));
+        blitGlyph97('sun97', dualSunCol, 0);
+      }
     }
     drawPoop();
     drawSleepZ();
@@ -3873,7 +3916,7 @@
     return I.ITEMS[name] ? name : null;
   }
   function blitGlyph97(name, col, row) {
-    if (name === 'skull97' && is1997Brick() && backdropVersion() === 2 && glyph97('skull97_v2')) name = 'skull97_v2';
+    if (name === 'skull97' && ((is1997Brick() && backdropVersion() === 2) || dm20Jp()) && glyph97('skull97_v2')) name = 'skull97_v2';
     if (glyph97(name)) blitItem(name, fx(col), fy(row), ITEM);
   }
   function resolveShot97Key(mon) {
@@ -3940,7 +3983,7 @@
     }
     // v96: DMC skulls (light 544 on the dark burst, dark 543 on the light one).
     if (glyph97('skull97') && glyph97('skull97_light')) {
-      var sk2 = is1997Brick() && backdropVersion() === 2 && glyph97('skull97_v2');
+      var sk2 = ((is1997Brick() && backdropVersion() === 2) || dm20Jp()) && glyph97('skull97_v2');
       blitItem(dark ? (sk2 ? 'skull97_v2_light' : 'skull97_light') : (sk2 ? 'skull97_v2' : 'skull97'), fx(12), fy(4), ITEM);
       return;
     }

@@ -965,13 +965,13 @@
   }
   var DM20_SKULL_7X8 = [
     '.......',
-    '.#####.',
+    '#.##.#.',
     '#######',
-    '##.#.##',
     '#######',
-    '#.###.#',
+    '#..#..#',
+    '#######',
     '.#####.',
-    '.#.#.#.'
+    '.#...#.'
   ];
   function drawDm20Sun(col, row) {
     if (H.blitSun97) { H.blitSun97(col, row); return; }
@@ -979,11 +979,11 @@
   }
   function drawDm20Skull(col, row) {
     var I = H.items && H.items();
-    if (I && I.ITEMS && I.ITEMS.skull97) {
-      blitItem('skull97', fx(col), fy(row), H.ITEM, false);
+    if (I && I.ITEMS && I.ITEMS.skull97_v2) {
+      blitItem('skull97_v2', fx(col), fy(row), H.ITEM, false);
       return;
     }
-    // 7-wide skull right-aligned inside the 8-wide middle gap (col blank, col+1..col+7 inked)
+    // 7-wide skull97_v2 right-aligned inside the 8-wide middle gap (col blank, col+1..col+7 inked)
     drawDm20Pattern(DM20_SKULL_7X8, col + 1, row);
   }
   function drawFourCornerSuns() {
