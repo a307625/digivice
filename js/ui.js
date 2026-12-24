@@ -2108,11 +2108,11 @@
     '....#ww##ws#....',
     '...#ww#ww#ws#...',
     '...#wwwww#ws#...',
-    '..#wwwww#wwws#..',
-    '..#wwww#wwwws#..',
-    '..#wwwwwwwwws#..',
-    '..#wwww#wwwws#..',
-    '...#wwwwwwws#...',
+    '..#wwwww#wwss#..',
+    '..#wwww#wwwss#..',
+    '..#wwwwwwwwss#..',
+    '..#wwww#wwwss#..',
+    '...#wwwwwwss#...',
     '....#ssssss#....',
     '.....######.....'
   ];
