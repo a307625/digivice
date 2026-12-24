@@ -2655,7 +2655,7 @@
   function drawKanaMenu(words, selIdx) {
     var K = kanaApi();
     for (var i = 0; i < words.length; i++) {
-      var row = i === 0 ? 0 : 9;
+      var row = i === 0 ? 0 : 8;
       if (i === selIdx) K.drawKana(ctx, '→', fx(0), fy(row), ITEM);
       K.drawKana(ctx, words[i], fx(7), fy(row), ITEM);
     }
