@@ -339,10 +339,11 @@
     ensureDevice(state);
     return state.jogressPairs[pairKey(monA, monB)] | 0;
   }
-  /* Apply a ready Jogress. info: { mode: 'pair' | 'copymon', liveIdx, to, key }.
+  /* Apply a ready Jogress. info: { mode: 'pair' | 'copymon', liveIdx, copyIdx, to, key }.
      host: { evolve(idx, to, reason), clearSlot(idx) }.
        pair: slots[0] becomes the Jogress Digimon, slots[1] is emptied.
-       copymon: the live pet evolves; the Copymon stays in stock. */
+       copymon: the live pet evolves; the used Copymon is removed from stock
+       (NHOKO Ver.20th: 「合体後はストックから消えます」). */
   function applyJogress(state, info, host) {
     if (!info || !info.to || !host) return { ok: false };
     ensureDevice(state);
@@ -352,6 +353,9 @@
       host.clearSlot(1);
     } else {
       host.evolve(info.liveIdx === 1 ? 1 : 0, info.to, reason);
+      if (info.copyIdx === 0 || info.copyIdx === 1) {
+        state.copymon[info.copyIdx] = null;
+      }
     }
     albumRegister(state, info.to);
     if (info.key) delete state.jogressPairs[info.key];

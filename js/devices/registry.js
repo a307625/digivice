@@ -239,7 +239,7 @@
     return state;
   }
 
-  function hatchEgg(prev, version, randomize, special) {
+  function hatchEgg(prev, version, randomize, special, deviceFamily) {
     if (isDigiviceEgg(special) && root.DigiviceEngine) {
       var sdv = root.DigiviceEngine.defaultState(special);
       sdv.speed = (prev && prev.speedMigrated && prev.speed) ? prev.speed : 1;
@@ -261,7 +261,7 @@
       if (root.Steps && root.Steps.carryLedger) root.Steps.carryLedger(prev, s);
       return s;
     }
-    return root.Engine.hatchIfEggSelect(prev, version, !!randomize, special || null);
+    return root.Engine.hatchIfEggSelect(prev, version, !!randomize, special || null, deviceFamily || null);
   }
 
   /* v99 (Eric, 2026-11-28): only these lines can be picked or started for
@@ -295,6 +295,7 @@
   function stateFamily(state) {
     if (!state) return null;
     if (state.family) return String(state.family);
+    if (state.deviceFamily) return String(state.deviceFamily);
     if (state.eggKind && familyOfEgg(state.eggKind) !== 'unknown') return familyOfEgg(state.eggKind);
     var p = profileFor(state);
     return (p && p.family) || 'dm1997';

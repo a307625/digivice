@@ -211,9 +211,10 @@ console.log('5) Jogress');
   const h = Engine.dm20HatchSecond(s, null, 'zuba');
   ok(h.ok, 'new egg hatches in slot 2 after Jogress');
 
-  // live pet + Copymon
+  // live pet + Copymon (NHOKO Ver.20th: consumed Copymon disappears from stock)
   const t = mk('corona', 'apollomon');
   C.addCopymon(t, C.copymonOf('dianamon', { strength: 4 }));
+  C.addCopymon(t, C.copymonOf('wargreymon', { strength: 3 }));
   const o2 = Engine.dm20TagOptions(t);
   eq(o2[0].type, 'copymon', 'Copymon partner offered');
   let f2;
@@ -223,7 +224,9 @@ console.log('5) Jogress');
   ok(j2.ok, 'applied');
   eq(t.mon, 'gracenovamon', 'live pet evolved');
   ok(t.album.indexOf('gracenovamon') >= 0, 'GraceNovamon registered');
-  eq(t.copymon[0] && t.copymon[0].mon, 'dianamon', 'Copymon stays in stock');
+  eq(t.copymon.length, 2, 'copymon stock keeps 2 slots');
+  eq(t.copymon[0], null, 'consumed Copymon removed from stock');
+  eq(t.copymon[1] && t.copymon[1].mon, 'wargreymon', 'other Copymon slot untouched');
 
   // pure applyJogress with a stub host
   const st = { album: [], jogressPairs: { 'a+b': 5 } };

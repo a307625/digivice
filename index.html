@@ -53,7 +53,7 @@
        Devices.profileFor for the 1997 / DM20 bricks; other lines are set by
        ui.js. Image URLs carry the build (?v=) so an update can't mix files. */
     (function () {
-      var V = window.__ASSET_V = '307';
+      var V = window.__ASSET_V = '308';
       var de = document.documentElement;
       de.classList.add('booting');
       var DM20 = { zuba: 'dm20-zuba', meicoo: 'dm20-zuba', corona: 'dm20-omega', luna: 'dm20-alpha', doru: 'dm20-alpha',
@@ -62,6 +62,7 @@
       try { s = JSON.parse(localStorage.getItem('digivice-save-v1') || 'null'); } catch (e) { s = null; }
       if (!s || typeof s !== 'object') { shell = 'dm1997-v1'; ver = 1; }
       else if (s.dm20Shell && /^dm20-[a-z]+$/.test(String(s.dm20Shell))) { shell = s.dm20Shell; }
+      else if (s.deviceFamily === 'dm20') { shell = 'dm20-zuba'; }
       else if (s.deviceId && /^dm1997-v[1-5]$/.test(s.deviceId)) { ver = +s.deviceId.charAt(8); shell = s.deviceId; }
       else if (s.deviceId || (s.family && s.family !== 'dm1997' && s.family !== 'dm20')) { shell = null; }
       else if (s.eggKind && DM20[s.eggKind]) { shell = DM20[s.eggKind]; }
@@ -189,7 +190,7 @@
       <div class="row">
         <button type="button" class="btn" id="btn-sound">音效：關</button>
       </div>
-      <p style="margin-top:10px" id="app-version">版本：v307</p>
+      <p style="margin-top:10px" id="app-version">版本：v308</p>
       <div class="row">
         <button type="button" class="btn" id="btn-sw-update">檢查更新</button>
       </div>
@@ -202,7 +203,11 @@
     <div class="panel">
       <div class="panel-body">
       <h2>選擇數碼蛋</h2>
-      <p>點一顆蛋開始育成。</p>
+      <div class="row egg-device-bar" id="egg-device-bar">
+        <button type="button" class="btn egg-dev-btn primary" data-egg-device="dm1997">1997 初代</button>
+        <button type="button" class="btn egg-dev-btn" data-egg-device="dm20">DM20 20週年</button>
+      </div>
+      <p id="egg-picker-desc">點一顆蛋開始育成。</p>
       <div class="row egg-grid" id="egg-row"></div>
       </div>
       <div class="row panel-actions"><button type="button" class="btn" data-close id="egg-cancel">取消</button></div>

@@ -122,6 +122,7 @@
   var dm20CopyWait = { on: false, mode: 'send', msg: 'WAIT...', pending: null };
   // v223 DM20 Phase 2B: second-egg picker mode and which pet Status shows.
   var secondEggMode = false;
+  var eggPickerDevice = 'dm1997';
   var statusPet = 0;
   var statusDeadRight = false;
   var connectSel = 0;
@@ -5071,13 +5072,14 @@
   }
 
   function newEgg(version, special, randomize) {
+    var deviceFamily = arguments.length > 3 ? arguments[3] : null;
     nextTrainGen();
     cleanupLinkSession();
     if (!eggAllowed(special || String(version))) { toast('這個版本目前暫停使用'); return; }
     if (window.Devices && window.Devices.hatchEgg) {
-      state = window.Devices.hatchEgg(state, version, !!randomize, special || null);
+      state = window.Devices.hatchEgg(state, version, !!randomize, special || null, deviceFamily || null);
     } else {
-      state = window.Engine.hatchIfEggSelect(state, version, !!randomize, special || null);
+      state = window.Engine.hatchIfEggSelect(state, version, !!randomize, special || null, deviceFamily || null);
     }
     view = 'play';
     sel = -1;
@@ -7477,11 +7479,44 @@
 
   var linkWaitMsg = 'WAIT...';
 
-  function fillEggGrid() {
+  function fillEggGrid(keepDevice) {
     var row = $('egg-row');
     if (!row || !items()) return;
+    if (!keepDevice) {
+      var curFam = (state && typeof currentDevice === 'function' && currentDevice()) ? currentDevice().family : '';
+      eggPickerDevice = (curFam === 'dm20') ? 'dm20' : 'dm1997';
+    }
+    var devBar = $('egg-device-bar');
+    if (devBar) {
+      devBar.style.display = secondEggMode ? 'none' : '';
+      if (!devBar._bound) {
+        devBar._bound = true;
+        devBar.querySelectorAll('[data-egg-device]').forEach(function (b) {
+          b.addEventListener('click', function () {
+            var dev = b.getAttribute('data-egg-device');
+            if (dev !== 'dm1997' && dev !== 'dm20') return;
+            eggPickerDevice = dev;
+            fillEggGrid(true);
+          });
+        });
+      }
+      devBar.querySelectorAll('[data-egg-device]').forEach(function (b) {
+        var on = b.getAttribute('data-egg-device') === eggPickerDevice;
+        b.classList.toggle('primary', on);
+      });
+    }
+    var desc = $('egg-picker-desc');
+    if (desc) {
+      if (secondEggMode) desc.textContent = '點一顆蛋作為第二隻數碼蛋。';
+      else if (eggPickerDevice === 'dm20') desc.textContent = 'DM20 20週年機型：可選 Ver.1–5 或 20週年特殊蛋（10 圖示、可雙隻育成）。';
+      else desc.textContent = '1997 初代機型：經典 Ver.1–5（8 圖示、單隻育成）。';
+    }
     row.innerHTML = '';
-    items().EGG_PICKER.filter(function (egg) { return eggAllowed(egg.dataEgg); }).forEach(function (egg) {
+    var allowedEggs = items().EGG_PICKER.filter(function (egg) { return eggAllowed(egg.dataEgg); });
+    if (!secondEggMode && eggPickerDevice === 'dm1997') {
+      allowedEggs = allowedEggs.filter(function (egg) { return /^[1-5]$/.test(String(egg.dataEgg)); });
+    }
+    allowedEggs.forEach(function (egg) {
       var btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'egg-card';
@@ -7542,8 +7577,9 @@
           return;
         }
         confirmOverwrite('將覆蓋目前的育成進度，確定嗎？', function () {
-          if (/^[1-5]$/.test(v)) newEgg(parseInt(v, 10), null, false);
-          else newEgg(1, v, false);
+          var fam = (eggPickerDevice === 'dm20') ? 'dm20' : null;
+          if (/^[1-5]$/.test(v)) newEgg(parseInt(v, 10), null, false, fam);
+          else newEgg(1, v, false, fam);
         });
       });
     });

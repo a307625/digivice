@@ -496,6 +496,13 @@ html.booting #stage { visibility: hidden; }
 }
 .extra-list .btn { width: 100%; text-align: left; }
 
+.egg-device-bar {
+  margin: 0 0 8px;
+}
+.egg-dev-btn {
+  flex: 1 1 0;
+  text-align: center;
+}
 .egg-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));

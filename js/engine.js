@@ -1554,9 +1554,10 @@
     };
   }
 
-  function hatchIfEggSelect(state, version, randomize, special) {
+  function hatchIfEggSelect(state, version, randomize, special, deviceFamily) {
     if (randomize) version = 1 + Math.floor(Math.random() * 5);
     var s = defaultState(version, special || null);
+    if (deviceFamily === 'dm20') s.deviceFamily = 'dm20';
     // Real-time (1x) is the official default. Inherit a previous speed only
     // when that save already went through speedMigrated (a deliberate debug
     // rate). An unmigrated 60x default must not carry onto the new egg.
@@ -1569,6 +1570,7 @@
     // v224 DM20 Phase 2C: a new DM20 egg on a DM20 device keeps the device's
     // Album, Colosseum rounds, S / T record, Copymon stock and Tamer Name.
     if (DC && state && isDm20(state) && isDm20(s)) DC.carryDevice(state, s);
+    if (isDm20(s)) dm20MigrateSchema2(s);
     return s;
   }
 
@@ -1708,6 +1710,7 @@
           if (p && p.family === 'dm20' && p.id) state.dm20Shell = p.id;
         } catch (eP) {}
       }
+      if (!state.dm20Shell) state.dm20Shell = 'dm20-zuba';
       state.deviceFamily = 'dm20';
       state.schema = 2;
       state.dm20Focus = 0;
