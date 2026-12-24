@@ -88,7 +88,7 @@
   var eatAnim = { on: false, t: 0, kind: 'meat', refused: false };
   var flushAnim = { on: false, t: 0, n: 0, off: 0 };
   var walk = { x: 8, dir: -1, pose: null };
-  var walkDual = [{ x: 14, dir: 1, pose: null }, { x: 2, dir: -1, pose: null }];
+  var walkDual = [{ x: -2, dir: 1, pose: null }, { x: 18, dir: -1, pose: null }];
   var dm20Scroll = { on: false, started: 0, dur: 640, fromView: '', toView: '' };
   var suppressLcdBg = false;
   var dm20EggPickList = [];
@@ -118,6 +118,7 @@
   // v223 DM20 Phase 2B: second-egg picker mode and which pet Status shows.
   var secondEggMode = false;
   var statusPet = 0;
+  var statusDeadRight = false;
   var connectSel = 0;
   var albumPose = 0;
 
@@ -799,6 +800,7 @@
      Worked on the sprite's own pixel grid (DM20 eggs carry half-dot detail).
      Only the picture on screen changes; no art file is touched. */
   var DM20_SQUASH_SRC = [4, 5, 7, 9, 9, 10, 11, 13, 14, 15];
+  var DM20_SQUASH_SRC_13 = [3, 4, 6, 8, 9, 10, 11, 13, 14, 15];
   var DM20_SQUASH_WIDER = [0, 0, 0, 0, 0, 2, 2, 4, 4, 4];
   var dm20SquashCache = {};
   function isDm20Device() {
@@ -807,7 +809,7 @@
   }
   function isDm20EggId(id) {
     id = String(id || '');
-    return id.indexOf('egg_') === 0 && id.indexOf('egg_v') !== 0;
+    return id.indexOf('egg_') === 0;
   }
   function dm20EggSquashCanvas(id, scale) {
     var key = id + ':' + scale;
@@ -836,32 +838,44 @@
         dst[di] = px[si]; dst[di + 1] = px[si + 1]; dst[di + 2] = px[si + 2]; dst[di + 3] = px[si + 3];
       }
     }
-    // top of the tall egg, in dots (normally row 4; Dracomon eggs row 3)
-    var top = rows, r, c;
-    for (r = 0; r < rows && top === rows; r++) for (c = 0; c < cols; c++) if (filled(r, c)) { top = r; break; }
+    // v305: measure BOTH top and bottom of the tall egg (standard 12-dot eggs: 4..15;
+    // Dracomon 13-dot eggs: 3..15) and map head-to-tail so bottom outline (row 15) is
+    // never lost and widened rows stay strictly clamped inside [0, cols - 1].
+    var top = rows, bot = -1, r, c;
+    for (r = 0; r < rows; r++) {
+      for (c = 0; c < cols; c++) {
+        if (filled(r, c)) {
+          if (r < top) top = r;
+          if (r > bot) bot = r;
+        }
+      }
+    }
+    if (top >= rows || bot < 0) return null;
     var topDot = Math.floor(top / (2 * unit));
-    var shift = Math.min(0, topDot - 4);
+    var botDot = Math.floor(bot / (2 * unit));
     for (var i = 0; i < 20; i++) {
-      var dDot = 6 + Math.floor(i / 2);
-      var sDot = DM20_SQUASH_SRC[dDot - 6] + shift;
+      var idx = Math.floor(i / 2);
+      var sDot;
+      if (topDot === 4 && botDot === 15) sDot = DM20_SQUASH_SRC[idx];
+      else if (topDot === 3 && botDot === 15) sDot = DM20_SQUASH_SRC_13[idx];
+      else sDot = Math.round(topDot + (idx / 9) * (botDot - topDot));
       var sr = sDot * 2 * unit + (i % 2) * unit;
       var dr = (12 + i) * unit;
       if (sr < 0 || sr >= rows || dr >= rows) continue;
       var la = -1, ra = -1;
       for (c = 0; c < cols; c++) {
-        var any = false;
-        for (var u = 0; u < unit; u++) if (filled(sr, c)) any = true;
-        if (any) { if (la < 0) la = c; ra = c; }
+        if (filled(sr, c)) { if (la < 0) la = c; ra = c; }
       }
       if (la < 0) continue;
-      var ex = DM20_SQUASH_WIDER[dDot - 6] * 2 * unit;
-      var lb = la - Math.ceil(ex / 2), rb = ra + Math.floor(ex / 2);
-      var wa = ra - la + 1, wb = rb - lb + 1;
+      var ex = DM20_SQUASH_WIDER[idx] * 2 * unit;
+      var lb = Math.max(0, la - Math.ceil(ex / 2));
+      var rb = Math.min(cols - 1, ra + Math.floor(ex / 2));
+      var wa = ra - la + 1, wb = Math.max(1, rb - lb + 1);
       for (c = lb; c <= rb; c++) {
         var sc;
         if (c === lb) sc = la;
         else if (c === rb) sc = ra;
-        else sc = la + Math.round((c - lb) * (wa - 1) / (wb - 1));
+        else sc = la + Math.round((c - lb) * (wa - 1) / Math.max(1, wb - 1));
         copyCell(sr, sc, dr, c);
       }
     }
@@ -1833,14 +1847,15 @@
   }
 
   function walkUpdate() {
-    // v304: DM20 64-dot dual-room model — each pet owns a full 32-dot room
-    // (left room 0..31 -> local x in [0..16]; right room 32..63 -> local x in [0..16]).
-    // Both view camera sits at world 16..47 (shifted left by pCols*8 when poop is present).
+    // v305: DM20 two-pet walking bounds shift left cleanly with poop columns so
+    // the right pet never walks under poop (x1 + 16 <= leftPile) and at 3-4 poops
+    // both pets stay visible side-by-side inside 0..15 (left 0..7, right 8..15).
     if (typeof dm20Both === 'function' && dm20Both()) {
       if (view !== 'play' || poseFx.name || eatAnim.on || flushAnim.on) return;
       var E2 = window.Engine;
       var p0 = E2.dm20Pet(state, 0), p1 = E2.dm20Pet(state, 1);
-      var stepDual = function (w, p, restX, otherAsleep) {
+      var pColsW = poopCols();
+      var stepDual = function (w, p, lo, hi, restX, otherAsleep) {
         if (!p || p.dead || p.sleeping || p.injured || isEggId(p.mon)) {
           w.x = restX;
           w.dir = -1;
@@ -1853,13 +1868,27 @@
         if (w.pose === 'eat1') { w.pose = null; return; }
         if ((animTick() % 2) === 0 && Math.random() < 0.16) { w.pose = 'eat1'; return; }
         w.pose = null;
-        if (w.x > 0 && w.x < 16 && Math.random() < 0.14) w.dir = -w.dir;
+        if (w.x < lo) { w.x = lo; w.dir = 1; }
+        else if (w.x > hi) { w.x = hi; w.dir = -1; }
+        if (hi <= lo) { w.x = lo; w.dir = -1; return; }
+        if (w.x > lo && w.x < hi && Math.random() < 0.14) w.dir = -w.dir;
         w.x += w.dir;
-        if (w.x <= 0) { w.x = 0; w.dir = 1; }
-        else if (w.x >= 16) { w.x = 16; w.dir = -1; }
+        if (w.x <= lo) { w.x = lo; w.dir = 1; }
+        else if (w.x >= hi) { w.x = hi; w.dir = -1; }
       };
-      stepDual(walkDual[0], p0, 16, !!(p1 && p1.sleeping));
-      stepDual(walkDual[1], p1, 0, !!(p0 && p0.sleeping));
+      if (pColsW === 0) {
+        stepDual(walkDual[0], p0, -8, 0, 0, !!(p1 && p1.sleeping));
+        stepDual(walkDual[1], p1, 16, 24, 16, !!(p0 && p0.sleeping));
+      } else if (pColsW === 1) {
+        // 1-2 poops at 24..31: left pet walks [-12..-8], right pet walks [max(4, x0+16)..8] (never enters 24..31)
+        stepDual(walkDual[0], p0, -12, -8, -8, !!(p1 && p1.sleeping));
+        var rLo1 = Math.min(8, Math.max(4, walkDual[0].x + 16));
+        stepDual(walkDual[1], p1, rLo1, 8, 8, !!(p0 && p0.sleeping));
+      } else {
+        // 3-4 poops at 16..31: left pet in [-10..-8] (visible 0..7), right pet in [8..10] (visible 8..15, clipped <16)
+        stepDual(walkDual[0], p0, -10, -8, -8, !!(p1 && p1.sleeping));
+        stepDual(walkDual[1], p1, 8, 10, 8, !!(p0 && p0.sleeping));
+      }
       return;
     }
     // v96: on the 1997 bricks a call only lights the icon and beeps; the
@@ -2127,6 +2156,10 @@
     return dm20DualOn() && view === 'play' && !!state.secondEggUnlocked &&
       state.activeView === 'right' && window.Engine.dm20SecondSlotFree(state);
   }
+  // v305: Distinguish the right-hand dead grave from an empty "? EGG" slot.
+  function dm20RightGraveShown() {
+    return dm20EggSlotShown() && !!(state && state.slots && state.slots[1] && state.slots[1].dead);
+  }
   // v303: On DM20 idle left view after Rookie unlock (before 2nd pet hatches),
   // show half of the "?" egg peeking in from the right edge (x = 24..31).
   function dm20PeekEggShown() {
@@ -2327,38 +2360,54 @@
       }
       return true;
     }
-    // v304: Official DM20 64-dot dual-room model (left room 0..31, right room 32..63;
-    // Both viewport camera at world 16..47, shifted left by pCols*8 when poop is present
-    // and strictly clipped to x < leftPile so pets never overlap each other or the poop).
+    // v305: DM20 two-pet layout shifted left cleanly by poop columns:
+    // - 0 poop (leftPile=32): p0 in [-8..0], p1 in [16..24]
+    // - 1-2 poops (leftPile=24): p0 in [-12..-8], p1 in [max(4, x0+16)..8] (x1+16 <= 24, never under poop)
+    // - 3-4 poops (leftPile=16): p0 in [-10..-8] clipped to [0..8), p1 in [8..10] clipped to [8..16)
+    //   so both pets remain visible side-by-side with zero pet-on-pet overlap and zero poop overlap.
     var wd = (typeof walkDual !== 'undefined' && walkDual) ? walkDual : null;
     var poopN = (typeof poopCount === 'function') ? poopCount() : (state.poop || 0);
     var pCols = Math.ceil(poopN / 2);
-    var shift = pCols * 8;
-    var leftPile = FW - shift;
+    var leftPile = FW - pCols * 8;
     var x1 = dm20MonCol(16);
-    var x0 = x1 - 16;
+    var x0 = Math.max(-8, Math.min(0, x1 - 16));
     var flip0 = false, flip1 = false;
     var refuseFlip = !!(poseActive && poseFx.name === 'refuse');
     var p0Walk = !!(wd && !p0.sleeping && !p0.injured && !isEggId(p0.mon) && !poseActive && !flushAnim.on);
     var p1Walk = !!(wd && !p1.sleeping && !p1.injured && !isEggId(p1.mon) && !poseActive && !flushAnim.on);
-    if (p0Walk) {
-      x0 = Math.max(0, Math.min(16, wd[0].x)) - 16 - shift;
-      flip0 = wd[0].dir > 0;
-    } else if (refuseFlip) {
-      flip0 = hop;
-    }
-    if (p1Walk) {
-      x1 = 16 + Math.max(0, Math.min(16, wd[1].x)) - shift;
-      flip1 = wd[1].dir > 0;
-    } else if (refuseFlip) {
-      flip1 = hop;
+    if (pCols === 0) {
+      if (p0Walk) { x0 = Math.max(-8, Math.min(0, wd[0].x)); flip0 = wd[0].dir > 0; }
+      else { x0 = 0; flip0 = refuseFlip ? hop : false; }
+      if (p1Walk) { x1 = Math.max(16, Math.min(24, wd[1].x)); flip1 = wd[1].dir > 0; }
+      else { x1 = 16; flip1 = refuseFlip ? hop : false; }
+    } else if (pCols === 1) {
+      if (p0Walk) { x0 = Math.max(-12, Math.min(-8, wd[0].x)); flip0 = wd[0].dir > 0; }
+      else { x0 = -8; flip0 = refuseFlip ? hop : false; }
+      var rLo = Math.min(8, Math.max(4, x0 + 16));
+      if (p1Walk) { x1 = Math.max(rLo, Math.min(8, wd[1].x)); flip1 = wd[1].dir > 0; }
+      else { x1 = 8; flip1 = refuseFlip ? hop : false; }
+    } else {
+      if (p0Walk) { x0 = Math.max(-10, Math.min(-8, wd[0].x)); flip0 = wd[0].dir > 0; }
+      else { x0 = -8; flip0 = refuseFlip ? hop : false; }
+      if (p1Walk) { x1 = Math.max(8, Math.min(10, wd[1].x)); flip1 = wd[1].dir > 0; }
+      else { x1 = 8; flip1 = refuseFlip ? hop : false; }
     }
     var clipW = (pCols > 0 ? leftPile : FW) * DOT;
     if (typeof ctx !== 'undefined' && ctx && ctx.save && ctx.clip) {
-      ctx.save(); ctx.beginPath(); ctx.rect(fx(0), fy(0), clipW, FH * DOT); ctx.clip();
-      blitMon(p0.mon, fx(x0), fy(0), MON, fr0, flip0);
-      blitMon(p1.mon, fx(x1), fy(0), MON, fr1, flip1);
-      ctx.restore();
+      if (pCols >= 2) {
+        // Strict side-by-side clip inside 0..15: p0 occupies 0..7, p1 occupies 8..15
+        ctx.save(); ctx.beginPath(); ctx.rect(fx(0), fy(0), 8 * DOT, FH * DOT); ctx.clip();
+        blitMon(p0.mon, fx(x0), fy(0), MON, fr0, flip0);
+        ctx.restore();
+        ctx.save(); ctx.beginPath(); ctx.rect(fx(8), fy(0), 8 * DOT, FH * DOT); ctx.clip();
+        blitMon(p1.mon, fx(x1), fy(0), MON, fr1, flip1);
+        ctx.restore();
+      } else {
+        ctx.save(); ctx.beginPath(); ctx.rect(fx(0), fy(0), clipW, FH * DOT); ctx.clip();
+        blitMon(p0.mon, fx(x0), fy(0), MON, fr0, flip0);
+        blitMon(p1.mon, fx(x1), fy(0), MON, fr1, flip1);
+        ctx.restore();
+      }
     } else {
       blitMon(p0.mon, fx(x0), fy(0), MON, fr0, flip0);
       blitMon(p1.mon, fx(x1), fy(0), MON, fr1, flip1);
@@ -2366,8 +2415,14 @@
     var bl = E.dm20BlanketMode(state);
     if (bl === 'shared') drawDm20Blanket(0, 32);
     else if (bl === 'individual') {
-      if (p0.sleeping && !p0.lights && x0 + 16 > 0) drawDm20Blanket(Math.max(0, x0), Math.min(leftPile, x0 + 16) - Math.max(0, x0));
-      if (p1.sleeping && !p1.lights && x1 < leftPile) drawDm20Blanket(Math.max(0, x1), Math.min(leftPile, x1 + 16) - Math.max(0, x1));
+      if (p0.sleeping && !p0.lights) {
+        var b0L = Math.max(0, x0), b0R = Math.min(pCols >= 2 ? 8 : leftPile, x0 + 16);
+        if (b0R > b0L) drawDm20Blanket(b0L, b0R - b0L);
+      }
+      if (p1.sleeping && !p1.lights) {
+        var b1L = Math.max(pCols >= 2 ? 8 : 0, x1), b1R = Math.min(leftPile, x1 + 16);
+        if (b1R > b1L) drawDm20Blanket(b1L, b1R - b1L);
+      }
     }
     // v302: blinking Ver.20th horned skull (skull97_v2) for each injured pet in dual view.
     // 0 poop -> p0 at 8..15, p1 at 24..31; 1-2 poops -> p0 at 0..7, p1 at 16..23;
@@ -2562,7 +2617,16 @@
     lcdBg();
     if (!state) return;
     var I = items();
-    var s = window.Engine.status(state);
+    var targetSt = state;
+    if (statusDeadRight && state.slots && state.slots[1] && state.slots[1].dead) {
+      targetSt = (window.Dm20Slots && window.Dm20Slots.petView)
+        ? window.Dm20Slots.petView(state, 1)
+        : Object.assign({}, state, state.slots[1]);
+    }
+    var s = window.Engine.status(targetSt);
+    if (s && dm20Jp() && (statusDeadRight || state.dead)) {
+      s = Object.assign({}, s, { weight: 0, mon: targetSt.mon });
+    }
     var pages = statusPages();
     var page = pages[statusPage] || pages[0];
     // v230 (Eric t340u): the Japanese Ver.20th pages, dot for dot from his
@@ -2706,11 +2770,12 @@
         }
       } else if (op.k === 'item' || op.k === 'hearts') {
         // Official DMC v1-v5 colours: version-specific baby1 pet icon, red-needle scale, red/blue hearts.
-        if (op.k === 'item' && op.name === 'pet' && dm20Jp() && state && state.mon) {
+        if (op.k === 'item' && op.name === 'pet' && dm20Jp() && state && (s.mon || state.mon)) {
+          var statusMon = s.mon || state.mon;
           // v250 (Eric t364u): Botamon on the name page stands on the ground,
           // its ink bottom on row 15 as in its idle on the main screen (v249
           // aligned the ink to the top, so it looked as if it floated).
-          if (page === 'name') { blitStatusSpriteDots(state.mon, 0, 0, null, state.mon === 'botamon'); continue; }
+          if (page === 'name') { blitStatusSpriteDots(statusMon, 0, 0, null, statusMon === 'botamon'); continue; }
           // v251 (Eric t363u + answer): the age page uses the original
           // coloured status Botamon (the v248 expression), minus only the
           // two cells at column 0 and column 7 on row 4.
@@ -4760,26 +4825,59 @@
         dm20Scroll.on = false;
         drawPlay();
       } else {
-        // v304: keep LCD backdrop & dot grid fixed; only pan foreground pixels
-        // in 16 discrete 2-dot steps (~40 ms/step, 640 ms total) with zero ghosting.
-        var stepIdx = Math.min(15, Math.max(1, Math.floor((scEl / scDur) * 16)));
-        var shDots = stepIdx * 2;
+        // v305: real DM20 hardware C-scroll keeps LCD backdrop & grid stationary and
+        // pans the shared world cleanly without duplicating pets or the "?" egg:
+        // - 1 pet (left <-> right ? egg/grave): single 16-dot pan (egg slides x=24 <-> x=8).
+        // - 2 pets (left -> both -> right): single 16-dot pan across the 64-dot dual world.
+        // - 2 pets wrap (right -> left): 32-dot wrap pan.
+        var EScroll = window.Engine;
+        var hasTwoSc = !!(EScroll && EScroll.dm20HasTwo && EScroll.dm20HasTwo(state));
+        var fv = dm20Scroll.fromView, tv = dm20Scroll.toView;
         var savedView = state.activeView;
         lcdBg();
         ctx.save();
         ctx.beginPath(); ctx.rect(fx(0), fy(0), FW * DOT, FH * DOT); ctx.clip();
         suppressLcdBg = true;
         try {
-          state.activeView = dm20Scroll.fromView;
-          if (window.Engine && window.Engine.dm20ApplyView) window.Engine.dm20ApplyView(state);
-          ctx.save(); ctx.translate(-shDots * DOT, 0); drawPlay(); ctx.restore();
-          state.activeView = dm20Scroll.toView;
-          if (window.Engine && window.Engine.dm20ApplyView) window.Engine.dm20ApplyView(state);
-          ctx.save(); ctx.translate((FW - shDots) * DOT, 0); drawPlay(); ctx.restore();
+          if (!hasTwoSc && ((fv === 'left' && tv === 'right') || (fv === 'right' && tv === 'left'))) {
+            // Single-world 16-dot pan: pet 0 sits at walk.x, single "?" egg / grave sits at x=24.
+            // cam pans 0 -> 16 (left->right) or 16 -> 0 (right->left) in 8 discrete 2-dot steps.
+            var step8 = Math.min(7, Math.max(1, Math.floor((scEl / scDur) * 8)));
+            var cam = (fv === 'left') ? (step8 * 2) : (16 - step8 * 2);
+            var p0s = EScroll && EScroll.dm20Pet ? EScroll.dm20Pet(state, 0) : state;
+            var s1s = state.slots && state.slots[1];
+            var p0Col = (p0s && p0s.sleeping) ? 8 : Math.min(walk.x, walkMaxX(), 8);
+            var p0Fr = p0s ? dm20PetFrame(p0s) : idleFrame();
+            var p0Flip = (!p0s || (!p0s.sleeping && !p0s.injured)) ? (walk.dir > 0) : false;
+            if (p0s && p0s.mon) blitMon(p0s.mon, fx(p0Col - cam), fy(0), MON, p0Fr, p0Flip);
+            if (s1s && s1s.dead) blitItem('grave', fx(24 - cam), fy(0), ITEM);
+            else drawDm20QuestionEgg(24 - cam);
+            drawPoop();
+          } else if (hasTwoSc && ((fv === 'left' && tv === 'both') || (fv === 'both' && tv === 'right'))) {
+            // 64-dot dual-room 16-dot pan: cam 0 -> 16 (left->both) or 16 -> 32 (both->right).
+            // Left pet sits in left room (world x0w in [8..16]), right pet in right room (world x1w in [32..40]).
+            var step8b = Math.min(7, Math.max(1, Math.floor((scEl / scDur) * 8)));
+            var camB = (fv === 'left' ? 0 : 16) + step8b * 2;
+            var dp0 = EScroll.dm20Pet(state, 0), dp1 = EScroll.dm20Pet(state, 1);
+            var x0w = Math.max(8, Math.min(16, 16 + (walkDual[0] ? walkDual[0].x : 0)));
+            var x1w = Math.max(32, Math.min(40, 16 + (walkDual[1] ? walkDual[1].x : 16)));
+            if (dp0 && dp0.mon) blitMon(dp0.mon, fx(x0w - camB), fy(0), MON, dm20PetFrame(dp0, 0), !dp0.sleeping && !dp0.injured && walkDual[0].dir > 0);
+            if (dp1 && dp1.mon) blitMon(dp1.mon, fx(x1w - camB), fy(0), MON, dm20PetFrame(dp1, 1), !dp1.sleeping && !dp1.injured && walkDual[1].dir > 0);
+            drawPoop();
+          } else {
+            var stepIdx = Math.min(15, Math.max(1, Math.floor((scEl / scDur) * 16)));
+            var shDots = stepIdx * 2;
+            state.activeView = fv;
+            if (EScroll && EScroll.dm20ApplyView) EScroll.dm20ApplyView(state);
+            ctx.save(); ctx.translate(-shDots * DOT, 0); drawPlay(); ctx.restore();
+            state.activeView = tv;
+            if (EScroll && EScroll.dm20ApplyView) EScroll.dm20ApplyView(state);
+            ctx.save(); ctx.translate((FW - shDots) * DOT, 0); drawPlay(); ctx.restore();
+          }
         } finally {
           suppressLcdBg = false;
           state.activeView = savedView;
-          if (window.Engine && window.Engine.dm20ApplyView) window.Engine.dm20ApplyView(state);
+          if (EScroll && EScroll.dm20ApplyView) EScroll.dm20ApplyView(state);
           ctx.restore();
         }
       }
@@ -4950,7 +5048,7 @@
     if (isBrickHome && state && state.dead && !(typeof dm20EggSlotShown === 'function' && dm20EggSlotShown())) {
       view = 'grave'; sel = -1; eatAnim.on = false; return;
     }
-    if (typeof dm20DualOn === 'function' && dm20DualOn()) { window.Engine.dm20ApplyView(state); statusPet = 0; }
+    if (typeof dm20DualOn === 'function' && dm20DualOn()) { window.Engine.dm20ApplyView(state); statusPet = 0; statusDeadRight = false; }
     view = 'play';
     sel = -1;
     eatAnim.on = false;
@@ -5086,7 +5184,8 @@
     if (!state) return;
     statusPage = 0;
     statusPet = 0;
-    if (dm20DualOn()) window.Engine.dm20ApplyView(state);
+    statusDeadRight = !!(typeof dm20RightGraveShown === 'function' && dm20RightGraveShown());
+    if (dm20DualOn() && !statusDeadRight) window.Engine.dm20ApplyView(state);
     view = 'status';
   }
 
@@ -5986,6 +6085,15 @@
     }
     if (view === 'grave') return;
     if (!state || view !== 'play') return;
+    // v305: DM20 right-slot grave behaves like a DM20 grave:
+    // B with no icon -> clock; STATUS (dead pet, 0g) & ALBUM allowed; other icons disabled.
+    if (typeof dm20RightGraveShown === 'function' && dm20RightGraveShown()) {
+      if (sel < 0) { view = 'clock'; return; }
+      var rgId = selectable()[sel];
+      if (rgId === 'STATUS') openStatus();
+      else if (rgId === 'ALBUM') openDm20Album();
+      return;
+    }
     if (sel < 0 && dm20EggSlotShown()) { openSecondEggPicker(); return; }
     if (sel < 0) { view = 'clock'; return; }
     var id = selectable()[sel];
@@ -6013,8 +6121,8 @@
       return true;
     }
     if (view !== 'grave' && !(state && state.dead)) return false;
-    // 1997 ROM (0x0CEF): only A+C on the grave. DMC / DM20 use A+B.
-    if ((keyA && keyC) || (keyA && keyB && !is1997Brick())) {
+    // 1997 ROM (0x0CEF): only A+C on the grave. DMC / DM20 use A+B only (A+C stays mute).
+    if ((keyA && keyC && is1997Brick()) || (keyA && keyB && !is1997Brick())) {
       hideAllOverlays();
       fillEggGrid();
       showOverlay('overlay-egg', true);
@@ -6044,7 +6152,8 @@
     var fam = currentDevice() && currentDevice().family;
     if (fam !== 'dm1997' && fam !== 'dm20') return false;
     if (view === 'clock' || isClockSetView()) return false;
-    if (view === 'grave' || view === 'dying' || state.dead) return false;
+    if (view === 'dying') return false;
+    if (is1997Brick() && (view === 'grave' || state.dead)) return false;
     if (!(keyA && keyC)) return false;
     toggleSound();
     chordAt = Date.now();

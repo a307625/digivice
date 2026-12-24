@@ -535,7 +535,8 @@ console.log('13) DM20 A/B/C parity with 1997 (icons, status A, A+C mute, grave, 
   m.ctx.view = 'clock';
   ok(!m.api.muteCombo(), 'DM20 clock: A+C does not mute (reserved for SET)');
   m.ctx.view = 'grave'; m.ctx.state.dead = true;
-  ok(!m.api.muteCombo(), 'DM20 grave: A+C does not mute (reserved for new egg)');
+  ok(!m.api.eggCombo(), 'DM20 grave: A+C does not open egg picker (DM20 uses A+B only)');
+  ok(m.api.muteCombo(), 'DM20 grave: A+C stays sound mute toggle');
   // Single-dead DM20 grave: A cycles icons, B with sel < 0 opens clock, care/battle disabled, STATUS/LIGHT/FLUSH/ALBUM usable
   const g = makeWorld('dm20');
   g.ctx.view = 'grave'; g.ctx.state.dead = true; g.ctx.sel = -1;
