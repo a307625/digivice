@@ -1575,14 +1575,20 @@
   function finishDm20Tag() {
     if (H.train.done) return;
     // v223 Phase 2B: two pets on screen → both get effort / strength / weight.
+    var hits = H.train.hits || 0;
     var r = (H.train.both && root.Engine.dm20TagTrainBoth)
-      ? root.Engine.dm20TagTrainBoth(H.state, H.train.hits || 0)
-      : root.Engine.finishDm20TagTraining(H.state, H.train.hits || 0);
+      ? root.Engine.dm20TagTrainBoth(H.state, hits)
+      : root.Engine.finishDm20TagTraining(H.state, hits);
     H.train.done = true;
     H.train.doneAt = Date.now();
     H.train.success = !!(r && r.success);
     persist();
-    scheduleTrainResultPose(H.train.success, DM20_TAG_RESULT_MS, (H.EMO97_BEAT_MS || 500) * (H.EMO97_BEATS || 8));
+    // v307 (Ver.20th hardware l4e71eTssFE 01:02-01:06 & 01:26-01:30): after the
+    // X VS Y scoreboard, no loser angry animation plays; the winning Digimon
+    // (attacker when hits >= 3, defender when hits < 3) stands solo at center
+    // (x=8) and plays the 8-beat happy + top-right sun97 celebration.
+    var winnerMon = (hits >= 3) ? (H.train.shooter || H.state.mon) : (H.train.guard || H.state.mon);
+    scheduleTrainResultPose(true, DM20_TAG_RESULT_MS, (H.EMO97_BEAT_MS || 500) * (H.EMO97_BEATS || 8), winnerMon);
   }
 
   function stopTagMeter() {

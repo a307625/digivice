@@ -69,21 +69,22 @@
     trainGen += 1;
     return trainGen;
   }
-  function scheduleTrainResultPose(success, delay, poseMs) {
+  function scheduleTrainResultPose(success, delay, poseMs, soloMon) {
     var gen = trainGen;
     var ok = !!success;
     var ms = poseMs;
+    var solo = soloMon || null;
     setTimeout(function () {
       if (gen !== trainGen) return;
       if (view !== 'train') return;
       view = 'play';
-      playPose(ok ? 'happy' : 'angry', ms, 'train');
+      playPose(ok ? 'happy' : 'angry', ms, 'train', solo);
     }, delay);
   }
   var charge = { on: false };
   var evoFx = { t: 0, from: '', to: '' };
   var battleFx = { t: 0, foe: '', result: '', active: false };
-  var poseFx = { name: null, until: 0, extra: null };
+  var poseFx = { name: null, until: 0, extra: null, soloMon: null };
   var poopSeen = null;
   var eatAnim = { on: false, t: 0, kind: 'meat', refused: false };
   var flushAnim = { on: false, t: 0, n: 0, off: 0 };
@@ -573,8 +574,8 @@
     } catch (e) {}
   }
 
-  function playPose(name, ms, extra) {
-    poseFx = { name: name, until: performance.now() + (ms || 1000), extra: extra || null, started: performance.now() };
+  function playPose(name, ms, extra, soloMon) {
+    poseFx = { name: name, until: performance.now() + (ms || 1000), extra: extra || null, started: performance.now(), soloMon: soloMon || null };
   }
 
   // Beat number (0..) of the running pose, counted from poseFx.started.
@@ -2400,6 +2401,16 @@
         blitMon(eatPet.mon, fx(8), fy(0), MON, eatFr1, true);
         if (food && food.food) blitItem(food.food, fx(food.xDots), fy(food.yDots), ITEM, false);
       }
+      return true;
+    }
+    // v307 (Ver.20th Tag Training hardware l4e71eTssFE 01:02-01:06 & 01:26-01:30):
+    // winner celebrates solo at center (x=8) with top-right sun97 for 8 beats
+    // (even beats: happy + sun97; odd beats: idle0), poop hidden until done.
+    if (poseActive && poseFx.soloMon) {
+      var soloBeat = poseBeatNow();
+      var soloOn = soloBeat < EMO97_BEATS && (soloBeat % 2) === 0;
+      blitMon(poseFx.soloMon, fx(8), fy(0), MON, soloOn ? 'happy' : 'idle0', false);
+      if (soloOn) blitGlyph97('sun97', SUN97_COL, 0);
       return true;
     }
     // v306: DM20 two-pet viewport shifted left cleanly by poop columns:
@@ -4931,6 +4942,23 @@
             if (dp1 && dp1.mon) blitMon(dp1.mon, fx(x1w - camB), fy(0), MON, dm20PetFrame(dp1, 1), !dp1.sleeping && !dp1.injured && walkDual[1].dir > 0);
             ctx.restore();
             drawPoop();
+          } else if (hasTwoSc && fv === 'right' && tv === 'left') {
+            // v307: Dual-pet wraparound (right -> left) matches left->both->right:
+            // keep the shared poop wall fixed on the right and pan only the pet area [0, leftPileWrap).
+            var leftPileWrap = FW - poopCols() * 8;
+            var wrapU = Math.min(0.99, Math.max(0.06, scEl / scDur));
+            var wp0 = EScroll.dm20Pet(state, 0), wp1 = EScroll.dm20Pet(state, 1);
+            var p1Base = (wp1 && wp1.sleeping) ? dm20MonCol(8) : dm20MonCol(walk.x);
+            var p0Base = (wp0 && wp0.sleeping) ? dm20MonCol(8) : dm20MonCol(walk.x);
+            var xOut = p1Base - Math.round((wrapU * (p1Base + 16)) / 2) * 2;
+            var xIn = leftPileWrap - Math.round((wrapU * (leftPileWrap - p0Base)) / 2) * 2;
+            var wFlip1 = !!(wp1 && !wp1.sleeping && !wp1.injured && walk.dir > 0);
+            var wFlip0 = !!(wp0 && !wp0.sleeping && !wp0.injured && walk.dir > 0);
+            ctx.save(); ctx.beginPath(); ctx.rect(fx(0), fy(0), leftPileWrap * DOT, FH * DOT); ctx.clip();
+            if (wp1 && wp1.mon) blitMon(wp1.mon, fx(xOut), fy(0), MON, dm20PetFrame(wp1, 1), wFlip1);
+            if (wp0 && wp0.mon) blitMon(wp0.mon, fx(xIn), fy(0), MON, dm20PetFrame(wp0, 0), wFlip0);
+            ctx.restore();
+            drawPoop();
           } else {
             var stepIdx = Math.min(15, Math.max(1, Math.floor((scEl / scDur) * 16)));
             var shDots = stepIdx * 2;
@@ -6637,7 +6665,7 @@
     // happy / angry / heal_more poses: flush and heal cheers, the training end, ...
     if (poseFx.name && now < poseFx.until &&
         (poseFx.name === 'happy' || poseFx.name === 'angry' || poseFx.name === 'heal_more')) {
-      poseFx = { name: null, until: 0, extra: null };
+      poseFx = { name: null, until: 0, extra: null, soloMon: null };
       goMain97();
       return true;
     }
@@ -7016,6 +7044,7 @@
       poseFx.name = null;
       poseFx.until = 0;
       poseFx.extra = null;
+      poseFx.soloMon = null;
     }
     if (!lastAnimAt) lastAnimAt = now;
     if (now - lastAnimAt >= ANIM_MS) {
