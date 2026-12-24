@@ -38,7 +38,7 @@ for (let m = 1; m <= 4; m++) {
 
 // 2. Tag training standoff -> shot -> result & 2v2 battle wiring
 check(dm20UiSrc.includes("H.train.phase = 'shot'"), 'Dm20UI tag training enters shot phase');
-check(dm20UiSrc.includes("H.train.phase = 'after'"), 'Dm20UI tag training enters Ver.1 after pose');
+check(!dm20UiSrc.includes("H.train.phase = 'after'"), 'Dm20UI tag training skips inter-round after pose and goes straight to next round / X VS Y');
 check(dm20UiSrc.includes("H.battleFx.tag && H.battleFx.partner"), 'Dm20UI battle draws player tag partner');
 check(dm20UiSrc.includes("H.battleFx.tag && H.battleFx.foePartner"), 'Dm20UI battle draws foe tag partner');
 check(!/function drawDm20Tag\(\)[\s\S]{0,1200}drawNumber/.test(dm20UiSrc), 'drawDm20Tag does not call drawNumber');

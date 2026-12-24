@@ -163,8 +163,14 @@
       }
       // Off
       if (state.sleeping) {
-        // Official: Off does nothing to sleep while already sleeping.
-        // Do not force the lamp back on or off here.
+        if (state.lights) {
+          // Bedtime auto-sleep with lights still on (calling to be tucked in):
+          // turn the lamp off, resolve the lights-out call, and put on the blanket.
+          setLights(state, false);
+          state.napUntil = 0;
+          return { ok: true, lights: false, sleeping: true, nap: false };
+        }
+        // Official: Off does nothing to sleep while already tucked in (sleeping && !lights).
         return { ok: true, lights: state.lights, noop: true };
       }
       setLights(state, false);

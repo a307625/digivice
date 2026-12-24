@@ -1375,8 +1375,11 @@
   function setLights(state, on) {
     if (!state) return { lights: true };
     state.lights = !!on;
-    // Turning the lamp off clears a pending lights-left-on call (1997 / DMC).
-    if (!state.lights) state.callLightsAt = null;
+    // Turning the lamp off clears and resolves a pending lights-left-on call (1997 / DMC / DM20).
+    if (!state.lights) {
+      state.callLightsAt = null;
+      state.lightsCallResolved = true;
+    }
     return { lights: state.lights };
   }
 
@@ -1893,11 +1896,11 @@
     o.both = true;
     return o;
   }
-  /* Shared blanket: both asleep and no poop on the glass. */
+  /* Shared blanket: both tucked in (sleeping && !lights) and no poop on the glass. */
   function dm20BlanketMode(state) {
-    if (!isDm20Dual(state)) return (state && state.sleeping) ? 'individual' : 'none';
+    if (!isDm20Dual(state)) return (state && state.sleeping && !state.lights) ? 'individual' : 'none';
     var a = DS.slot(state, 0), b = DS.slot(state, 1);
-    var sa = slotAlive(a) && a.sleeping, sb = slotAlive(b) && b.sleeping;
+    var sa = slotAlive(a) && a.sleeping && !a.lights, sb = slotAlive(b) && b.sleeping && !b.lights;
     if (sa && sb && !(state.poop > 0)) return 'shared';
     if (sa || sb) return 'individual';
     return 'none';

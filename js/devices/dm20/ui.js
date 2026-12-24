@@ -1582,7 +1582,7 @@
     H.train.doneAt = Date.now();
     H.train.success = !!(r && r.success);
     persist();
-    scheduleTrainResultPose(H.train.success, DM20_TAG_RESULT_MS, 1500);
+    scheduleTrainResultPose(H.train.success, DM20_TAG_RESULT_MS, (H.EMO97_BEAT_MS || 500) * (H.EMO97_BEATS || 8));
   }
 
   function stopTagMeter() {
@@ -1763,9 +1763,9 @@
         H.train.phase = 'standoff';
         H.train.phaseAt = nowT;
       } else if (H.train.phase === 'shot' && elapsedT >= dm20TagAttackMs(!!H.train.lastHit)) {
-        H.train.phase = 'after';
-        H.train.phaseAt = nowT;
-      } else if (H.train.phase === 'after' && elapsedT >= DM20_TAG_AFTER_MS) {
+        // Real JP Ver.20th hardware (l4e71eTssFE 00:44-01:29): no per-round happy/angry
+        // reaction between rounds; advance directly to next round pan, then X VS Y scoreboard
+        // after round 5 followed by the final win/loss reaction.
         H.train.shot = (H.train.shot || 0) + 1;
         if (H.train.shot >= 5) finishDm20Tag();
         else { H.train.phase = 'intro'; H.train.phaseAt = nowT; }
