@@ -391,8 +391,8 @@
       // Hardware: Digimon on the right facing left. Ready shows the 8x8 "!"
       // at x=8 (rightmost ink 2 dots from the pet). Mash replaces it with the
       // 6-dot stacked bar at x=8 (bottom-right 4 dots from the pet).
-      // Hardware mash / "!" hold: Digimon stays on idle1, no bob.
-      blitMon(H.state.mon, fx(16), fy(0), H.MON, 'idle1', false);
+      // Hardware: ready "!" shows attack pose; mash ('go') returns to idle1, no bob.
+      blitMon(H.state.mon, fx(16), fy(0), H.MON, H.train.phase === 'ready' ? 'attack' : 'idle1', false);
       if (H.train.phase === 'ready') drawBang(fx(8), fy(0));
       else drawPowerBar(fx(8), H.train.presses, 13);
       return;
