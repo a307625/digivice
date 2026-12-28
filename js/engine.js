@@ -1512,6 +1512,7 @@
       id: state.mon,
       nameZh: m.nameZh || '？',
       nameEn: m.nameEn || '',
+      nameJp: m.nameJp || '',
       stageZh: st.zh || '',
       stageEn: st.en || m.stage || '',
       version: m.version,

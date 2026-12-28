@@ -181,19 +181,33 @@
     scale = scale || 1;
     if (typeof tracking !== 'number') tracking = 1;
     var dx = x, tall = 6;
-    text = String(text || '').toUpperCase();
-    for (var i = 0; i < text.length; i++) {
-      var ch = text.charAt(i);
+    var raw = String(text || '');
+    var K = (root && root.LcdKana && root.LcdKana.GLYPHS) ? root.LcdKana.GLYPHS : null;
+    for (var i = 0; i < raw.length; i++) {
+      var ch = raw.charAt(i);
       if (ch === ' ') { dx += 4 * scale; continue; }
       // Letters and punctuation share the 6-row grid; digits use the
       // device's own 4x7 digit glyphs (v33: digits were silently dropped).
-      var name = ITEMS['letter_' + ch] ? 'letter_' + ch : (ITEMS['digit_' + ch] ? 'digit_' + ch : null);
-      if (!name) continue;
-      if (name.charAt(0) === 'd') tall = 7;
-      blit(ctx, name, dx, y, scale);
-      dx += (ITEMS[name].w + tracking) * scale;
+      var u = ch.toUpperCase();
+      var name = ITEMS['letter_' + u] ? 'letter_' + u : (ITEMS['digit_' + u] ? 'digit_' + u : null);
+      if (name) {
+        if (name.charAt(0) === 'd') tall = 7;
+        blit(ctx, name, dx, y, scale);
+        dx += (ITEMS[name].w + tracking) * scale;
+      } else if (K && K[ch]) {
+        var kg = K[ch];
+        tall = 7;
+        ctx.fillStyle = '#1a1c16ff';
+        for (var kr = 0; kr < kg.h; kr++) {
+          var krow = kg.rows[kr];
+          for (var kc = 0; kc < kg.w; kc++) {
+            if (krow.charAt(kc) === '1') ctx.fillRect(dx + kc * scale, y + kr * scale, scale, scale);
+          }
+        }
+        dx += (kg.w + tracking) * scale;
+      }
     }
-    if (dx > x) auditText('text', text, x, y, dx - x - Math.max(0, tracking) * scale, tall * scale, scale);
+    if (dx > x) auditText('text', raw, x, y, dx - x - Math.max(0, tracking) * scale, tall * scale, scale);
     return dx - x;
   }
 
@@ -228,44 +242,53 @@
     return total;
   }
 
-  /* Width in LCD dots of a string in the device letter font. */
+  /* Width in LCD dots of a string in the device letter / kana font. */
   function textDots(text, tracking) {
     if (typeof tracking !== 'number') tracking = 1;
-    text = String(text || '').toUpperCase();
+    var raw = String(text || '');
+    var K = (root && root.LcdKana && root.LcdKana.GLYPHS) ? root.LcdKana.GLYPHS : null;
     var w = 0, n = 0;
-    for (var i = 0; i < text.length; i++) {
-      var ch = text.charAt(i);
+    for (var i = 0; i < raw.length; i++) {
+      var ch = raw.charAt(i);
       if (ch === ' ') { w += 4; continue; }
-      var it = ITEMS['letter_' + ch] || ITEMS['digit_' + ch];
-      if (!it) continue;
-      w += it.w + tracking; n++;
+      var u = ch.toUpperCase();
+      var it = ITEMS['letter_' + u] || ITEMS['digit_' + u];
+      if (it) { w += it.w + tracking; n++; }
+      else if (K && K[ch]) { w += K[ch].w + tracking; n++; }
     }
     return n ? w - tracking : Math.max(0, w);
   }
 
-  /* v33: fit text to a field WITHOUT changing the dot size. If the string is
-     wider than maxDots it scrolls sideways one dot at a time inside the field
-     (the way the real units scroll long names), holding at each end. */
-  var SCROLL_HOLD_MS = 900, SCROLL_STEP_MS = 160;
+  /* v33 + v312: fit text to a field WITHOUT changing the dot size. If the
+     string is wider than maxDots it holds cleanly at the start (including at
+     nowMs=0 for unselected labels), then scrolls smoothly left with seamless
+     wrap-around after an 8-dot gap (no abrupt jump back). */
+  var SCROLL_HOLD_MS = 800, SCROLL_STEP_MS = 125, SCROLL_GAP_DOTS = 8;
   function drawTextFit(ctx, text, x, y, scale, maxDots, tracking, nowMs) {
     scale = scale || 1;
     if (typeof tracking !== 'number') tracking = 1;
     var w = textDots(text, tracking);
     if (w <= maxDots) return drawText(ctx, text, x, y, scale, tracking);
-    var over = w - maxDots;
+    var span = w + SCROLL_GAP_DOTS;
     var t = (typeof nowMs === 'number') ? nowMs :
       ((typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now());
-    var period = SCROLL_HOLD_MS * 2 + over * SCROLL_STEP_MS;
+    var period = SCROLL_HOLD_MS + span * SCROLL_STEP_MS;
     var ph = ((t % period) + period) % period;
-    var off = ph < SCROLL_HOLD_MS ? 0 : Math.min(over, Math.floor((ph - SCROLL_HOLD_MS) / SCROLL_STEP_MS));
+    var off = ph < SCROLL_HOLD_MS ? 0 : Math.floor((ph - SCROLL_HOLD_MS) / SCROLL_STEP_MS);
     ctx.save();
     ctx.beginPath();
     ctx.rect(x, y, maxDots * scale, 7 * scale);
     ctx.clip();
     auditMute++;
-    try { drawText(ctx, text, x - off * scale, y, scale, tracking); } finally { auditMute--; }
+    try {
+      drawText(ctx, text, x - off * scale, y, scale, tracking);
+      if (off > 0 && span - off < maxDots) {
+        drawText(ctx, text, x + (span - off) * scale, y, scale, tracking);
+      }
+    } finally { auditMute--; }
     ctx.restore();
-    auditText('scroll', text, x, y, maxDots * scale, (/[0-9]/.test(String(text)) ? 7 : 6) * scale, scale);
+    var isTall = /[0-9]/.test(String(text)) || /[^\x00-\x7f]/.test(String(text));
+    auditText('scroll', text, x, y, maxDots * scale, (isTall ? 7 : 6) * scale, scale);
     return maxDots * scale;
   }
 

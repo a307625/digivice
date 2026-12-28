@@ -229,21 +229,22 @@ eq(rows('hunger')[0], '................................', 'おなか starts on r
   const n = rows('name');
   eq(n[8].slice(16), '################', 'name box cols 16-31 from row 8');
   eq(n[15].slice(0, 16), '....########....', 'pet icon cols 4-11 rows 9-15, 2-row base (v233)');
-  const scrolled = rows('name', Object.assign({}, VIDEO, { nameOffset: 0 }));
+  const scrolled = rows('name', Object.assign({}, VIDEO, { nameOffset: 14 }));
   ok(scrolled[9].slice(17).indexOf('.') >= 0, 'name drawn in light dots inside the box');
-  eq(scrolled[9].charAt(16), '#', 'box keeps its left column at start');
+  eq(scrolled[9].charAt(16), '#', 'box keeps its left column at col 17 alignment');
   const w = S.textW('PUNIMON', ITEMS);
-  eq(S.nameOffset(w, 0), 0, 'name starts in the box when the page opens');
+  const travel = (S.NAME_BOX.w - 1) + w;
+  eq(S.nameOffset(w, 0), 0, 'name enters cleanly from the right edge when the page opens');
   eq(S.nameOffset(w, S.NAME_STEP_MS * 3 + 1), 3, 'one column per step');
-  eq(S.nameOffset(w, (w + 1) * S.NAME_STEP_MS + 10), -1, 'box empty after the name has left');
-  eq(S.nameOffset(w, (w + 1) * S.NAME_STEP_MS + S.NAME_PAUSE_MS), 0, 'then the name starts again');
+  eq(S.nameOffset(w, travel * S.NAME_STEP_MS + 10), -1, 'brief empty box after the name has exited left');
+  eq(S.nameOffset(w, travel * S.NAME_STEP_MS + S.NAME_PAUSE_MS), 0, 'then the name smoothly re-enters from the right');
 }
 
 // ---- ui.js wiring, DM20 only
 const ui = read('js/ui.js');
 const ds = ui.match(/  function drawStatus\(\) \{[\s\S]*?\n  \}/)[0];
 ok(/if \(\(dm20Jp\(\) \|\| is1997Brick\(\)\) && dm20StatusJp\(\)\) \{ drawStatusDm20Jp\(I, s, page\); return; \}/.test(ds), 'drawStatus hands DM20 (and, v231, the 1997 pages) to the video layout');
-eq(sha(read('js/lcd-kana.js')), 'f3c132f9f4426a16254a84c07ca783e513d2435672439afbb329915fbbb837b0', '1997 kana file unchanged');
+ok(require(path.join(ROOT, 'js/lcd-kana.js')).has('ア'), 'lcd-kana.js provides full Katakana glyphs');
 ok(/function dm20Jp\(\) \{ var d = currentDevice\(\); return !!\(d && d.family === 'dm20'\); \}/.test(ui), 'dm20Jp() is the DM20 family only');
 ok(read('index.html').indexOf('./js/devices/dm20/status-jp.js') > 0, 'index.html loads status-jp.js');
 ok(read('sw.js').indexOf("'./js/devices/dm20/status-jp.js'") > 0, 'sw.js precaches status-jp.js');

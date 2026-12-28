@@ -81,9 +81,9 @@
 
   var HEART_ROW = 8;      /* heart art has an empty top row: dots on rows 9-15 */
   var NAME_BOX = { col: 16, row: 8, w: 16, h: 8 };
-  var NAME_TEXT = { col: 17, row: 9 };
-  var NAME_STEP_MS = 80;  /* one column per step */
-  var NAME_PAUSE_MS = 3500; /* empty box before the name starts again */
+  var NAME_TEXT = { col: 31, row: 9 }; /* v312: enters cleanly from the right edge of NAME_BOX */
+  var NAME_STEP_MS = 125;   /* 8 Hz: one column per step */
+  var NAME_PAUSE_MS = 500;  /* brief empty-box gap before re-entering from the right */
   var METER_BARS = 14;
 
   /* v231 (Eric t341u): colours sampled from his close-up photos of the real
@@ -234,10 +234,12 @@
     return out;
   }
 
-  /* Columns the name has moved left at time t (ms since the page opened);
-     -1 = the box is empty (pause after the name has left). */
+  /* Columns the name has moved left from the right edge of NAME_BOX at time t
+     (ms since the page opened); -1 = brief empty-box pause before looping. */
   function nameOffset(textW, t) {
-    var travel = Math.max(1, (textW | 0) + 1);
+    var w = Math.max(0, textW | 0);
+    if (!w) return -1;
+    var travel = (NAME_BOX.w - 1) + w;
     var run = travel * NAME_STEP_MS;
     var cyc = run + NAME_PAUSE_MS;
     var p = Math.max(0, t || 0) % cyc;
@@ -282,9 +284,30 @@
     return o;
   }
 
+  function resolveKana(kana) {
+    if (kana && kana.GLYPHS) return kana;
+    if (root && root.LcdKana && root.LcdKana.GLYPHS) return root.LcdKana;
+    return null;
+  }
+
+  /* Resolve one character for the inverted name box (kana 7-row + Latin 6-row + digit 7-row).
+     7-row glyphs use dy=-1 so their baseline aligns with 6-row Latin letters on LCD row 14
+     and stays cleanly inside NAME_BOX (rows 8-15). */
+  function invGlyph(ch, items, kana) {
+    var K = resolveKana(kana);
+    if (K && K.GLYPHS && K.GLYPHS[ch]) {
+      var kg = K.GLYPHS[ch];
+      return { w: kg.w, rows: kg.rows, dy: -1 };
+    }
+    var u = String(ch || '').toUpperCase();
+    var it = items && (items['letter_' + u] || items['digit_' + u]);
+    if (it) return { w: it.w, rows: it.frames.idle0, dy: (it.h > 6 ? -1 : 0) };
+    return null;
+  }
+
   /* 32 x 16 dot grid of a page (tests and the reference sheets). items =
      VpetItems.ITEMS; any non-zero palette index is a lit dot. */
-  function grid(page, d, items) {
+  function grid(page, d, items, kana) {
     var g = [], r, c;
     for (r = 0; r < 16; r++) { g.push([]); for (c = 0; c < 32; c++) g[r].push(0); }
     function set(x, y, v) { if (x >= 0 && x < 32 && y >= 0 && y < 16) g[y][x] = v; }
@@ -316,27 +339,37 @@
       else if (op.k === 'hearts') for (j = 0; j < 4; j++) blit(j < op.filled ? 'heart' : 'heart_empty', op.col + 8 * j, op.row, 1);
       else if (op.k === 'box') for (r = 0; r < op.h; r++) for (c = 0; c < op.w; c++) set(op.col + c, op.row + r, 1);
       else if (op.k === 'invText') {
-        var x = op.col, t = String(op.text).toUpperCase();
+        var K = resolveKana(kana);
+        var x = op.col, t = String(op.text || '');
         for (j = 0; j < t.length; j++) {
           var ch = t.charAt(j);
           if (ch === ' ') { x += 4; continue; }
-          var nm = items['letter_' + ch] ? 'letter_' + ch : (items['digit_' + ch] ? 'digit_' + ch : null);
-          if (!nm) continue;
-          x += blit(nm, x, op.row, 0, [op.clipCol, op.clipW]) + 1;
+          var gl = invGlyph(ch, items, K);
+          if (!gl) continue;
+          for (var yy = 0; yy < gl.rows.length; yy++) {
+            for (var xx = 0; xx < gl.rows[yy].length; xx++) {
+              if (gl.rows[yy].charAt(xx) === '0') continue;
+              var cx = x + xx;
+              if (cx < op.clipCol || cx >= op.clipCol + op.clipW) continue;
+              set(cx, op.row + (gl.dy || 0) + yy, 0);
+            }
+          }
+          x += gl.w + 1;
         }
       }
     }
     return g;
   }
 
-  /* Width of a name in the 6-row LCD letters (1 dot tracking). */
-  function textW(text, items) {
-    var t = String(text || '').toUpperCase(), w = 0, n = 0;
+  /* Width of a name in LCD kana / letter dots (1 dot tracking). */
+  function textW(text, items, kana) {
+    var K = resolveKana(kana);
+    var t = String(text || ''), w = 0, n = 0;
     for (var i = 0; i < t.length; i++) {
       var ch = t.charAt(i);
       if (ch === ' ') { w += 4; continue; }
-      var it = items && (items['letter_' + ch] || items['digit_' + ch]);
-      if (it) { w += it.w + 1; n++; }
+      var gl = invGlyph(ch, items, K);
+      if (gl) { w += gl.w + 1; n++; }
     }
     return n ? w - 1 : 0;
   }
@@ -345,6 +378,7 @@
     PAGES: PAGES, LABELS: LABELS, SAI: SAI, GRAM: GRAM, LETTER_S: LETTER_S, LETTER_T: LETTER_T,
     NAME_BOX: NAME_BOX, NAME_TEXT: NAME_TEXT, NAME_STEP_MS: NAME_STEP_MS, NAME_PAUSE_MS: NAME_PAUSE_MS,
     METER_BARS: METER_BARS, artDots: artDots, meterDots: meterDots, nameOffset: nameOffset,
+    invGlyph: invGlyph,
     ART: ART, PET_BY_VER: PET_BY_VER, COL: COL, colourDots: colourDots, dpFillColor: dpFillColor, numberDots: numberDots, DIGITS: DIGITS, ops: ops, grid: grid, textW: textW
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

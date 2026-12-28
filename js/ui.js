@@ -2856,8 +2856,8 @@
     // (age / weight, hunger, strength, DP, win rate) draw the very same page.
     if ((dm20Jp() || is1997Brick()) && dm20StatusJp()) { drawStatusDm20Jp(I, s, page); return; }
     if (page === 'name') {
-      var nm = (s.nameEn || s.nameZh || '').toString();
-      // One line at the native dot size; long names scroll sideways (v33).
+      var nm = (s.nameJp || s.nameEn || s.nameZh || '').toString();
+      // One line at the native dot size; long names scroll sideways (v33 + v312).
       if (I.drawTextFit) I.drawTextFit(ctx, nm, fx(0), fy(5), ITEM, FW, 1, animNow());
       else I.drawText(ctx, nm, fx(0), fy(5), ITEM);
     } else if (page === 'age') {
@@ -2961,9 +2961,10 @@
   function drawStatusDm20Jp(I, s, page) {
     var S = dm20StatusJp();
     var now = animNow();
-    var nm = String(s.nameEn || s.nameZh || '').toUpperCase();
+    var K = kanaApi();
+    var nm = String(s.nameJp || s.nameEn || s.nameZh || '');
     var key = statusPet + ':' + statusPage + ':' + nm;
-    // The name starts in the box each time the page is opened.
+    // The name starts cleanly from the right edge each time the page is opened.
     if (key !== dm20NameKey || dm20NameLast < 0 || now - dm20NameLast > 400 || now < dm20NameLast) {
       dm20NameT0 = now; dm20NameKey = key;
     }
@@ -2977,7 +2978,7 @@
       pct: Math.round((s.winRate || 0) * 100),
       tagPct: dm20TagPct(),
       hideWinLetter: is1997Brick(),
-      nameOffset: S.nameOffset(S.textW(nm, I.ITEMS), now - dm20NameT0)
+      nameOffset: S.nameOffset(S.textW(nm, I.ITEMS, K), now - dm20NameT0)
     };
     var list = S.ops(page, d);
     for (var i = 0; i < list.length; i++) {
@@ -3025,25 +3026,33 @@
       }
     }
   }
-  // Light letters inside the black name box, clipped to the box columns.
+  // Light letters / katakana inside the black name box, clipped to the box columns.
   function drawDm20InvText(I, op) {
     var items = I.ITEMS || {};
+    var S = dm20StatusJp();
+    var K = kanaApi();
     var x = op.col, t = String(op.text || '');
     ctx.fillStyle = PAPER;
     for (var j = 0; j < t.length; j++) {
       var ch = t.charAt(j);
       if (ch === ' ') { x += 4; continue; }
-      var it = items['letter_' + ch] || items['digit_' + ch];
-      if (!it) continue;
-      var rows = it.frames.idle0;
+      var gl = (S && S.invGlyph) ? S.invGlyph(ch, items, K) : null;
+      if (!gl) {
+        var u = ch.toUpperCase();
+        var it = items['letter_' + u] || items['digit_' + u];
+        if (!it) continue;
+        gl = { w: it.w, rows: it.frames.idle0, dy: (it.h > 6 ? -1 : 0) };
+      }
+      var rows = gl.rows;
+      var dy = gl.dy || 0;
       for (var yy = 0; yy < rows.length; yy++) {
         for (var xx = 0; xx < rows[yy].length; xx++) {
           var cx = x + xx;
           if (rows[yy].charAt(xx) === '0' || cx < op.clipCol || cx >= op.clipCol + op.clipW) continue;
-          ctx.fillRect(fx(cx), fy(op.row + yy), DOT, DOT);
+          ctx.fillRect(fx(cx), fy(op.row + dy + yy), DOT, DOT);
         }
       }
-      x += it.w + 1;
+      x += gl.w + 1;
     }
   }
 
