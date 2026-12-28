@@ -324,19 +324,33 @@ eq(outCols.size, 16, 'outgoing shot steps dot-by-dot across all 16 integer LCD c
   UI.drawBattle(hOut);
   const mo = hOut.calls.filter((c) => c.k === 'mon')[0];
   ok(mo && mo.id === 'greymon' && mo.x > 16 && mo.fr === 'idle1', 'tag swap out: greymon slides backward off screen in idle1');
-  // New partner (garurumon) 8 discrete entry steps from right edge (x=32) to homeX=16
+  // New partner (garurumon, minY=1) 8 discrete entry steps from right edge (x=32) to homeX=16:
+  // v314: airborne steps (2, 4, 6) switch to tall idle0 flushed to LCD row 0 (y = -minY).
   const swapExpected = [
     [30, 0, 'idle0'], [28, 0, 'idle1'],
-    [26, -2, 'idle1'], [24, 0, 'idle1'],
-    [22, -2, 'idle1'], [20, 0, 'idle1'],
-    [18, -2, 'idle1'], [16, 0, 'idle1']
+    [26, -1, 'idle0'], [24, 0, 'idle1'],
+    [22, -1, 'idle0'], [20, 0, 'idle1'],
+    [18, -1, 'idle0'], [16, 0, 'idle1']
   ];
+  const mockTop = (id, fr) => ({ garurumon: 1, greymon: 0, koromon: 6 }[id] ?? 0);
   swapExpected.forEach(([ex, ey, efr], si) => {
-    const hs = host({ battleFx: Object.assign({ ms: t1 + UI.BATTLE_SWAP_OUT_MS + si * UI.BATTLE_SWAP_STEP_MS + 50 }, bfx) });
+    const hs = host({ monTopGapDots: mockTop, battleFx: Object.assign({ ms: t1 + UI.BATTLE_SWAP_OUT_MS + si * UI.BATTLE_SWAP_STEP_MS + 50 }, bfx) });
     UI.drawBattle(hs);
     const mn = hs.calls.filter((c) => c.k === 'mon')[0];
     eq([mn.id, mn.x, mn.y, mn.fr], ['garurumon', ex, ey, efr], 'tag swap in step ' + si + ': (' + ex + ',' + ey + ',' + efr + ')');
   });
+  // Tall Digimon (minY=0) stays at y=0 in idle0 on jump beat; short Digimon (koromon, minY=6) rises to y=-6
+  const bfxShort = Object.assign({}, bfx, { partner: 'koromon' });
+  const hsShort = host({ monTopGapDots: mockTop, battleFx: Object.assign({ ms: t1 + UI.BATTLE_SWAP_OUT_MS + 2 * UI.BATTLE_SWAP_STEP_MS + 50 }, bfxShort) });
+  UI.drawBattle(hsShort);
+  const mnShort = hsShort.calls.filter((c) => c.k === 'mon')[0];
+  eq([mnShort.id, mnShort.x, mnShort.y, mnShort.fr], ['koromon', 26, -6, 'idle0'], 'tag swap jump aligns short Digimon idle0 top flush with row 0 (y=-6)');
+
+  const bfxTall = Object.assign({}, bfx, { partner: 'greymon' });
+  const hsTall = host({ monTopGapDots: mockTop, battleFx: Object.assign({ ms: t1 + UI.BATTLE_SWAP_OUT_MS + 2 * UI.BATTLE_SWAP_STEP_MS + 50 }, bfxTall) });
+  UI.drawBattle(hsTall);
+  const mnTall = hsTall.calls.filter((c) => c.k === 'mon')[0];
+  eq([mnTall.id, mnTall.x, mnTall.y, mnTall.fr], ['greymon', 26, 0, 'idle0'], 'tag swap jump keeps tall Digimon (minY=0) at y=0 in idle0');
 }
 
 // 8h. HP bar styles: Single = 10-box gridded full 32 cols (boxes 1..9 are 2 cols, box 10 is 3 cols, borders 0..31); Tag = smooth 32-col

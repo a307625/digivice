@@ -3757,6 +3757,16 @@
     monInkCache[id + ':' + frame] = hit;
     return hit;
   }
+  // v314: top transparent LCD-dot rows above a monster's visible ink (0..15),
+  // used by DM20 Tag partner swap entry to flush idle0's top to LCD row 0.
+  function monTopGapDots(id, frame) {
+    var b = monInkBox(id, frame || 'idle0');
+    if (b && b.canvas && b.canvas.height > 0) {
+      var dotPx = Math.max(1, Math.round(b.canvas.height / 16));
+      return Math.max(0, Math.min(15, Math.floor(b.y0 / dotPx)));
+    }
+    return 0;
+  }
   function blitResultBotamon97(col) {
     var b = monInkBox(RESULT97_MON, 'idle0');
     // Fallback = built-in Botamon ink (cell cols 4-11, rows 10-15): up 9 rows.
@@ -4945,7 +4955,7 @@
       setBattleFx: function (v) { battleFx = v; },
       setView: function (v) { view = v; },
       setLinkEndPose: function (v) { linkEndPose = v; },
-      fx: fx, fy: fy, blitMon: blitMon, blitItem: blitItem,
+      fx: fx, fy: fy, blitMon: blitMon, blitItem: blitItem, monTopGapDots: monTopGapDots,
       blitShield97: blitShield97, blitResultMon: blitResultMon, blitSun97: blitSun97,
       items: items, animTick: animTick,
       drawBang: drawBang, drawPowerBar: drawPowerBar, drawShot: drawShot,

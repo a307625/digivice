@@ -895,17 +895,39 @@
   var DM20_ATK_WINDUP = [
     [1, -1], [2, -2], [3, -1], [4, 0], [3, 0], [2, 0]
   ];
-  /* 8-step Tag partner entry table: [fwdDotsFromEdge, yDot, frame]. */
+  /* 8-step Tag partner entry table: [fwdDotsFromEdge, jumpTop, frame].
+     v314: airborne beats (indices 2, 4, 6 = 3rd, 5th, 7th steps) switch to
+     tall idle0 and align its top opaque pixel flush with LCD row 0 (y = -minY). */
   var DM20_TAG_SWAP_STEPS = [
-    [2, 0, 'idle0'],
-    [4, 0, 'idle1'],
-    [6, -2, 'idle1'],
-    [8, 0, 'idle1'],
-    [10, -2, 'idle1'],
-    [12, 0, 'idle1'],
-    [14, -2, 'idle1'],
-    [16, 0, 'idle1']
+    [2,  false, 'idle0'],
+    [4,  false, 'idle1'],
+    [6,  true,  'idle0'],
+    [8,  false, 'idle1'],
+    [10, true,  'idle0'],
+    [12, false, 'idle1'],
+    [14, true,  'idle0'],
+    [16, false, 'idle1']
   ];
+
+  function tagSwapJumpY(monId) {
+    if (H.monTopGapDots) {
+      var top = H.monTopGapDots(monId, 'idle0');
+      if (typeof top === 'number' && top >= 0) return top ? -top : 0;
+    }
+    var atlas = root && root.SpriteAtlas;
+    var sp = atlas && atlas.SPRITES && atlas.SPRITES[monId];
+    var rows = sp && sp.frames && sp.frames.idle0;
+    if (rows && rows.length) {
+      var dotRows = Math.max(1, Math.round(rows.length / 16));
+      for (var r = 0; r < rows.length; r++) {
+        if (/[^0]/.test(rows[r])) {
+          var minY = Math.floor(r / dotRows);
+          return minY ? -minY : 0;
+        }
+      }
+    }
+    return 0;
+  }
 
   function turnHasTagSwap(bfx, idx) {
     if (!bfx || !bfx.tag || !bfx.log || idx <= 0 || idx >= bfx.log.length) return false;
@@ -1126,7 +1148,8 @@
     /* Optional Sub-phase 0 (Tag partner swap, 0..1200 ms):
        1) Outgoing teammate slides backward off screen (0..320 ms, idle1).
        2) Incoming partner enters at 2 dots from edge (idle0), +2 (idle1, 4 dots in),
-          then 3 hops of (+2 fwd, -2 up) -> (+2 fwd, 0 down) in idle1 to land at homeX. */
+          then 3 hops switching to tall idle0 flushed to row 0 (y = -minY) and landing
+          in idle1 at y = 0 until reaching homeX. */
     if (hasSwap) {
       if (subMs < DM20_BATTLE_SWAP_MS) {
         if (subMs < DM20_BATTLE_SWAP_OUT_MS) {
@@ -1141,7 +1164,8 @@
           var sw = DM20_TAG_SWAP_STEPS[stepIdx];
           var edgeX = selfAtk ? 32 : -16;
           var fwdDir = -backDir;
-          drawClippedMon(shooter, edgeX + sw[0] * fwdDir, sw[1], sw[2], !selfAtk);
+          var swY = sw[1] ? tagSwapJumpY(shooter) : 0;
+          drawClippedMon(shooter, edgeX + sw[0] * fwdDir, swY, sw[2], !selfAtk);
         }
         return;
       }
