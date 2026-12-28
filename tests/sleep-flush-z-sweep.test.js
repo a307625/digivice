@@ -104,17 +104,21 @@ console.log('3) 1997 empty sleeping flush: slide starts when the wave touches th
   ok(fr[fr.length - 1].zX == null, 'empty flush: Z gone at the end of the sweep');
 }
 
-console.log('4) not flushing / awake / DM20 unchanged');
+console.log('4) not flushing / awake / DM20 2 Hz sleep Z clamped left of poop');
 {
   const env = makeEnv('dm1997');
   env.set({ sleeping: true, injured: false }, { on: false }, 0);
   eq((env.draw()[0] || {}).x, 88, '1997 asleep, no flush: Z at col 22');
   const dm = makeEnv('dm20');
   dm.set({ sleeping: true, injured: false }, { on: true, n: 2, off: 12, trig: 32 }, 0);
-  const z = dm.draw();
-  eq(z.length, 2, 'DM20 draws its two Z');
-  eq(z[0].x, 88, 'DM20 flush: first Z unchanged at col 22');
-  eq(z[1].x, 104, 'DM20 flush: second Z unchanged at col 26');
+  const z0 = dm.draw();
+  eq(z0.length, 1, 'DM20 draws one 2 Hz alternating Z sprite/glyph');
+  eq(z0[0].x, 88, 'DM20 beat 0 (no poopCols in stub): Z at col 22');
+  eq(z0[0].y, 0, 'DM20 even beat: high Z (row 0)');
+  dm.set({ sleeping: true, injured: false }, { on: false }, 1);
+  const z1 = dm.draw();
+  eq(z1.length, 1, 'DM20 beat 1 draws alternating Z');
+  eq(z1[0].y, 4, 'DM20 odd beat: low Z (row 1)');
 }
 
 console.log('\n' + passed + ' passed, ' + failed + ' failed');

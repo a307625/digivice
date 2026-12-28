@@ -626,6 +626,23 @@
     return eggCell && !(US.getExact && US.getExact(fam, id, frameName));
   }
 
+  function bytesEqual(a, b) {
+    if (!a || !b || a.length !== b.length) return false;
+    for (var i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+    return true;
+  }
+
+  function shiftCanvasDown(src, dy) {
+    if (!src || !dy || typeof document === 'undefined') return src;
+    var out = document.createElement('canvas');
+    out.width = src.width;
+    out.height = src.height;
+    var o = out.getContext('2d');
+    o.imageSmoothingEnabled = false;
+    o.drawImage(src, 0, dy);
+    return out;
+  }
+
   function spriteCanvas(id, frameName, scale, flip) {
     scale = scale || 1;
     var key = ((currentDevice() && currentDevice().family) || '') + ':' + id + ':' + (frameName || 'idle0') + ':' + scale + ':' + (flip ? 1 : 0);
@@ -654,11 +671,34 @@
         !framesEqual(sp.frames.eat0, sp.frames.idle0)) {
       fr = 'idle0';
     }
+    // v309: when angry or refuse is identical to idle0 (e.g. whamon, Color-extra
+    // 2-frame mons), fall back to a distinct official action/hurt/idle1 cell so
+    // 2 Hz angry/refuse poses visibly animate instead of freezing on idle0.
+    if (frameName === 'angry' && sp.frames.idle0 && framesEqual(sp.frames[fr], sp.frames.idle0)) {
+      if (sp.frames.attack && !framesEqual(sp.frames.attack, sp.frames.idle0)) fr = 'attack';
+      else if (sp.frames.idle1 && !framesEqual(sp.frames.idle1, sp.frames.idle0)) fr = 'idle1';
+    } else if (frameName === 'refuse' && sp.frames.idle0 && framesEqual(sp.frames[fr], sp.frames.idle0)) {
+      if (sp.frames.hurt && !framesEqual(sp.frames.hurt, sp.frames.idle0)) fr = 'hurt';
+      else if (sp.frames.idle1 && !framesEqual(sp.frames.idle1, sp.frames.idle0)) fr = 'idle1';
+    }
     var shiftSleep = false;
+    var shiftBob = false;
     if (frameName === 'sleep1' && sp.frames.sleep0 &&
         (!sp.frames.sleep1 || framesEqual(sp.frames.sleep1, sp.frames.sleep0))) {
       fr = 'sleep0';
       shiftSleep = true;
+    }
+    // v309: when sick falls back to or equals hurt, bob by 1 LCD dot so the
+    // 2 Hz hurt/sick injured loop visibly pulses instead of sitting static.
+    if (frameName === 'sick' && sp.frames.hurt &&
+        (!sp.frames.sick || framesEqual(sp.frames.sick, sp.frames.hurt))) {
+      fr = 'hurt';
+      shiftBob = true;
+    }
+    // v309: for playable 2-frame sprites where sleep0 === idle0, settle sleep0
+    // down 1 LCD dot so sleep0/sleep1 visibly breathe vs standing idle0.
+    if (frameName === 'sleep0' && sp.frames.idle0 && framesEqual(sp.frames[fr], sp.frames.idle0)) {
+      shiftBob = true;
     }
     // v35: a user PNG (assets/user-sprites/<family>/<id>_<frame>.png) for the
     // requested frame, else for the resolved frame, replaces the built-in one
@@ -668,9 +708,36 @@
     var US = window.UserSprites;
     if (US) {
       var famU = (currentDevice() && currentDevice().family) || 'dm1997';
+      var uFrame = frameName || 'idle0';
+      var uShift = false;
+      if (US.get && !keepOfficialEggCell(US, famU, id, sp, uFrame)) {
+        var uCur = US.get(famU, id, uFrame);
+        var uIdle = US.get(famU, id, 'idle0');
+        var uHurt = US.get(famU, id, 'hurt');
+        if (uFrame === 'angry' && uCur && uIdle && bytesEqual(uCur.data, uIdle.data)) {
+          var uAtk = US.get(famU, id, 'attack');
+          var uI1 = US.get(famU, id, 'idle1');
+          if (uAtk && !bytesEqual(uAtk.data, uIdle.data)) uFrame = 'attack';
+          else if (uI1 && !bytesEqual(uI1.data, uIdle.data)) uFrame = 'idle1';
+        } else if (uFrame === 'refuse' && uCur && uIdle && bytesEqual(uCur.data, uIdle.data)) {
+          var uI1r = US.get(famU, id, 'idle1');
+          if (uHurt && !bytesEqual(uHurt.data, uIdle.data)) uFrame = 'hurt';
+          else if (uI1r && !bytesEqual(uI1r.data, uIdle.data)) uFrame = 'idle1';
+        } else if (uFrame === 'sick' && uCur && uHurt && bytesEqual(uCur.data, uHurt.data)) {
+          uShift = true;
+        } else if (uFrame === 'sleep1') {
+          var uSl0 = US.get(famU, id, 'sleep0');
+          if (uCur && uSl0 && bytesEqual(uCur.data, uSl0.data)) uShift = true;
+        }
+      }
       var userC = keepOfficialEggCell(US, famU, id, sp, frameName) ? null :
-        US.canvasFor(famU, id, frameName || 'idle0', sp.w * scale, sp.h * scale, flip);
-      if (userC) { if (isDigitamaEggSprite(id)) snapDm20EggDots(userC); cache[key] = userC; return userC; }
+        US.canvasFor(famU, id, uFrame, sp.w * scale, sp.h * scale, flip);
+      if (userC) {
+        if (uShift) userC = shiftCanvasDown(userC, Math.max(1, Math.round(userC.height / 16)));
+        if (isDigitamaEggSprite(id)) snapDm20EggDots(userC);
+        cache[key] = userC;
+        return userC;
+      }
     }
     var img = atlas.renderToImageData(sp, fr, 1);
     var w = sp.w, h = sp.h;
@@ -684,7 +751,9 @@
       o.scale(-1, 1);
     }
     // Official sleep1 is a 1-px shift of sleep0 when only one sleep cell exists.
+    var dotShiftPx = Math.max(1, Math.round(out.height / 16));
     if (shiftSleep) o.drawImage(img, 0, 1 * scale, out.width, out.height);
+    else if (shiftBob) o.drawImage(img, 0, dotShiftPx, out.width, out.height);
     else o.drawImage(img, 0, 0, out.width, out.height);
     if (isDigitamaEggSprite(id)) snapDm20EggDots(out);
     cache[key] = out;
@@ -791,6 +860,39 @@
       if (sq) c = sq;
     }
     if (c) ctx.drawImage(c, Math.round(x), Math.round(y));
+  }
+
+  // v309: measure trailing transparent LCD-dot rows at the bottom of a sprite
+  // canvas so album/profile previews (koromon, coelamon, aegisdramon, dianamon)
+  // sit flush on the bottom row without touching official PNG/pack files.
+  function spriteBottomGapDots(c) {
+    if (!c || !c.getContext) return 0;
+    if (typeof c._botGapDots === 'number') return c._botGapDots;
+    var w = c.width, h = c.height;
+    var dotPx = Math.max(1, Math.round(h / 16));
+    var gapDots = 0;
+    try {
+      var data = c.getContext('2d').getImageData(0, 0, w, h).data;
+      var lastY = -1;
+      for (var y = h - 1; y >= 0; y--) {
+        for (var x = 0; x < w; x++) {
+          if (data[(y * w + x) * 4 + 3] >= 20) { lastY = y; break; }
+        }
+        if (lastY >= 0) break;
+      }
+      if (lastY >= 0 && lastY < h - 1) {
+        gapDots = Math.floor((h - 1 - lastY) / dotPx);
+      }
+    } catch (e) { gapDots = 0; }
+    c._botGapDots = gapDots;
+    return gapDots;
+  }
+
+  function blitMonBottomAligned(id, x, y, scale, frameName, flip) {
+    var c = spriteCanvas(id, frameName, scale || MON, flip);
+    if (!c) return;
+    var dy = spriteBottomGapDots(c) * DOT;
+    ctx.drawImage(c, Math.round(x), Math.round(y + dy));
   }
 
   /* DM20 egg hatch = the 1997 egg hatch (Eric pt352u: "1997 general is
@@ -1762,6 +1864,28 @@
     ctx.fillStyle = 'rgba(70, 80, 55, 0.18)';
     ctx.fillRect(0, LCD_H - 3, LCD_W, 3);
   }
+  function drawDm20SleepZAt(col, maxRightCol) {
+    var I = items();
+    var big = (animTick() % 2) === 0;
+    var zGlyph = big ? 'sleepZ97_b' : 'sleepZ97_a';
+    var rightLim = (typeof maxRightCol === 'number') ? maxRightCol : FW;
+    if (rightLim < 8) return;
+    var zCol = Math.max(0, Math.min(col, rightLim - 8));
+    var hasClip = !!(ctx && ctx.save && ctx.beginPath && ctx.rect && ctx.clip && ctx.restore);
+    if (hasClip) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(fx(0), fy(0), rightLim * DOT, FH * DOT);
+      ctx.clip();
+    }
+    if (typeof glyph97 === 'function' && glyph97(zGlyph)) {
+      blitItem(zGlyph, fx(zCol), fy(0), ITEM);
+    } else if (I && I.drawText) {
+      I.drawText(ctx, 'Z', fx(zCol), fy(big ? 0 : 1), ITEM);
+    }
+    if (hasClip) ctx.restore();
+  }
+
   function drawSleepZ() {
     if (!state || !state.sleeping || state.injured) return;
     var fam = currentDevice().family;
@@ -1780,15 +1904,31 @@
       // 1997: official DMC navy-blue sleep Z sprites (535/536) alternating at 2 Hz.
       var big = (animTick() % 2) === 0;
       var zGlyph = big ? 'sleepZ97_b' : 'sleepZ97_a';
-      if (glyph97(zGlyph)) blitItem(zGlyph, mx + 14 * DOT, fy(0), ITEM);
+      if (typeof glyph97 === 'function' && glyph97(zGlyph)) blitItem(zGlyph, mx + 14 * DOT, fy(0), ITEM);
       else I.drawText(ctx, 'Z', mx + 14 * DOT, fy(big ? 0 : 1), ITEM);
       return;
     }
-    // DM20: "A big Z will appear over the Digimon's head" (WTW / Humulos Z's).
-    // v228: the sleeper (and its Z) stays left of the piles.
-    mx = fx(dm20MonCol(Math.floor((FW - 16) / 2)));
-    I.drawText(ctx, 'Z', mx + 14 * DOT, fy(0), ITEM);
-    I.drawText(ctx, 'Z', mx + 18 * DOT, fy(2), ITEM); // cols 26-30: inside the 32-dot LCD
+    // v309 (DM20 single-pet): official 2 Hz alternating sleep Z (sleepZ97_a / sleepZ97_b)
+    // positioned beside the sleeper and strictly clamped left of any poop piles.
+    var pColsZ = (typeof poopCols === 'function') ? poopCols() : 0;
+    var leftPileZ = FW - pColsZ * 8;
+    var monColZ = dm20MonCol(Math.floor((FW - 16) / 2));
+    var zColDm = Math.max(0, Math.min(monColZ + 14, leftPileZ - 8));
+    var bigDm = (animTick() % 2) === 0;
+    var zGlyphDm = bigDm ? 'sleepZ97_b' : 'sleepZ97_a';
+    var hasClipDm = !!(ctx && ctx.save && ctx.beginPath && ctx.rect && ctx.clip && ctx.restore);
+    if (hasClipDm) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(fx(0), fy(0), leftPileZ * DOT, FH * DOT);
+      ctx.clip();
+    }
+    if (typeof glyph97 === 'function' && glyph97(zGlyphDm)) {
+      blitItem(zGlyphDm, fx(zColDm), fy(0), ITEM);
+    } else {
+      I.drawText(ctx, 'Z', fx(zColDm), fy(bigDm ? 0 : 1), ITEM);
+    }
+    if (hasClipDm) ctx.restore();
   }
 
   function poopCount() {
@@ -2502,7 +2642,24 @@
       }
     }
     drawPoop();
-    drawSleepZ();
+    // v309: DM20 dual-pet 2 Hz sleep Z placed per sleeping pet inside [0, leftPile),
+    // never overlapping poop or the other pet.
+    if (!dualEmoPose && typeof drawDm20SleepZAt === 'function') {
+      if (bl === 'shared') {
+        if (p0 && !p0.dead && p0.sleeping && !p0.injured) drawDm20SleepZAt(8, 16);
+        if (p1 && !p1.dead && p1.sleeping && !p1.injured) drawDm20SleepZAt(24, leftPile);
+      } else {
+        if (p0 && !p0.dead && p0.sleeping && !p0.injured && x0 + 16 > 0) {
+          var p0RightLim = Math.min(leftPile, Math.max(8, x1));
+          drawDm20SleepZAt(x0 + 8, p0RightLim);
+        }
+        if (p1 && !p1.dead && p1.sleeping && !p1.injured && x1 + 16 > 0) {
+          var p1LeftMin = Math.max(0, x1);
+          var p1ZCol = Math.max(p1LeftMin, Math.min(x1 + 8, leftPile - 8));
+          drawDm20SleepZAt(p1ZCol, leftPile);
+        }
+      }
+    }
     return true;
   }
 
@@ -3004,7 +3161,7 @@
       if (!state) return;
       var poses = ['idle0', 'eat0', 'sleep0', 'happy'];
       var fr = poses[albumPose % poses.length];
-      blitMon(state.mon, fx(8), fy(0), MON, fr, false);
+      blitMonBottomAligned(state.mon, fx(8), fy(0), MON, fr, false);
       return;
     }
     menuList(I, ['DIGIMON', 'RECORD', 'TAMER', 'COPYMON'], albumSel);
@@ -6305,7 +6462,7 @@
       var list = dm20AlbumList();
       if (!list.length) { if (K) K.drawKana(ctx, 'なし', fx(10), fy(4), ITEM); else I.drawText(ctx, 'NONE', fx(4), fy(5), ITEM); return; }
       if (dm20AlbumSel >= list.length) dm20AlbumSel = 0;
-      blitMon(list[dm20AlbumSel], fx(8), fy(0), MON, 'idle0', false);
+      blitMonBottomAligned(list[dm20AlbumSel], fx(8), fy(0), MON, 'idle0', false);
       // Index (1-based) top-left, species count bottom-left.
       I.drawNumber(ctx, dm20AlbumSel + 1, fx(0), fy(0), ITEM, 0);
       I.drawNumber(ctx, list.length, fx(0), fy(9), ITEM, 0);
@@ -6319,7 +6476,7 @@
       }
       var cm = state.copymon && state.copymon[dm20CopySel];
       I.drawNumber(ctx, dm20CopySel + 1, fx(0), fy(0), ITEM, 0);
-      if (cm && cm.mon) blitMon(cm.mon, fx(12), fy(0), MON, 'idle0', false);
+      if (cm && cm.mon) blitMonBottomAligned(cm.mon, fx(12), fy(0), MON, 'idle0', false);
       else if (K) K.drawKana(ctx, 'なし', fx(12), fy(4), ITEM);
       else I.drawText(ctx, 'NONE', fx(8), fy(5), ITEM);
       return;
