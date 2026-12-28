@@ -2050,8 +2050,14 @@
         else if (w.x >= hi) { w.x = hi; w.dir = -1; }
       };
       if (pColsW === 0) {
-        stepDual(walkDual[0], p0, -8, 0, 0, !!(p1 && p1.sleeping));
-        stepDual(walkDual[1], p1, 16, 24, 16, !!(p0 && p0.sleeping));
+        if (p1 && p1.injured && !(p0 && p0.injured)) {
+          // Only p1 is injured (p1 at 8..23, skull at 24..31): keep healthy p0 left of x=8.
+          stepDual(walkDual[0], p0, -16, -8, -8, !!(p1 && p1.sleeping));
+          stepDual(walkDual[1], p1, 8, 8, 8, !!(p0 && p0.sleeping));
+        } else {
+          stepDual(walkDual[0], p0, -8, 0, 0, !!(p1 && p1.sleeping));
+          stepDual(walkDual[1], p1, 16, 24, 16, !!(p0 && p0.sleeping));
+        }
       } else if (pColsW === 1) {
         // 1-2 poops at 24..31: viewport shifted -8; p0 in [-16..-8], p1 in [max(0, x0+16)..8] (x1+16 <= 24)
         stepDual(walkDual[0], p0, -16, -8, -8, !!(p1 && p1.sleeping));
@@ -2570,29 +2576,64 @@
     var flip0 = false, flip1 = false;
     var refuseFlip = !!(poseActive && poseFx.name === 'refuse');
     var dualEmoPose = !!(poseActive && (poseFx.name === 'happy' || poseFx.name === 'angry' || poseFx.name === 'heal_more'));
+    var p0Inj = !!(p0 && !p0.dead && p0.injured);
+    var p1Inj = !!(p1 && !p1.dead && p1.injured);
+    var bothInj = p0Inj && p1Inj;
     var p0Walk = !!(wd && !p0.sleeping && !p0.injured && !isEggId(p0.mon) && !poseActive && !flushAnim.on);
     var p1Walk = !!(wd && !p1.sleeping && !p1.injured && !isEggId(p1.mon) && !poseActive && !flushAnim.on);
     if (dualEmoPose) {
       x0 = -4; flip0 = (poseFx.name === 'happy');
       x1 = 20; flip1 = false;
     } else if (pCols === 0) {
-      if (p0Walk) { x0 = Math.max(-8, Math.min(0, wd[0].x)); flip0 = wd[0].dir > 0; }
-      else { x0 = 0; flip0 = refuseFlip ? hop : false; }
-      if (p1Walk) { x1 = Math.max(16, Math.min(24, wd[1].x)); flip1 = wd[1].dir > 0; }
-      else { x1 = 16; flip1 = refuseFlip ? hop : false; }
+      if (bothInj) {
+        // v310: 0 poop + both injured -> 12+8+12 framing (p0 at -4..11, p1 at 20..31,
+        // both skulls stacked in center 12..19) so skulls never overlap either Digimon.
+        x0 = -4; flip0 = refuseFlip ? hop : false;
+        x1 = 20; flip1 = refuseFlip ? hop : false;
+      } else if (p0Inj) {
+        // 0 poop + only p0 injured -> p0 at -8..7, sk0 at 8..15, p1 walks 16..24.
+        x0 = -8; flip0 = refuseFlip ? hop : false;
+        if (p1Walk) { x1 = Math.max(16, Math.min(24, wd[1].x)); flip1 = wd[1].dir > 0; }
+        else { x1 = 16; flip1 = refuseFlip ? hop : false; }
+      } else if (p1Inj) {
+        // 0 poop + only p1 injured -> p0 walks -16..-8 (visible 0..7), p1 at 8..23, sk1 at 24..31.
+        if (p0Walk) { x0 = Math.max(-16, Math.min(-8, wd[0].x)); flip0 = wd[0].dir > 0; }
+        else { x0 = -8; flip0 = refuseFlip ? hop : false; }
+        x1 = 8; flip1 = refuseFlip ? hop : false;
+      } else {
+        if (p0Walk) { x0 = Math.max(-8, Math.min(0, wd[0].x)); flip0 = wd[0].dir > 0; }
+        else { x0 = 0; flip0 = refuseFlip ? hop : false; }
+        if (p1Walk) { x1 = Math.max(16, Math.min(24, wd[1].x)); flip1 = wd[1].dir > 0; }
+        else { x1 = 16; flip1 = refuseFlip ? hop : false; }
+      }
     } else if (pCols === 1) {
-      if (p0Walk) { x0 = Math.max(-16, Math.min(-8, wd[0].x)); flip0 = wd[0].dir > 0; }
-      else { x0 = -8; flip0 = refuseFlip ? hop : false; }
-      var rLo = Math.min(8, Math.max(0, x0 + 16));
-      if (p1Walk) { x1 = Math.max(rLo, Math.min(8, wd[1].x)); flip1 = wd[1].dir > 0; }
-      else { x1 = (p1 && p1.injured && !p0.injured) ? 0 : 8; flip1 = refuseFlip ? hop : false; }
-      if (p1 && p1.injured && !p0.injured) x0 = -16;
+      if (bothInj || p1Inj) {
+        // 1-2 poops (24..31) + p1/both injured -> p1 at 0..15, skull(s) at 16..23, p0 off-screen left.
+        x0 = -16; flip0 = refuseFlip ? hop : false;
+        x1 = 0; flip1 = refuseFlip ? hop : false;
+      } else if (p0Inj) {
+        // 1-2 poops (24..31) + only p0 injured -> p0 at 0..15, sk0 at 16..23, p1 off-screen left.
+        x0 = 0; flip0 = refuseFlip ? hop : false;
+        x1 = -16; flip1 = refuseFlip ? hop : false;
+      } else {
+        if (p0Walk) { x0 = Math.max(-16, Math.min(-8, wd[0].x)); flip0 = wd[0].dir > 0; }
+        else { x0 = -8; flip0 = refuseFlip ? hop : false; }
+        var rLo = Math.min(8, Math.max(0, x0 + 16));
+        if (p1Walk) { x1 = Math.max(rLo, Math.min(8, wd[1].x)); flip1 = wd[1].dir > 0; }
+        else { x1 = 8; flip1 = refuseFlip ? hop : false; }
+      }
     } else {
-      if (p1Walk) { x1 = Math.max(-8, Math.min(0, wd[1].x)); flip1 = wd[1].dir > 0; }
-      else { x1 = (p1 && p1.injured) ? -8 : 0; flip1 = refuseFlip ? hop : false; }
-      var lHi = Math.min(-16, x1 - 16);
-      if (p0Walk) { x0 = Math.max(-24, Math.min(lHi, wd[0].x)); flip0 = wd[0].dir > 0; }
-      else { x0 = lHi; flip0 = refuseFlip ? hop : false; }
+      if (p0Inj && !p1Inj) {
+        // 3-4 poops (16..31) + only p0 injured -> p0 at -8..7, sk0 at 8..15, p1 off-screen left.
+        x0 = -8; flip0 = refuseFlip ? hop : false;
+        x1 = -24; flip1 = refuseFlip ? hop : false;
+      } else {
+        if (p1Walk) { x1 = Math.max(-8, Math.min(0, wd[1].x)); flip1 = wd[1].dir > 0; }
+        else { x1 = (p1Inj || bothInj) ? -8 : 0; flip1 = refuseFlip ? hop : false; }
+        var lHi = Math.min(-16, x1 - 16);
+        if (p0Walk) { x0 = Math.max(-24, Math.min(lHi, wd[0].x)); flip0 = wd[0].dir > 0; }
+        else { x0 = lHi; flip0 = refuseFlip ? hop : false; }
+      }
     }
     var clipW = (dualEmoPose ? FW : (pCols > 0 ? leftPile : FW)) * DOT;
     if (typeof ctx !== 'undefined' && ctx && ctx.save && ctx.clip) {
@@ -2616,15 +2657,20 @@
         if (b1R > b1L) drawDm20Blanket(b1L, b1R - b1L);
       }
     }
-    // v302 + v306: blinking Ver.20th horned skull (skull97_v2) for each injured pet in dual view.
-    // 0 poop -> p0 at 8..15, p1 at 24..31; 1-2 poops -> p0 at 0..7, p1 at 16..23;
-    // 3-4 poops -> visible pet (p1 at -8..7) skull at 8..15, clear of both pet and 16..31 poop wall.
+    // v302 + v310: blinking Ver.20th horned skull (skull97_v2) for injured pets in dual view.
+    // Skulls sit strictly outside every visible Digimon and left of poop (< leftPile):
+    // - Both injured: stacked pair (y=0 & y=8) at col 12 (0 poop), col 16 (1-2 poops), col 8 (3-4 poops).
+    // - Only p0 injured: col 8 (0 poop), col 16 (1-2 poops), col 8 (3-4 poops).
+    // - Only p1 injured: col 24 (0 poop), col 16 (1-2 poops), col 8 (3-4 poops).
     if (!isHealingMore() && !isRefusePose() && !dualEmoPose && !flushAnim.on && (animTick() % 2) === 0) {
-      if (p0 && !p0.dead && p0.injured && pCols < 2) {
-        var sk0 = pCols === 0 ? 8 : 0;
-        if (x0 + 16 > 0) blitGlyph97('skull97', sk0, 0);
-      }
-      if (p1 && !p1.dead && p1.injured) {
+      if (bothInj) {
+        var skBoth = pCols === 0 ? 12 : (pCols === 1 ? 16 : 8);
+        blitGlyph97('skull97', skBoth, 0);
+        blitGlyph97('skull97', skBoth, 8);
+      } else if (p0Inj) {
+        var sk0 = pCols === 0 ? 8 : (pCols === 1 ? 16 : 8);
+        blitGlyph97('skull97', sk0, 0);
+      } else if (p1Inj) {
         var sk1 = pCols === 0 ? 24 : (pCols === 1 ? 16 : 8);
         blitGlyph97('skull97', sk1, 0);
       }
