@@ -106,11 +106,11 @@ console.log('1/9) Poop and calls: the Digimon keeps walking, left of the piles')
   const m = w.mon(w.draw());
   eq([m.c, m.r], [3, 0], 'calling: drawn at its walk spot, no centring, no 1-dot hop');
   eq(m.flip, true, 'calling: faces its walk direction');
-  // DM20 unchanged
+  // DM20 matches real Ver.20th hardware: calling lights CALL only, grounded walk continues (no hop)
   const d = world({ family: 'dm20' }); d.calling = true; d.sb.walk = { x: 3, dir: 1 }; d.tick = 1;
   const dm = d.mon(d.draw());
-  eq([dm.c, dm.r], [8, -1], 'DM20 keeps the centred attention hop');
-  const before2 = d.sb.walk.x; d.api.walkUpdate(); eq(d.sb.walk.x, before2, 'DM20 call still stops the walk');
+  eq([dm.c, dm.r], [3, 0], 'DM20 calling stays grounded at its walk spot (no attention hop)');
+  const before2 = d.sb.walk.x; d.api.walkUpdate(); ok(d.sb.walk.x !== before2, 'DM20 call does not stop the walk');
 }
 
 console.log('2) Injury skull: DMC dark skull, top right, blinking');
@@ -131,13 +131,16 @@ console.log('2) Injury skull: DMC dark skull, top right, blinking');
   eq(w.G.skull97.pal[1], '#101042ff', 'skull colours are DMC sprite 543 (dark navy)');
   w.sb.state.poop = 3; w.tick = 0; log = w.draw();
   eq(w.mon(log).c, 0, 'injured with 3 piles: kept left of the piles');
-  const d = world({ family: 'dm20' }); d.sb.state.injured = true; d.tick = 1;
+  const d = world({ family: 'dm20' }); d.sb.state.injured = true; d.tick = 0;
   const dl = d.draw();
-  eq(d.items(dl, 'skull').length, 1, 'DM20 keeps its own skull');
+  eq(d.items(dl, 'skull97').length, 1, 'DM20 draws blinking Ver.20th skull97 on even tick');
+  d.tick = 1;
+  eq(d.items(d.draw(), 'skull97').length, 0, 'DM20 skull97 blinks off on odd tick (no bob)');
+  d.tick = 0;
   d.sb.poseFx = { name: 'refuse', until: 1e12, extra: null, started: 0 };
-  eq(d.items(d.draw(), 'skull').length, 0, 'DM20 refuse head-shake hides the skull');
+  eq(d.items(d.draw(), 'skull97').length, 0, 'DM20 refuse head-shake hides the skull');
   d.sb.poseFx = { name: null, until: 0, extra: null };
-  eq(d.items(d.draw(), 'skull').length, 1, 'DM20 skull returns after the refuse pose');
+  eq(d.items(d.draw(), 'skull97').length, 1, 'DM20 skull returns after the refuse pose');
   w.sb.poseFx = { name: 'angry', until: 5000, extra: 'battle' };
   w.tick = 0;
   eq(w.items(w.draw(), 'skull97').length, 0, 'skull waits until the win/loss face finishes');

@@ -632,17 +632,6 @@
     return true;
   }
 
-  function shiftCanvasDown(src, dy) {
-    if (!src || !dy || typeof document === 'undefined') return src;
-    var out = document.createElement('canvas');
-    out.width = src.width;
-    out.height = src.height;
-    var o = out.getContext('2d');
-    o.imageSmoothingEnabled = false;
-    o.drawImage(src, 0, dy);
-    return out;
-  }
-
   function spriteCanvas(id, frameName, scale, flip) {
     scale = scale || 1;
     var key = ((currentDevice() && currentDevice().family) || '') + ':' + id + ':' + (frameName || 'idle0') + ':' + scale + ':' + (flip ? 1 : 0);
@@ -671,7 +660,7 @@
         !framesEqual(sp.frames.eat0, sp.frames.idle0)) {
       fr = 'idle0';
     }
-    // v309: when angry or refuse is identical to idle0 (e.g. whamon, Color-extra
+    // v309 + v311: when angry or refuse is identical to idle0 (e.g. whamon, Color-extra
     // 2-frame mons), fall back to a distinct official action/hurt/idle1 cell so
     // 2 Hz angry/refuse poses visibly animate instead of freezing on idle0.
     if (frameName === 'angry' && sp.frames.idle0 && framesEqual(sp.frames[fr], sp.frames.idle0)) {
@@ -681,24 +670,12 @@
       if (sp.frames.hurt && !framesEqual(sp.frames.hurt, sp.frames.idle0)) fr = 'hurt';
       else if (sp.frames.idle1 && !framesEqual(sp.frames.idle1, sp.frames.idle0)) fr = 'idle1';
     }
-    var shiftSleep = false;
-    var shiftBob = false;
+    // v311: on real 1997 & DM20 hardware, single-frame sleep (sleep1===sleep0) and
+    // single-frame injured (sick===hurt) stay grounded at y=0 (never shifted down
+    // 1 px/dot, which clipped bottom-row pixels); sleep Z and skull blink at 2 Hz.
     if (frameName === 'sleep1' && sp.frames.sleep0 &&
         (!sp.frames.sleep1 || framesEqual(sp.frames.sleep1, sp.frames.sleep0))) {
       fr = 'sleep0';
-      shiftSleep = true;
-    }
-    // v309: when sick falls back to or equals hurt, bob by 1 LCD dot so the
-    // 2 Hz hurt/sick injured loop visibly pulses instead of sitting static.
-    if (frameName === 'sick' && sp.frames.hurt &&
-        (!sp.frames.sick || framesEqual(sp.frames.sick, sp.frames.hurt))) {
-      fr = 'hurt';
-      shiftBob = true;
-    }
-    // v309: for playable 2-frame sprites where sleep0 === idle0, settle sleep0
-    // down 1 LCD dot so sleep0/sleep1 visibly breathe vs standing idle0.
-    if (frameName === 'sleep0' && sp.frames.idle0 && framesEqual(sp.frames[fr], sp.frames.idle0)) {
-      shiftBob = true;
     }
     // v35: a user PNG (assets/user-sprites/<family>/<id>_<frame>.png) for the
     // requested frame, else for the resolved frame, replaces the built-in one
@@ -709,7 +686,6 @@
     if (US) {
       var famU = (currentDevice() && currentDevice().family) || 'dm1997';
       var uFrame = frameName || 'idle0';
-      var uShift = false;
       if (US.get && !keepOfficialEggCell(US, famU, id, sp, uFrame)) {
         var uCur = US.get(famU, id, uFrame);
         var uIdle = US.get(famU, id, 'idle0');
@@ -723,17 +699,11 @@
           var uI1r = US.get(famU, id, 'idle1');
           if (uHurt && !bytesEqual(uHurt.data, uIdle.data)) uFrame = 'hurt';
           else if (uI1r && !bytesEqual(uI1r.data, uIdle.data)) uFrame = 'idle1';
-        } else if (uFrame === 'sick' && uCur && uHurt && bytesEqual(uCur.data, uHurt.data)) {
-          uShift = true;
-        } else if (uFrame === 'sleep1') {
-          var uSl0 = US.get(famU, id, 'sleep0');
-          if (uCur && uSl0 && bytesEqual(uCur.data, uSl0.data)) uShift = true;
         }
       }
       var userC = keepOfficialEggCell(US, famU, id, sp, frameName) ? null :
         US.canvasFor(famU, id, uFrame, sp.w * scale, sp.h * scale, flip);
       if (userC) {
-        if (uShift) userC = shiftCanvasDown(userC, Math.max(1, Math.round(userC.height / 16)));
         if (isDigitamaEggSprite(id)) snapDm20EggDots(userC);
         cache[key] = userC;
         return userC;
@@ -750,11 +720,7 @@
       o.translate(out.width, 0);
       o.scale(-1, 1);
     }
-    // Official sleep1 is a 1-px shift of sleep0 when only one sleep cell exists.
-    var dotShiftPx = Math.max(1, Math.round(out.height / 16));
-    if (shiftSleep) o.drawImage(img, 0, 1 * scale, out.width, out.height);
-    else if (shiftBob) o.drawImage(img, 0, dotShiftPx, out.width, out.height);
-    else o.drawImage(img, 0, 0, out.width, out.height);
+    o.drawImage(img, 0, 0, out.width, out.height);
     if (isDigitamaEggSprite(id)) snapDm20EggDots(out);
     cache[key] = out;
     return out;
@@ -2071,9 +2037,10 @@
       }
       return;
     }
-    // v96: on the 1997 bricks a call only lights the icon and beeps; the
-    // Digimon keeps walking (Ver.1 manual JP p4R; real-device video).
-    if (!state || state.dead || state.sleeping || state.injured || (!is1997Brick() && isCalling()) || poseFx.name || eatAnim.on || flushAnim.on) {
+    // v96 + v311: on both 1997 and DM20 bricks a call only lights the CALL icon
+    // and beeps; the Digimon keeps walking grounded (no centered hop).
+    var isDm20W = (typeof dm20Jp === 'function' ? dm20Jp() : !!(typeof currentDevice === 'function' && currentDevice() && currentDevice().family === 'dm20'));
+    if (!state || state.dead || state.sleeping || state.injured || (!is1997Brick() && !isDm20W && isCalling()) || poseFx.name || eatAnim.on || flushAnim.on) {
       walk.pose = null;
       return;
     }
@@ -2087,7 +2054,6 @@
       return;
     }
     // v303 + v304 (Ver.20th / 1997 hardware): occasional mouth-open (eat1) 3rd idle expression
-    var isDm20W = (typeof dm20Jp === 'function' && dm20Jp());
     if ((is1997Brick() || isDm20W) && !isCalling()) {
       if (walk.pose === 'eat1') { walk.pose = null; return; }
       if ((animTick() % 2) === 0 && Math.random() < 0.16) { walk.pose = 'eat1'; return; }
@@ -2113,9 +2079,9 @@
     // v272 (Eric 2026-12-20): head-shake refuse shows only the Digimon.
     // Skull / other status marks stay off until the refuse pose ends.
     // v302: DM20 uses blinking skull97_v2 positioned outside the Digimon in drawPlay / drawDm20Dual.
-    if (state.injured && !isHealingMore() && !isRefusePose() && view !== 'dying' && view !== 'grave' && !state.dead && !is1997Brick() && !(typeof dm20Jp === 'function' && dm20Jp())) {
-      var bob = (animTick() % 2) ? DOT : 0;
-      blitItem('skull', x + 8 * DOT, y + bob, ITEM);
+    var isDm20Mon = (typeof dm20Jp === 'function' ? dm20Jp() : !!(typeof currentDevice === 'function' && currentDevice() && currentDevice().family === 'dm20'));
+    if (state.injured && !isHealingMore() && !isRefusePose() && view !== 'dying' && view !== 'grave' && !state.dead && !is1997Brick() && !isDm20Mon) {
+      if ((animTick() % 2) === 0) blitItem('skull', x + 8 * DOT, y, ITEM);
     }
   }
 
@@ -2136,8 +2102,9 @@
     var mx = fx(walk.x);
     var flip = false;
     var v1 = is1997Brick();
-    // v96: 1997 call = icon + beep only, no centring or hop.
-    var calling = !v1 && isCalling() && !state.sleeping && !eatAnim.on && !poseFx.name && !state.injured;
+    var isDm20Draw = (typeof dm20Jp === 'function' ? dm20Jp() : !!(typeof currentDevice === 'function' && currentDevice() && currentDevice().family === 'dm20'));
+    // v96 + v311: 1997 & DM20 call = icon + beep only, no centring or hop.
+    var calling = !v1 && !isDm20Draw && isCalling() && !state.sleeping && !eatAnim.on && !poseFx.name && !state.injured;
     if (isEggStage()) {
       mx = fx(8);
       flip = false;
@@ -2168,12 +2135,12 @@
     } else if (poseFx.name) {
       mx = fx(Math.floor((FW - monW) / 2));
       flip = false;
-      // One happy cell. The brick hops that same picture up one dot at 2 Hz.
+      // v180 + v311: 1997 & DM20 happy poses stay grounded (my = fy(0)); no 1-dot hop.
       if (poseFx.name === 'happy' && (poseFx.extra === 'flush' || poseFx.extra === 'heal' || poseFx.extra === 'train') && is1997Brick()) {
         // v180: 沖水歡呼、治療成功、訓練結算：同一套 8 拍（4 次），
         // 偶數拍 happy + sun97，奇數拍 idle0；拍子從 poseFx.started 算起。
         fr = monFrame();
-      } else if (poseFx.name === 'happy' && !dm20Jp() && (animTick() % 2) === 1) my = fy(0) - DOT;
+      }
     } else if (state.injured && v1) {
       // v96: injured stays put, centred but never over the piles; the skull
       // blinks on its own in the top-right corner (drawn below).
@@ -2256,7 +2223,7 @@
     }
     // v302 + v306 (DM20 single-pet): blinking Ver.20th horned skull (skull97_v2), no bob.
     // 0 poop -> mon 8..23, skull 24..31; 1-2 poops -> mon 0..15, skull 16..23; 3-4 poops -> mon -8..7, skull 8..15.
-    var isDm20Play = (typeof dm20Jp === 'function' && dm20Jp());
+    var isDm20Play = isDm20Draw;
     if (isDm20Play && state.injured && !isHealingMore() && !isRefusePose() && !battleHoldAlerts() && view !== 'dying' && !state.dead && !eatAnim.on && (animTick() % 2) === 0) {
       var dm20SkCol = Math.max(0, FW - poopCols() * 8 - 8);
       blitGlyph97('skull97', dm20SkCol, 0);

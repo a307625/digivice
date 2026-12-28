@@ -135,8 +135,8 @@ console.log('2) 1997 / DM20 sprites: eat cells and the identical-eat0/eat1 remap
   const src = read('js/ui.js');
   ok(/frameName === 'eat0'/.test(src) && /framesEqual\(sp\.frames\.eat0, sp\.frames\.eat1\)/.test(src),
     'spriteCanvas remaps a duplicated eat0 to official idle0');
-  ok(/shiftSleep/.test(src) && /frameName === 'sleep1'/.test(src),
-    'spriteCanvas bobs sleep1 when only one sleep cell exists');
+  ok(/frameName === 'sleep1'/.test(src) && !/shiftSleep/.test(src),
+    'spriteCanvas keeps single-frame sleep1 grounded without synthetic vertical shift');
 
   const atlas = read('js/sprites.js');
   const ids = [...atlas.matchAll(/\n    ([a-z0-9_]+): \{ w:/g)].map((m) => m[1]);
