@@ -222,8 +222,51 @@ eq(outCols.size, 16, 'outgoing shot steps dot-by-dot across all 16 integer LCD c
   UI.drawBattle(ht3);
   eq(ht3.calls.filter((c) => c.k === 'mon').map((m) => [m.id, m.x, m.y, m.fr, m.flip]),
     [['greymon', -4, 0, 'happy', true], ['garurumon', 20, 0, 'happy', false]],
-    'tag win stage 3 (2..4s): left 12 cols (-4..11, facing right) & right 12 cols (20..31, facing left) on ground');
-  ok(ht3.calls.filter((c) => c.k === 'rect').length >= 20, 'tag win stage 3 draws stacked center suns in cols 12..19');
+    'tag win stage 3 (2..4s, beat 5): left 12 cols (-4..11, facing right) & right 12 cols (20..31, facing left) on ground');
+  ok(ht3.calls.filter((c) => c.k === 'rect').length >= 20, 'tag win stage 3 beat 5 draws stacked center suns in cols 12..19');
+  // v313: tag win stage 3 blinks at 2 Hz (beat 6 = idle0 + suns off, beat 7 = happy + suns on)
+  const ht3Off = host({ battleFx: Object.assign({ ms: overTag + 3100 }, tagWinBfx) });
+  UI.drawBattle(ht3Off);
+  eq(ht3Off.calls.filter((c) => c.k === 'mon').map((m) => [m.id, m.fr]), [['greymon', 'idle0'], ['garurumon', 'idle0']], 'tag win stage 3 beat 6 blinks to idle0');
+  eq(ht3Off.calls.filter((c) => c.k === 'rect').length, 0, 'tag win stage 3 beat 6 hides stacked center suns');
+  const ht3On = host({ battleFx: Object.assign({ ms: overTag + 3600 }, tagWinBfx) });
+  UI.drawBattle(ht3On);
+  eq(ht3On.calls.filter((c) => c.k === 'mon').map((m) => [m.id, m.fr]), [['greymon', 'happy'], ['garurumon', 'happy']], 'tag win stage 3 beat 7 blinks back to happy');
+  ok(ht3On.calls.filter((c) => c.k === 'rect').length >= 20, 'tag win stage 3 beat 7 shows stacked center suns again');
+
+  // v313: Single & Tag defeat unified (2 Hz idle0 <-> hurt + Ver.20th skulls, grounded, no drawBattleGloom)
+  const singleLossBfx = { tag: false, log, hpMax: 10, foe: 'devimon', result: 'loss' };
+  const overSL = UI.battleStepsMs(singleLossBfx);
+  eq(UI.battleEndMs(singleLossBfx), 4000, 'single loss result lasts 4000 ms (8 beats = 4 blinks)');
+  const hslOff = host({ battleFx: Object.assign({ ms: overSL + 100 }, singleLossBfx) });
+  UI.drawBattle(hslOff);
+  eq(hslOff.calls.filter((c) => c.k === 'mon').map((m) => [m.id, m.x, m.y, m.fr]), [['greymon', 8, 0, 'idle0']], 'single loss off beat: idle0 grounded');
+  eq(hslOff.calls.filter((c) => c.k === 'rect').length, 0, 'single loss off beat: skulls hidden');
+  const hslOn = host({ battleFx: Object.assign({ ms: overSL + 600 }, singleLossBfx) });
+  UI.drawBattle(hslOn);
+  eq(hslOn.calls.filter((c) => c.k === 'mon').map((m) => [m.id, m.x, m.y, m.fr]), [['greymon', 8, 0, 'hurt']], 'single loss on beat: hurt grounded');
+  ok(hslOn.calls.filter((c) => c.k === 'rect').length >= 100, 'single loss on beat: draws 4 corner Ver.20th skulls');
+
+  const tagLossBfx = { tag: true, log, hpMax: 30, foe: 'devimon', partner: 'garurumon', foePartner: 'meramon', result: 'loss' };
+  const overTL = UI.battleStepsMs(tagLossBfx);
+  const htlOff = host({ battleFx: Object.assign({ ms: overTL + 100 }, tagLossBfx) });
+  UI.drawBattle(htlOff);
+  eq(htlOff.calls.filter((c) => c.k === 'mon').map((m) => [m.id, m.x, m.y, m.fr, m.flip]),
+    [['greymon', -4, 0, 'idle0', false], ['garurumon', 20, 0, 'idle0', false]], 'tag loss off beat: idle0 unflipped grounded');
+  eq(htlOff.calls.filter((c) => c.k === 'rect').length, 0, 'tag loss off beat: center skulls hidden');
+  const htlOn = host({ battleFx: Object.assign({ ms: overTL + 600 }, tagLossBfx) });
+  UI.drawBattle(htlOn);
+  eq(htlOn.calls.filter((c) => c.k === 'mon').map((m) => [m.id, m.x, m.y, m.fr, m.flip]),
+    [['greymon', -4, 0, 'hurt', false], ['garurumon', 20, 0, 'hurt', false]], 'tag loss on beat: hurt unflipped grounded');
+  ok(htlOn.calls.filter((c) => c.k === 'rect').length >= 50, 'tag loss on beat: draws 2 stacked center skulls');
+
+  // v313: DM20 Link Battle result uses hurt + 4 corner skulls on loss (not 1997 angry) and happy + 4 corner suns on win
+  const dm20UiSrc = fs.readFileSync(path.join(root, 'js/devices/dm20/ui.js'), 'utf8');
+  ok(!/drawBattleGloom/.test(dm20UiSrc), 'invented drawBattleGloom sweat drops & dy hop removed');
+  ok(/if \(ph === 'result'\)[\s\S]{0,450}drawFourCornerSkulls\(\)/.test(dm20UiSrc), 'DM20 Link result handles hurt + 4 corner skulls directly');
+  const battleFxFn = uiSrc.slice(uiSrc.indexOf('function drawBattleFx('), uiSrc.indexOf('function drawGrave('));
+  ok(!/selfDy|foeDy|-DOT/.test(battleFxFn), 'drawBattleFx fallback has no vertical -DOT hop');
+
   ok(!/poseFx\.name === 'happy'[\s\S]{0,140}my = fy\(0\) - DOT/.test(uiSrc), 'main-screen happy stays on ground for both 1997 & DM20 (no 1-dot hop)');
   ok(uiSrc.includes("blitMon(p0.mon, fx(x0), fy(0), MON, fr0, flip0)"), 'DM20 dual-pet view stays strictly grounded (no alternating 1-dot hop)');
   ok(uiSrc.includes("function drawDm20QuestionEgg(col)") && uiSrc.includes("drawDm20QuestionEgg(8)"), 'DM20 2nd-egg slot draws pixel "?" Digitama icon');

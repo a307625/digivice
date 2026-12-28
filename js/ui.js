@@ -4875,13 +4875,11 @@
       else { selfFr = 'hurt'; foeFr = 'attack'; }
     } else {
       var hop = (animTick() % 2) === 1;
-      if (battleFx.result === 'win') { selfFr = 'happy'; foeFr = hop ? 'angry' : 'idle0'; }
-      else { selfFr = hop ? 'angry' : 'idle0'; foeFr = 'happy'; }
+      if (battleFx.result === 'win') { selfFr = hop ? 'happy' : 'idle0'; foeFr = hop ? 'hurt' : 'idle0'; }
+      else { selfFr = hop ? 'hurt' : 'idle0'; foeFr = hop ? 'happy' : 'idle0'; }
     }
-    var selfDy = (selfFr === 'happy' && (animTick() % 2) === 1) ? -DOT : 0;
-    var foeDy = (foeFr === 'happy' && (animTick() % 2) === 1) ? -DOT : 0;
-    blitMon(self, fx(0), fy(0) + selfDy, MON, selfFr, true);
-    blitMon(battleFx.foe, fx(16), fy(0) + foeDy, MON, foeFr, false);
+    blitMon(self, fx(0), fy(0), MON, selfFr, true);
+    blitMon(battleFx.foe, fx(16), fy(0), MON, foeFr, false);
     if (t >= 2 && t < 5) {
       var goingRight = battleFx.result === 'win';
       drawShot(!goingRight, (t - 2) / 3, 4, goingRight ? self : battleFx.foe);

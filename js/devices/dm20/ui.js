@@ -930,8 +930,8 @@
 
   function battleEndMs(bfx) {
     if (!bfx) return DM20_BATTLE_END_MS;
-    if (bfx.result === 'win') return 4000;
-    return 2500;
+    if (bfx.result === 'draw') return 2500;
+    return 4000;
   }
 
   /* Real hardware 7x7 hollow diamond impact spark (video 0:50.75 / 0:55.50). */
@@ -992,6 +992,12 @@
     drawDm20Sun(24, 0);
     drawDm20Sun(24, 8);
   }
+  function drawFourCornerSkulls() {
+    drawDm20Skull(0, 0);
+    drawDm20Skull(0, 8);
+    drawDm20Skull(24, 0);
+    drawDm20Skull(24, 8);
+  }
 
   function dm20HpSegs(hp, hpMax) {
     if (!hpMax || hp <= 0) return 0;
@@ -1006,25 +1012,6 @@
     H.ctx.clip();
     blitItem(name, fx(Math.round(col)), fy(yDot), H.ITEM, flip);
     H.ctx.restore();
-  }
-
-  function drawBattleGloom(isTag, hop) {
-    H.ctx.fillStyle = H.INK;
-    var dy = hop ? 1 : 0;
-    if (isTag) {
-      H.ctx.fillRect(fx(1), fy(1 + dy), H.DOT, H.DOT);
-      H.ctx.fillRect(fx(2), fy(2 + dy), H.DOT, H.DOT);
-      H.ctx.fillRect(fx(30), fy(1 + dy), H.DOT, H.DOT);
-      H.ctx.fillRect(fx(29), fy(2 + dy), H.DOT, H.DOT);
-      return;
-    }
-    // Single defeat: small gloom/sweat drop marks on left and right margins
-    H.ctx.fillRect(fx(4), fy(2 + dy), H.DOT, H.DOT);
-    H.ctx.fillRect(fx(3), fy(3 + dy), H.DOT, H.DOT);
-    H.ctx.fillRect(fx(4), fy(4 + dy), H.DOT, H.DOT);
-    H.ctx.fillRect(fx(27), fy(2 + dy), H.DOT, H.DOT);
-    H.ctx.fillRect(fx(28), fy(3 + dy), H.DOT, H.DOT);
-    H.ctx.fillRect(fx(27), fy(4 + dy), H.DOT, H.DOT);
   }
 
   function drawDm20Battle() {
@@ -1051,34 +1038,32 @@
     if (over) {
       var overMs = Math.max(0, ms - totalStepsMs);
       var beat = Math.floor(overMs / 500);
-      var hop = (beat % 2) === 1;
+      var on = (beat % 2) === 1;
       if (H.battleFx.result === 'win') {
         if (H.battleFx.tag && H.battleFx.partner) {
-          // Real JP Ver.20th hardware 3-stage Tag victory (DM20 happy stays on ground, no 1-dot hop):
+          // Real JP Ver.20th hardware 3-stage Tag victory (2 Hz blinking, grounded, no 1-dot hop):
           // Stage 1 (0..1000 ms): Fighter 1 solo centered + 4 corner suns
           // Stage 2 (1000..2000 ms): Partner solo centered + 4 corner suns
           // Stage 3 (2000..4000 ms): Left 12 cols (-4..11, facing right) + Right 12 cols (20..31, facing left)
-          //                          with 2 stacked 8x8 suns filling the 8-col middle gap (12..19)
+          //                          with 2 stacked 8x8 suns filling the 8-col middle gap (12..19), 2 Hz blink
           if (overMs < 1000) {
-            blitMon(self, fx(8), fy(0), H.MON, hop ? 'happy' : 'idle0', false);
-            if (hop) drawFourCornerSuns();
+            blitMon(self, fx(8), fy(0), H.MON, on ? 'happy' : 'idle0', false);
+            if (on) drawFourCornerSuns();
           } else if (overMs < 2000) {
-            blitMon(H.battleFx.partner, fx(8), fy(0), H.MON, hop ? 'happy' : 'idle0', false);
-            if (hop) drawFourCornerSuns();
+            blitMon(H.battleFx.partner, fx(8), fy(0), H.MON, on ? 'happy' : 'idle0', false);
+            if (on) drawFourCornerSuns();
           } else {
-            var pBeat = Math.floor((overMs - 2000) / 500);
-            var pHappy = pBeat >= 1;
-            drawClippedMon(self, -4, 0, pHappy ? 'happy' : 'idle0', true);
-            drawClippedMon(H.battleFx.partner, 20, 0, pHappy ? 'happy' : 'idle0', false);
-            if (pHappy) {
+            drawClippedMon(self, -4, 0, on ? 'happy' : 'idle0', true);
+            drawClippedMon(H.battleFx.partner, 20, 0, on ? 'happy' : 'idle0', false);
+            if (on) {
               drawDm20Sun(12, 0);
               drawDm20Sun(12, 8);
             }
           }
         } else {
-          // Single victory: centered on ground + 4 corner suns on happy beats
-          blitMon(self, fx(8), fy(0), H.MON, hop ? 'happy' : 'idle0', false);
-          if (hop) drawFourCornerSuns();
+          // Single victory: centered on ground + 4 corner suns blinking at 2 Hz
+          blitMon(self, fx(8), fy(0), H.MON, on ? 'happy' : 'idle0', false);
+          if (on) drawFourCornerSuns();
         }
       } else if (H.battleFx.result === 'draw') {
         var drawHop = (animTick() % 2) === 1;
@@ -1089,18 +1074,20 @@
           blitMon(self, fx(8), fy(0), H.MON, drawHop ? 'idle1' : 'idle0', false);
         }
       } else {
-        // Bandai manual p. 18: defeat uses hurt pose (no angry); Tag defeat puts each partner
-        // in 12 cols (-4..11 and 20..31) keeping original unflipped facing, with two stacked
-        // 7-wide skulls right-aligned in the 8-col middle gap (col 12 blank, cols 13..19 inked).
-        var lossHop = (animTick() % 2) === 1;
+        // v313 (Bandai Ver.20th manual p. 18 & hardware parity): defeat uses downcast hurt pose
+        // (no angry, no vertical hop) blinking at 2 Hz with Ver.20th horned skulls (skull97_v2):
+        // - Single: centered (8, 0) + 4 corner skulls blinking at 2 Hz
+        // - Tag: left (-4..11) & right (20..31) unflipped + 2 stacked center skulls (12, 0)/(12, 8) blinking at 2 Hz
         if (H.battleFx.tag && H.battleFx.partner) {
-          drawClippedMon(self, -4, 0, 'hurt', false);
-          drawClippedMon(H.battleFx.partner, 20, 0, 'hurt', false);
-          drawDm20Skull(12, 0);
-          drawDm20Skull(12, 8);
+          drawClippedMon(self, -4, 0, on ? 'hurt' : 'idle0', false);
+          drawClippedMon(H.battleFx.partner, 20, 0, on ? 'hurt' : 'idle0', false);
+          if (on) {
+            drawDm20Skull(12, 0);
+            drawDm20Skull(12, 8);
+          }
         } else {
-          blitMon(self, fx(8), fy(0), H.MON, 'hurt', false);
-          drawBattleGloom(false, lossHop);
+          blitMon(self, fx(8), fy(0), H.MON, on ? 'hurt' : 'idle0', false);
+          if (on) drawFourCornerSkulls();
         }
       }
       return;
@@ -1416,8 +1403,23 @@
       return;
     }
 
-    // 2. Intro / VS / Ready / Result 階段完全沿用 1997 版節拍與演出
-    if (ph === 'vs' || ph === 'intro' || ph === 'ready' || ph === 'result' || (ph === 'hold' && ms >= 23500)) {
+    // 2a. DM20 Link Result (v313): unified with DM20 Colosseum Single victory/defeat
+    // (2 Hz × 4 blinks grounded at x=8: win = happy + 4 corner suns, loss = hurt + 4 corner Ver.20th skulls)
+    if (ph === 'result') {
+      var resElapsed = Math.max(0, ms - 23500);
+      var resBeat = Math.floor(resElapsed / 500);
+      var maxBeats = H.EMO97_BEATS || 8;
+      var onRes = resBeat < maxBeats && ((resBeat % 2) === 0);
+      blitMon(self, fx(8), fy(0), H.MON, win ? (onRes ? 'happy' : 'idle0') : (onRes ? 'hurt' : 'idle0'), false);
+      if (onRes) {
+        if (win) drawFourCornerSuns();
+        else drawFourCornerSkulls();
+      }
+      return;
+    }
+
+    // 2b. Intro / VS / Ready / Hold 階段沿用 1997 版節拍與演出
+    if (ph === 'vs' || ph === 'intro' || ph === 'ready' || (ph === 'hold' && ms >= 23500)) {
       drawBattle1997({
         t: Math.floor(ms / 500),
         ms: ms,
