@@ -191,36 +191,38 @@
       '.#..##.#'
     ]
   ];
-  /* v316: Real JP Ver.20th monochrome 2-frame explosion shared by Wall-Break
-     training and Tag Colosseum impact (small 7x7 hollow diamond star <-> large
-     16x16 hollow diagonal-X jagged burst with corner sparks). Keeps ITEMS.hit
+  /* v317: Real JP Ver.20th monochrome 2-frame explosion transcribed dot-for-dot
+     from real-device 1080p HD videos (0ZjH4Sc_Rps, q5P3pWSyiTo, 3ZHCI8jMrDI):
+     - DM20_HIT_SPARK: 7x7 hollow 4-pointed concave star (1-dot outline)
+     - DM20_BLAST_LARGE: 16x16 asymmetrical jagged diagonal-X hollow starburst
+     Shared by Wall-Break training and Tag Colosseum impact; keeps ITEMS.hit
      in js/items.js untouched for non-DM20 devices. */
   var DM20_HIT_SPARK = [
     '...#...',
-    '..###..',
+    '..#.#..',
     '.##.##.',
-    '###.###',
+    '#.....#',
     '.##.##.',
-    '..###..',
+    '..#.#..',
     '...#...'
   ];
   var DM20_BLAST_LARGE = [
-    '#..#........#..#',
-    '.##..........##.',
-    '.###........###.',
-    '..####....####..',
-    '#..####..####..#',
-    '....###..###....',
-    '...###....###...',
-    '...##......##...',
-    '...##......##...',
-    '...###....###...',
-    '....###..###....',
-    '#..####..####..#',
-    '..####....####..',
-    '.###........###.',
-    '.##..........##.',
-    '#..#........#..#'
+    '.##......#..##..',
+    '.####...#..###..',
+    '..#.###..###.#.#',
+    '..##.#####..#..#',
+    '#.##...##..##.#.',
+    '.#.##.....###...',
+    '##.##....#######',
+    '..##.#.....#..#.',
+    '.##.........##..',
+    '#####.....###...',
+    '....#.#..##.....',
+    '...###.##.##..#.',
+    '..###.#...###...',
+    '.###.#.....###..',
+    '#.##........##.#',
+    '.##.........##..'
   ];
 
   /* 1997 Ver.3 wall (DMC train_v3 / train_v3_broken). DM20 keeps 4 damage
@@ -1288,7 +1290,7 @@
           } else if (holdMs >= 1000) {
             drawDm20Pattern(DM20_BLAST_LARGE, defX, 0);
           } else if ((hitBeat % 2) === 0) {
-            drawDm20Pattern(DM20_HIT_SPARK, defX + 4, 3);
+            drawDm20Pattern(DM20_HIT_SPARK, defX + 4, 4);
           } else {
             drawDm20Pattern(DM20_BLAST_LARGE, defX, 0);
           }
