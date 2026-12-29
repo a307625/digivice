@@ -143,11 +143,37 @@ function at(ms, fn) {
   ok(allValid, '3: every monster in EvolutionData resolves to a valid baby1');
 }
 
-// 4) 1997 Ver.1 blitResultBotamon97 unchanged
+// 4) 1997 Ver.1 blitResultBotamon97 unchanged + runtime check that DM20 Tag scoreboard Botamon matches Status Age page
 {
   const uiSrc = fs.readFileSync(path.join(root, 'js/ui.js'), 'utf8');
   ok(/var RESULT97_MON = 'botamon';/.test(uiSrc), '4a: 1997 Ver.1 RESULT97_MON remains botamon');
   ok(/blitShield97: blitShield97, blitResultMon: blitResultMon/.test(uiSrc), '4b: dm20Host exposes blitShield97 and blitResultMon');
+
+  const S = require(path.join(root, 'js/devices/dm20/status-jp.js'));
+  const start = uiSrc.indexOf('function blitResultMon(');
+  const end = uiSrc.indexOf('function ver1TrainScene(');
+  const fnCode = uiSrc.slice(start, end);
+  const drawn = [];
+  let fellBackToBlitMon = false;
+  const ctx = {
+    fillStyle: '',
+    save() {}, restore() {}, beginPath() {}, rect() {}, clip() {},
+    fillRect(x, y, w, h) { drawn.push([x / 4, y / 4, this.fillStyle]); }
+  };
+  const fn = new Function('window', 'ctx', 'DOT', 'MON', 'RESULT97_MON', 'fx', 'fy', 'spriteCanvas', 'monInkBox', 'blitMon',
+    fnCode + '\nreturn blitResultMon;');
+  const blitResultMon = fn(
+    { Dm20StatusJp: S }, ctx, 4, 1, 'botamon',
+    (c) => c * 4, (r) => r * 4,
+    () => null, () => null,
+    () => { fellBackToBlitMon = true; }
+  );
+  blitResultMon('botamon', 3, 'age');
+  const wantAgeDots = S.colourDots({ k: 'item', name: 'pet', col: 0, row: 0 }, 1)
+    .filter((d) => !(d[1] === 4 && (d[0] === 0 || d[0] === 7)))
+    .map((d) => [d[0] + 3, d[1] + 1, d[2]]);
+  ok(!fellBackToBlitMon, '4c: blitResultMon(botamon, 3, age) renders Dm20StatusJp Age Botamon without falling back to idle0');
+  eq(drawn, wantAgeDots, '4d: Tag scoreboard Botamon pixels & colours match DM20 Status Age page dot-for-dot');
 }
 
 console.log('v247-dm20-tag-training: ' + passed + ' passed, ' + failed + ' failed');

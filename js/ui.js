@@ -3855,9 +3855,9 @@
     // DM20 scoreboard Botamon: matches the DM20 Age/Weight status page
     // (original coloured status Botamon, minus col 0 and col 7 on row 4),
     // centred vertically inside rows 0-7 (rows 1-6).
-    if (monId === 'botamon' && frame === 'age' && window.Dm20StatusJP && window.Dm20StatusJP.colourDots) {
+    if (monId === 'botamon' && frame === 'age' && typeof window !== 'undefined' && window.Dm20StatusJp && window.Dm20StatusJp.colourDots) {
       var ageRow = 1;
-      var cd = window.Dm20StatusJP.colourDots({ k: 'item', name: 'pet', col: col, row: ageRow }, 1);
+      var cd = window.Dm20StatusJp.colourDots({ k: 'item', name: 'pet', col: col, row: ageRow }, 1);
       if (cd) {
         ctx.save();
         ctx.beginPath();
