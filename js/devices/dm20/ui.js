@@ -191,18 +191,36 @@
       '.#..##.#'
     ]
   ];
-  /* 9x9 small blast, centred in the left 16x16 box. Hardware art can be
-     swapped later; eight small/large frames share the blast window. */
-  var DM20_BLAST_SMALL = [
-    '....#....',
-    '...###...',
-    '..#####..',
-    '.#######.',
-    '#########',
-    '.#######.',
-    '..#####..',
-    '...###...',
-    '....#....'
+  /* v316: Real JP Ver.20th monochrome 2-frame explosion shared by Wall-Break
+     training and Tag Colosseum impact (small 7x7 hollow diamond star <-> large
+     16x16 hollow diagonal-X jagged burst with corner sparks). Keeps ITEMS.hit
+     in js/items.js untouched for non-DM20 devices. */
+  var DM20_HIT_SPARK = [
+    '...#...',
+    '..###..',
+    '.##.##.',
+    '###.###',
+    '.##.##.',
+    '..###..',
+    '...#...'
+  ];
+  var DM20_BLAST_LARGE = [
+    '#..#........#..#',
+    '.##..........##.',
+    '.###........###.',
+    '..####....####..',
+    '#..####..####..#',
+    '....###..###....',
+    '...###....###...',
+    '...##......##...',
+    '...##......##...',
+    '...###....###...',
+    '....###..###....',
+    '#..####..####..#',
+    '..####....####..',
+    '.###........###.',
+    '.##..........##.',
+    '#..#........#..#'
   ];
 
   /* 1997 Ver.3 wall (DMC train_v3 / train_v3_broken). DM20 keeps 4 damage
@@ -346,8 +364,8 @@
     return (idx % 2 === 0) ? 'small' : 'large';
   }
   function drawWallBlast(kind) {
-    if (kind === 'small') drawDots(DM20_BLAST_SMALL, 3, 3);
-    else if (kind === 'large') blitItem('hit', fx(0), fy(0), H.ITEM);
+    if (kind === 'small') drawDots(DM20_HIT_SPARK, 4, 4);
+    else if (kind === 'large') drawDots(DM20_BLAST_LARGE, 0, 0);
   }
 
   function wallLcdClip(on) {
@@ -956,16 +974,6 @@
     return 4000;
   }
 
-  /* Real hardware 7x7 hollow diamond impact spark (video 0:50.75 / 0:55.50). */
-  var DM20_HIT_SPARK = [
-    '...#...',
-    '..###..',
-    '.##.##.',
-    '###.###',
-    '.##.##.',
-    '..###..',
-    '...#...'
-  ];
   /* Real hardware 8x8 win celebration sun (video 1:22.50 / 1:24.50). */
   var DM20_SUN_8X8 = [
     '.#..#..#',
@@ -1266,23 +1274,23 @@
           // 400..1200 ms defender hurt pose over 10-box gridded HP bar blinking lost boxes.
           if (holdMs < 400) {
             if (H.drawHitBurst) drawHitBurst(holdMs >= 200);
-            else blitItem('hit', fx(defX), fy(0), H.ITEM);
+            else drawDm20Pattern(DM20_BLAST_LARGE, defX, 0);
           } else {
             blitMon(defMon, fx(defX), fy(0), H.MON, 'hurt', defFlip);
             drawDm20BattleHpBar(prevSegs, postSegs, holdMs - 400, true);
           }
         } else {
-          // Tag Colosseum hardware hit (Round 91-100 0:50.75-0:51.75):
-          // 4 alternating 250 ms beats of 7x7 hollow diamond spark ✦ <-> 16x16 hit burst.
+          // Tag Colosseum hardware hit (v316: Ver.20th 3ZHCI8jMrDI):
+          // 4 alternating 250 ms beats of 7x7 hollow diamond star <-> 16x16 monochrome diagonal-X burst.
           var hitBeat = Math.floor(holdMs / 250);
           if (postHp <= 0 && holdMs >= 950) {
             blitMon(defMon, fx(defX), fy(0), H.MON, 'hurt', defFlip);
           } else if (holdMs >= 1000) {
-            blitItem('hit', fx(defX), fy(0), H.ITEM);
+            drawDm20Pattern(DM20_BLAST_LARGE, defX, 0);
           } else if ((hitBeat % 2) === 0) {
             drawDm20Pattern(DM20_HIT_SPARK, defX + 4, 3);
           } else {
-            blitItem('hit', fx(defX), fy(0), H.ITEM);
+            drawDm20Pattern(DM20_BLAST_LARGE, defX, 0);
           }
           if (holdMs < 500) {
             drawDm20BattleHpBar(prevSegs, prevSegs, -1, false);
@@ -1515,6 +1523,7 @@
     }
 
     // 3c. 命中 / 閃避判定階段（u: 2000 ~ 3000ms）
+    // v316: 對齊單人競技場規格，命中僅短閃 2 拍（400ms：0..199 白底、200..399 黑底）即切入 hurt + 血條閃爍
     if (ph === 'hit') {
       var bu = u - 2000;
       if (roundDodged) {
@@ -1524,21 +1533,21 @@
         var dodgeFr = hasBack ? 'back' : (hasDodge ? 'dodge' : ((Math.floor(bu / 250) % 2) === 0 ? 'idle0' : 'idle1'));
         var dodgeFlip = !(hasBack || hasDodge);
         blitMon(self, fx(16), fy(0), H.MON, dodgeFr, dodgeFlip);
-        console.log('hit >>>>drawDm20LinkHpBar3~~~~~~>', prevSegs, prevSegs, -1);
         drawDm20LinkHpBar(prevSegs, prevSegs, -1);
+      } else if (bu < 400) {
+        drawHitBurst(bu >= 200);
       } else {
-        console.log('hit >>>>drawDm20LinkHpBar4~~~~~~>', prevSegs, postSegs, -1);
-        drawHitBurst((Math.floor(bu / 200) % 2) === 1);
-        drawDm20LinkHpBar(prevSegs, postSegs, -1);
+        blitMon(self, fx(16), fy(0), H.MON, 'hurt', false);
+        drawDm20LinkHpBar(prevSegs, postSegs, bu - 400);
       }
       return;
     }
 
-    // 3d. 回合收尾階段（u: 3000 ~ 4000ms）：受擊姿勢 + 扣除血格閃爍兩下
-    var holdMs = u - 3000;
-    var selfFr = (!roundDodged && holdMs < 500) ? 'hurt' : 'idle0';
+    // 3d. 回合收尾階段（u: 3000 ~ 4000ms）：延續受擊姿勢（u < 3200 為滿 800ms hurt + 血格閃爍），之後回 idle0
+    var postBurstMs = u - 2400;
+    var selfFr = (!roundDodged && postBurstMs < 800) ? 'hurt' : 'idle0';
     blitMon(self, fx(16), fy(0), H.MON, selfFr, false);
-    drawDm20LinkHpBar(prevSegs, postSegs, holdMs);
+    drawDm20LinkHpBar(prevSegs, postSegs, roundDodged ? -1 : postBurstMs);
   }
 
   function drawDm20LinkBattle() {
@@ -1876,6 +1885,8 @@
     TAG_INTRO_MS: DM20_TAG_INTRO_MS,
     TAG_AFTER_MS: DM20_TAG_AFTER_MS,
     BATTLE_BANNER: BATTLE_BANNER_DM20,
+    HIT_SPARK: DM20_HIT_SPARK,
+    BLAST_LARGE: DM20_BLAST_LARGE,
     drawWall: drawWall,
     drawTag: drawTag,
     dm20Baby1For: dm20Baby1For,

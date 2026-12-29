@@ -146,13 +146,13 @@ function at(ms, fn) { Date.now = () => ms; try { return fn(); } finally { Date.n
   const hNear = makeHost({ train: { mode: 'wall', phase: 'result', done: true, doneAt: t0, tier: 3 } });
   at(t0 + wallAt + waveMs, () => Dm20UI.drawWall(hNear));
   ok(shotsOf(hNear).filter((c) => c.x === 12).length === 2, '2g0: first wave is exactly 4 dots right of the 8-dot wall');
-  ok(hNear.calls.some((c) => c.k === 'dots' && c.col === 3 && c.row === 3 && c.rows.length === 9), '2g1: small blast starts at that 4-dot mark');
+  ok(hNear.calls.some((c) => c.k === 'dots' && c.col === 4 && c.row === 4 && c.rows.length === 7), '2g1: 7x7 hollow diamond small blast starts at that 4-dot mark');
 
   const hSpark = makeHost({ train: { mode: 'wall', phase: 'result', done: true, doneAt: t0, tier: 3 } });
   at(t0 + wallAt + waveMs + 10, () => Dm20UI.drawWall(hSpark));
   ok(!hSpark.calls.some((c) => c.k === 'mon'), '2g: first blast has no Digimon');
   ok(shotsOf(hSpark).some((c) => c.x === 12), '2g2: first wave stays drawn; only pixels inside the 16x16 vanish');
-  ok(hSpark.calls.some((c) => c.k === 'dots' && c.col === 3 && c.row === 3 && c.rows.length === 9), '2h: first hit starts the 9x9 small blast');
+  ok(hSpark.calls.some((c) => c.k === 'dots' && c.col === 4 && c.row === 4 && c.rows.length === 7), '2h: first hit starts the 7x7 hollow diamond small blast');
 
   const firstEatenMs = (32 - 8) / 0.012; // first wave fully inside cols 8-15
   const hFirstEaten = makeHost({ train: { mode: 'wall', phase: 'result', done: true, doneAt: t0, tier: 3 } });
@@ -161,7 +161,8 @@ function at(ms, fn) { Date.now = () => ms; try { return fn(); } finally { Date.n
 
   const hHit = makeHost({ train: { mode: 'wall', phase: 'result', done: true, doneAt: t0, tier: 3 } });
   at(t0 + wallAt + waveMs + blastFrame + 10, () => Dm20UI.drawWall(hHit));
-  ok(hHit.calls.some((c) => c.k === 'item' && c.n === 'hit' && c.x === 0 && c.y === 0), '2i: small blast switches to the 16x16 large blast');
+  ok(hHit.calls.some((c) => c.k === 'dots' && c.col === 0 && c.row === 0 && c.rows.length === 16), '2i: small blast switches to the 16x16 monochrome diagonal-X large blast');
+  ok(!hHit.calls.some((c) => c.k === 'item' && c.n === 'hit'), '2i1: wall large blast does not use orange ITEMS.hit crosshair');
   ok(shotsOf(hHit).length > 0, '2i2: second wave is still flying when the first large blast starts');
 
   const eatMs = (32 - 15 + 11) / 0.012; // wave 2 left edge at col 15, first overlap with 16x16
@@ -176,11 +177,11 @@ function at(ms, fn) { Date.now = () => ms; try { return fn(); } finally { Date.n
 
   const hHit2 = makeHost({ train: { mode: 'wall', phase: 'result', done: true, doneAt: t0, tier: 3 } });
   at(t0 + wallAt + waveMs + 2 * blastFrame + 10, () => Dm20UI.drawWall(hHit2));
-  ok(hHit2.calls.some((c) => c.k === 'dots' && c.rows.length === 9), '2i5: third blast frame is the small blast again');
+  ok(hHit2.calls.some((c) => c.k === 'dots' && c.rows.length === 7), '2i5: third blast frame is the 7x7 small blast again');
 
   const hLast = makeHost({ train: { mode: 'wall', phase: 'result', done: true, doneAt: t0, tier: 3 } });
   at(t0 + wallAt + goneMs - 1, () => Dm20UI.drawWall(hLast));
-  ok(hLast.calls.some((c) => (c.k === 'item' && c.n === 'hit') || (c.k === 'dots' && c.rows.length === 9)), '2i6: blasts continue until wave 4 has fully vanished');
+  ok(hLast.calls.some((c) => c.k === 'dots' && (c.rows.length === 16 || c.rows.length === 7)), '2i6: blasts continue until wave 4 has fully vanished');
 
   const rubbleAt = wallAt + goneMs;
   const hRubble = makeHost({ train: { mode: 'wall', phase: 'result', done: true, doneAt: t0, tier: 2 } });

@@ -183,8 +183,19 @@ eq(outCols.size, 16, 'outgoing shot steps dot-by-dot across all 16 integer LCD c
 
   const hBurst = host({ battleFx: { ms: HIT_START + 350, tag: true, log, hpMax: 30, foe: 'devimon', partner: 'garurumon', foePartner: 'meramon', result: 'win' } });
   UI.drawBattle(hBurst);
-  ok(hBurst.calls.some((c) => c.k === 'item' && c.n === 'hit' && c.x === 0 && c.y === 0), 'tag impact beat 1 draws 16x16 hit burst covering defender');
+  ok(!hBurst.calls.some((c) => c.k === 'item' && c.n === 'hit'), 'tag impact beat 1 does not use orange ITEMS.hit crosshair');
+  const burstDots = hBurst.calls.filter((c) => c.k === 'rect' && c.y < 12 && c.x < 16);
+  ok(burstDots.length >= 60, 'tag impact beat 1 draws 16x16 monochrome diagonal-X burst covering defender');
+  ok(!burstDots.some((c) => (c.x === 7 || c.x === 8) && (c.y === 7 || c.y === 8)), 'tag impact 16x16 burst has hollow center');
   eq(hBurst.calls.filter((c) => c.k === 'mon').length, 0, 'tag impact beat 1 hides defender');
+  ok(hBurst.getHpFills() > 0, 'tag impact beat 1 keeps smooth bottom HP bar visible');
+
+  // v316: Shared monochrome blast bitmaps shape & hollow-center invariants
+  eq([UI.HIT_SPARK.length, UI.HIT_SPARK[0].length], [7, 7], 'DM20_HIT_SPARK is 7x7');
+  eq(UI.HIT_SPARK[3].charAt(3), '.', 'DM20_HIT_SPARK center (3,3) is hollow');
+  eq([UI.BLAST_LARGE.length, UI.BLAST_LARGE[0].length], [16, 16], 'DM20_BLAST_LARGE is 16x16');
+  ok(UI.BLAST_LARGE[7].slice(6, 10) === '....' && UI.BLAST_LARGE[8].slice(6, 10) === '....', 'DM20_BLAST_LARGE center is hollow');
+  ok(UI.BLAST_LARGE[0].slice(7, 9) === '..' && UI.BLAST_LARGE[15].slice(7, 9) === '..', 'DM20_BLAST_LARGE is diagonal X (no vertical + bar at top/bottom)');
 
   // Post-hit transition (3400..3599 ms):
   // - Single non-KO hit: HP bar disappears, defender stays in place in idle1 ready for Attack flow

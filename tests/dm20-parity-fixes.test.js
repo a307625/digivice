@@ -71,7 +71,9 @@ check(dm20UiSrc.includes("drawPowerBar(fx(8), H.train.presses, 13)") &&
       dm20UiSrc.includes("blitMon(H.state.mon, fx(DM20_WALL_HOME_X), fy(0), H.MON, 'attack', false)") &&
       dm20UiSrc.includes("wallLcdClip(true)") &&
       dm20UiSrc.includes("drawWallTier(0);") &&
-      dm20UiSrc.includes("drawDots(DM20_BLAST_SMALL, 3, 3);") &&
+      dm20UiSrc.includes("drawDots(DM20_HIT_SPARK, 4, 4);") &&
+      dm20UiSrc.includes("drawDots(DM20_BLAST_LARGE, 0, 0);") &&
+      !dm20UiSrc.includes("blitItem('hit'") &&
       dm20UiSrc.includes("DM20_WALL_ENTER_COL = 32;") &&
       dm20UiSrc.includes("var WALL_V3_PAL = ['#312810', '#a57d3a', '#8c6121', '#735519'];") &&
       dm20UiSrc.includes("paintIndexedWall(WALL_V3_IDLE, WALL_V3_PAL, DM20_WALL_TIERS[1])") &&
