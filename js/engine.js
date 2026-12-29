@@ -1867,12 +1867,51 @@
   function dm20Light(state, sel) {
     return dm20Wrap(dm20ForEachOnScreen(state, function (s) { return confirmDm20Light(s, sel); }));
   }
-  /* Medical: heals whichever on-screen pet is injured. */
+  /* Medical: heals whichever on-screen pet is injured.
+     v319: aggregate per-slot results explicitly so a mixed outcome (one pet cured,
+     one pet still needMore) never gets masked as fully cured by dm20Pick(). */
   function dm20Heal(state) {
-    return dm20Wrap(dm20ForEachOnScreen(state, function (s) {
+    var list = dm20ForEachOnScreen(state, function (s) {
       if (!s.injured) return { ok: false, reason: 'healthy' };
       return heal(s);
-    }));
+    });
+    var anyOk = false, anyNeedMore = false, maxRem = 0;
+    var healedSlots = [], needMoreSlots = [], treatedSlots = [];
+    for (var i = 0; i < list.length; i++) {
+      var r = list[i];
+      if (r && r.ok) {
+        anyOk = true;
+        treatedSlots.push(r.slot);
+        if (r.needMore) {
+          anyNeedMore = true;
+          needMoreSlots.push(r.slot);
+          if ((r.remaining || 0) > maxRem) maxRem = r.remaining || 0;
+        } else {
+          healedSlots.push(r.slot);
+        }
+      }
+    }
+    if (!anyOk) {
+      return {
+        ok: false,
+        reason: (list[0] && list[0].reason) || 'healthy',
+        needMore: false,
+        remaining: 0,
+        healedSlots: [],
+        needMoreSlots: [],
+        treatedSlots: [],
+        results: list
+      };
+    }
+    return {
+      ok: true,
+      needMore: anyNeedMore,
+      remaining: anyNeedMore ? maxRem : 0,
+      healedSlots: healedSlots,
+      needMoreSlots: needMoreSlots,
+      treatedSlots: treatedSlots,
+      results: list
+    };
   }
   function dm20AllAsleep(state) {
     var idxs = dm20OnScreen(state);

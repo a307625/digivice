@@ -575,8 +575,15 @@
     } catch (e) {}
   }
 
-  function playPose(name, ms, extra, soloMon) {
-    poseFx = { name: name, until: performance.now() + (ms || 1000), extra: extra || null, started: performance.now(), soloMon: soloMon || null };
+  function playPose(name, ms, extra, soloMon, slotPoses) {
+    poseFx = {
+      name: name,
+      until: performance.now() + (ms || 1000),
+      extra: extra || null,
+      started: performance.now(),
+      soloMon: soloMon || null,
+      slotPoses: slotPoses || null
+    };
   }
 
   // Beat number (0..) of the running pose, counted from poseFx.started.
@@ -1069,10 +1076,11 @@
       // standing injured loop (hurt / sick) is not this treatment effect.
       if (poseFx.name === 'hurt') return 'hurt';
       if (poseFx.name === 'heal_more') {
-        // 1997: beats 0, 2, 4, 6 are the shouts (4 times, EMO97_BEATS). Other
-        // devices keep the older 7-beat / 3500 ms window.
+        // 1997 & DM20 (yokfVCqYmFM 04:25-04:28): 8 beats (EMO97_BEATS / 4000 ms),
+        // alternating shout+crosses on even beats and idle0+squares on odd beats.
+        // Other devices (e.g. pen20) keep the older 7-beat / 3500 ms window.
         var hmBeat = poseBeatNow();
-        var hmBeats = is1997Brick() ? EMO97_BEATS : 7;
+        var hmBeats = (is1997Brick() || isDm20F) ? EMO97_BEATS : 7;
         if (hmBeat < hmBeats) return (hmBeat % 2 === 0) ? 'angry' : 'idle0';
         return 'idle0';
       }
@@ -1995,6 +2003,13 @@
       var E2 = window.Engine;
       var p0 = E2.dm20Pet(state, 0), p1 = E2.dm20Pet(state, 1);
       var pColsW = poopCols();
+      // v319 (Ver.20th TuYox9LDx_4 03:12-03:44): when either pet is injured in dual view,
+      // both pets pause walking so neither walks into the skull or the other pet.
+      if ((p0 && !p0.dead && p0.injured) || (p1 && !p1.dead && p1.injured)) {
+        walkDual[0].pose = null;
+        walkDual[1].pose = null;
+        return;
+      }
       var stepDual = function (w, p, lo, hi, restX, otherAsleep) {
         if (!p || p.dead || p.sleeping || p.injured || isEggId(p.mon)) {
           w.x = restX;
@@ -2222,10 +2237,11 @@
     if (v1 && state.injured && !isHealingMore() && !isRefusePose() && !battleHoldAlerts() && view !== 'dying' && !state.dead && (animTick() % 2) === 0) {
       blitGlyph97('skull97', SKULL97_COL, SKULL97_ROW);
     }
-    // v302 + v306 (DM20 single-pet): blinking Ver.20th horned skull (skull97_v2), no bob.
+    // v302 + v306 + v319 (Ver.20th yokfVCqYmFM 04:16-04:24): steady (non-blinking)
+    // Ver.20th horned skull (skull97_v2), no bob.
     // 0 poop -> mon 8..23, skull 24..31; 1-2 poops -> mon 0..15, skull 16..23; 3-4 poops -> mon -8..7, skull 8..15.
     var isDm20Play = isDm20Draw;
-    if (isDm20Play && state.injured && !isHealingMore() && !isRefusePose() && !battleHoldAlerts() && view !== 'dying' && !state.dead && !eatAnim.on && (animTick() % 2) === 0) {
+    if (isDm20Play && state.injured && !isHealingMore() && !isRefusePose() && !battleHoldAlerts() && view !== 'dying' && !state.dead && !eatAnim.on) {
       var dm20SkCol = Math.max(0, FW - poopCols() * 8 - 8);
       blitGlyph97('skull97', dm20SkCol, 0);
     }
@@ -2236,10 +2252,11 @@
     var emoColOff = isDm20Play ? (-poopCols() * 8) : 0;
 
     if (nowPlay < poseFx.until) {
-      // 1997: cross on even beats, squares on odd beats, EMO97_BEATS (8).
+      // 1997 & DM20 (yokfVCqYmFM 04:25-04:28): cross on even beats, squares on odd beats, EMO97_BEATS (8).
       // Other devices keep the older 7-beat drawing (see drawTrainLoseBeats97).
-      if (poseFx.name === 'heal_more' && poseBeat < (v1 ? EMO97_BEATS : 7)) {
-        drawTrainLoseBeats97(poseElapsed, poseBeat, v1, emoColOff);
+      var hmFullPlay = v1 || isDm20Play;
+      if (poseFx.name === 'heal_more' && poseBeat < (hmFullPlay ? EMO97_BEATS : 7)) {
+        drawTrainLoseBeats97(poseElapsed, poseBeat, hmFullPlay, emoColOff);
       }
     }
 
@@ -2480,20 +2497,33 @@
     var poseActive = !!(poseFx.name && nowMs < poseFx.until);
     var eating = !!(eatAnim.on && !eatAnim.refused);
     var fr0 = dm20PetFrame(p0, 0), fr1 = dm20PetFrame(p1, 1);
+    var slotPoses = (poseActive && poseFx.slotPoses) ? poseFx.slotPoses : null;
     if (eating) {
       var eatFr = (eatAnim.t === 0) ? 'idle0' : ((eatAnim.t % 2 === 1) ? 'eat1' : 'eat0');
       if (!p0.sleeping) fr0 = eatFr;
       if (!p1.sleeping) fr1 = eatFr;
     } else if (poseActive) {
-      // v315: sync dual-pet happy / angry / heal_more frames to poseBeatNow()
+      // v315 + v319: sync dual-pet happy / angry / heal_more frames to poseBeatNow()
       // (even beats = emotion + sun97/crosses, odd beats = idle0 + off/squares).
+      // When poseFx.slotPoses is set (dual bandage heal), each slot plays its own
+      // result ('happy', 'heal_more', or null = keep calm idle/sleep frame).
       var pBeat = poseBeatNow();
-      var pFr = (poseFx.name === 'happy') ? ((pBeat < EMO97_BEATS && pBeat % 2 === 0) ? 'happy' : 'idle0') :
-                (poseFx.name === 'angry') ? ((pBeat < EMO97_BEATS && pBeat % 2 === 0) ? 'angry' : 'idle0') :
-                (poseFx.name === 'heal_more') ? ((pBeat < 7 && pBeat % 2 === 0) ? 'angry' : 'idle0') :
-                poseFx.name;
-      if (!p0.sleeping) fr0 = pFr;
-      if (!p1.sleeping) fr1 = pFr;
+      var resolveSlotFrame = function (poseName) {
+        if (!poseName) return null;
+        if (poseName === 'happy') return (pBeat < EMO97_BEATS && pBeat % 2 === 0) ? 'happy' : 'idle0';
+        if (poseName === 'angry' || poseName === 'heal_more') return (pBeat < EMO97_BEATS && pBeat % 2 === 0) ? 'angry' : 'idle0';
+        return poseName;
+      };
+      if (slotPoses) {
+        var sp0 = resolveSlotFrame(slotPoses[0]);
+        var sp1 = resolveSlotFrame(slotPoses[1]);
+        if (sp0 && !p0.sleeping) fr0 = sp0;
+        if (sp1 && !p1.sleeping) fr1 = sp1;
+      } else {
+        var pFr = resolveSlotFrame(poseFx.name);
+        if (pFr && !p0.sleeping) fr0 = pFr;
+        if (pFr && !p1.sleeping) fr1 = pFr;
+      }
     }
     // v303 + v306 (Ver.20th hardware PatGOSQv1fg 00:25.5-00:29.5): when both pets eat,
     // both stay on screen simultaneously (left facing right at -4..11, right facing
@@ -2551,63 +2581,74 @@
     var p0Inj = !!(p0 && !p0.dead && p0.injured);
     var p1Inj = !!(p1 && !p1.dead && p1.injured);
     var bothInj = p0Inj && p1Inj;
-    var p0Walk = !!(wd && !p0.sleeping && !p0.injured && !isEggId(p0.mon) && !poseActive && !flushAnim.on);
-    var p1Walk = !!(wd && !p1.sleeping && !p1.injured && !isEggId(p1.mon) && !poseActive && !flushAnim.on);
+    var anyInj = p0Inj || p1Inj;
+    var p0Walk = !!(wd && !p0.sleeping && !anyInj && !isEggId(p0.mon) && !poseActive && !flushAnim.on);
+    var p1Walk = !!(wd && !p1.sleeping && !anyInj && !isEggId(p1.mon) && !poseActive && !flushAnim.on);
     if (dualEmoPose) {
-      x0 = -4; flip0 = (poseFx.name === 'happy');
+      x0 = -4; flip0 = slotPoses ? (slotPoses[0] === 'happy') : (poseFx.name === 'happy');
       x1 = 20; flip1 = false;
+    } else if (refuseFlip) {
+      // v319: during refuse, poop and skulls are temporarily hidden so both pets
+      // stay cleanly on screen (0..15 and 16..31) without clipping or overlap;
+      // sleeping pets do not shake their heads.
+      x0 = 0; flip0 = p0.sleeping ? false : hop;
+      x1 = 16; flip1 = p1.sleeping ? false : hop;
     } else if (pCols === 0) {
       if (bothInj) {
-        // v310: 0 poop + both injured -> 12+8+12 framing (p0 at -4..11, p1 at 20..31,
-        // both skulls stacked in center 12..19) so skulls never overlap either Digimon.
-        x0 = -4; flip0 = refuseFlip ? hop : false;
-        x1 = 20; flip1 = refuseFlip ? hop : false;
+        // v310 + v319: 0 poop + both injured -> 12+8+12 framing (p0 at -4..11, p1 at 20..31,
+        // both steady skulls stacked in center 12..19) so skulls never overlap either Digimon.
+        x0 = -4; flip0 = false;
+        x1 = 20; flip1 = false;
       } else if (p0Inj) {
-        // 0 poop + only p0 injured -> p0 at -8..7, sk0 at 8..15, p1 walks 16..24.
-        x0 = -8; flip0 = refuseFlip ? hop : false;
-        if (p1Walk) { x1 = Math.max(16, Math.min(24, wd[1].x)); flip1 = wd[1].dir > 0; }
-        else { x1 = 16; flip1 = refuseFlip ? hop : false; }
+        // 0 poop + only p0 injured -> p0 at -8..7, sk0 at 8..15, p1 paused at 16..31.
+        x0 = -8; flip0 = false;
+        x1 = 16; flip1 = false;
       } else if (p1Inj) {
-        // 0 poop + only p1 injured -> p0 walks -16..-8 (visible 0..7), p1 at 8..23, sk1 at 24..31.
-        if (p0Walk) { x0 = Math.max(-16, Math.min(-8, wd[0].x)); flip0 = wd[0].dir > 0; }
-        else { x0 = -8; flip0 = refuseFlip ? hop : false; }
-        x1 = 8; flip1 = refuseFlip ? hop : false;
+        // 0 poop + only p1 injured -> p0 paused at -8..7, p1 at 8..23, sk1 at 24..31.
+        x0 = -8; flip0 = false;
+        x1 = 8; flip1 = false;
       } else {
         if (p0Walk) { x0 = Math.max(-8, Math.min(0, wd[0].x)); flip0 = wd[0].dir > 0; }
-        else { x0 = 0; flip0 = refuseFlip ? hop : false; }
+        else { x0 = 0; flip0 = false; }
         if (p1Walk) { x1 = Math.max(16, Math.min(24, wd[1].x)); flip1 = wd[1].dir > 0; }
-        else { x1 = 16; flip1 = refuseFlip ? hop : false; }
+        else { x1 = 16; flip1 = false; }
       }
     } else if (pCols === 1) {
-      if (bothInj || p1Inj) {
+      if (poopN === 1 && p1Inj && !p0Inj) {
+        // v319 (Ver.20th TuYox9LDx_4 03:12): 1 poop sits at bottom-right (24,8) leaving
+        // top-right (24,0) free for sk1; p1 sits at 8..23 and p0 remains visible at -8..7.
+        x0 = -8; flip0 = false;
+        x1 = 8; flip1 = false;
+      } else if (bothInj || p1Inj) {
         // 1-2 poops (24..31) + p1/both injured -> p1 at 0..15, skull(s) at 16..23, p0 off-screen left.
-        x0 = -16; flip0 = refuseFlip ? hop : false;
-        x1 = 0; flip1 = refuseFlip ? hop : false;
+        x0 = -16; flip0 = false;
+        x1 = 0; flip1 = false;
       } else if (p0Inj) {
         // 1-2 poops (24..31) + only p0 injured -> p0 at 0..15, sk0 at 16..23, p1 off-screen left.
-        x0 = 0; flip0 = refuseFlip ? hop : false;
-        x1 = -16; flip1 = refuseFlip ? hop : false;
+        x0 = 0; flip0 = false;
+        x1 = -16; flip1 = false;
       } else {
         if (p0Walk) { x0 = Math.max(-16, Math.min(-8, wd[0].x)); flip0 = wd[0].dir > 0; }
-        else { x0 = -8; flip0 = refuseFlip ? hop : false; }
+        else { x0 = -8; flip0 = false; }
         var rLo = Math.min(8, Math.max(0, x0 + 16));
         if (p1Walk) { x1 = Math.max(rLo, Math.min(8, wd[1].x)); flip1 = wd[1].dir > 0; }
-        else { x1 = 8; flip1 = refuseFlip ? hop : false; }
+        else { x1 = 8; flip1 = false; }
       }
     } else {
       if (p0Inj && !p1Inj) {
         // 3-4 poops (16..31) + only p0 injured -> p0 at -8..7, sk0 at 8..15, p1 off-screen left.
-        x0 = -8; flip0 = refuseFlip ? hop : false;
-        x1 = -24; flip1 = refuseFlip ? hop : false;
+        x0 = -8; flip0 = false;
+        x1 = -24; flip1 = false;
       } else {
         if (p1Walk) { x1 = Math.max(-8, Math.min(0, wd[1].x)); flip1 = wd[1].dir > 0; }
-        else { x1 = (p1Inj || bothInj) ? -8 : 0; flip1 = refuseFlip ? hop : false; }
+        else { x1 = (p1Inj || bothInj) ? -8 : 0; flip1 = false; }
         var lHi = Math.min(-16, x1 - 16);
         if (p0Walk) { x0 = Math.max(-24, Math.min(lHi, wd[0].x)); flip0 = wd[0].dir > 0; }
-        else { x0 = lHi; flip0 = refuseFlip ? hop : false; }
+        else { x0 = lHi; flip0 = false; }
       }
     }
-    var clipW = (dualEmoPose ? FW : (pCols > 0 ? leftPile : FW)) * DOT;
+    var hidePoopDual = dualEmoPose || refuseFlip;
+    var clipW = (hidePoopDual ? FW : (pCols > 0 ? leftPile : FW)) * DOT;
     if (typeof ctx !== 'undefined' && ctx && ctx.save && ctx.clip) {
       ctx.save(); ctx.beginPath(); ctx.rect(fx(0), fy(0), clipW, FH * DOT); ctx.clip();
       blitMon(p0.mon, fx(x0), fy(0), MON, fr0, flip0);
@@ -2618,23 +2659,25 @@
       blitMon(p1.mon, fx(x1), fy(0), MON, fr1, flip1);
     }
     var bl = E.dm20BlanketMode(state);
+    var blanketLim = hidePoopDual ? FW : leftPile;
     if (bl === 'shared') drawDm20Blanket(0, 32);
     else if (bl === 'individual') {
       if (p0.sleeping && !p0.lights) {
-        var b0L = Math.max(0, x0), b0R = Math.min(leftPile, x0 + 16);
+        var b0L = Math.max(0, x0), b0R = Math.min(blanketLim, x0 + 16);
         if (b0R > b0L) drawDm20Blanket(b0L, b0R - b0L);
       }
       if (p1.sleeping && !p1.lights) {
-        var b1L = Math.max(0, x1), b1R = Math.min(leftPile, x1 + 16);
+        var b1L = Math.max(0, x1), b1R = Math.min(blanketLim, x1 + 16);
         if (b1R > b1L) drawDm20Blanket(b1L, b1R - b1L);
       }
     }
-    // v302 + v310: blinking Ver.20th horned skull (skull97_v2) for injured pets in dual view.
-    // Skulls sit strictly outside every visible Digimon and left of poop (< leftPile):
+    // v302 + v310 + v319: steady (non-blinking, verified on yokfVCqYmFM & TuYox9LDx_4)
+    // Ver.20th horned skull (skull97_v2) for injured pets in dual view.
+    // Skulls sit strictly outside every visible Digimon and never overlap poop:
     // - Both injured: stacked pair (y=0 & y=8) at col 12 (0 poop), col 16 (1-2 poops), col 8 (3-4 poops).
     // - Only p0 injured: col 8 (0 poop), col 16 (1-2 poops), col 8 (3-4 poops).
-    // - Only p1 injured: col 24 (0 poop), col 16 (1-2 poops), col 8 (3-4 poops).
-    if (!isHealingMore() && !isRefusePose() && !dualEmoPose && !flushAnim.on && (animTick() % 2) === 0) {
+    // - Only p1 injured: col 24 (0 poop or 1 poop at 24,8), col 16 (2 poops), col 8 (3-4 poops).
+    if (!isHealingMore() && !isRefusePose() && !dualEmoPose && !flushAnim.on) {
       if (bothInj) {
         var skBoth = pCols === 0 ? 12 : (pCols === 1 ? 16 : 8);
         blitGlyph97('skull97', skBoth, 0);
@@ -2643,23 +2686,23 @@
         var sk0 = pCols === 0 ? 8 : (pCols === 1 ? 16 : 8);
         blitGlyph97('skull97', sk0, 0);
       } else if (p1Inj) {
-        var sk1 = pCols === 0 ? 24 : (pCols === 1 ? 16 : 8);
+        var sk1 = (pCols === 0 || poopN === 1) ? 24 : (pCols === 1 ? 16 : 8);
         blitGlyph97('skull97', sk1, 0);
       }
     }
-    // v302 + v306: dual-view heal / flush / train sun97 & angry cross beats centered in 12..19 gap.
+    // v302 + v306 + v319: dual-view heal / flush / train sun97 & angry/heal_more beats centered in 12..19 gap.
     if (dualEmoPose) {
       var dualBeat = poseBeatNow();
       var dualElapsed = Math.max(0, nowMs - (poseFx.started || nowMs));
-      if (poseFx.name === 'heal_more' && dualBeat < 7) {
-        drawTrainLoseBeats97(dualElapsed, dualBeat, false, -12);
-      } else if (poseFx.name === 'angry' && poseFx.extra === 'train' && dualBeat < EMO97_BEATS) {
+      if (poseFx.name === 'heal_more' && dualBeat < EMO97_BEATS) {
+        drawTrainLoseBeats97(dualElapsed, dualBeat, true, -12);
+      } else if (poseFx.name === 'angry' && (poseFx.extra === 'train' || poseFx.extra === 'train_lose') && dualBeat < EMO97_BEATS) {
         drawTrainLoseBeats97(dualElapsed, dualBeat, true, -12);
       } else if (poseFx.name === 'happy' && (poseFx.extra === 'heal' || poseFx.extra === 'flush' || poseFx.extra === 'train') && dualBeat < EMO97_BEATS && (dualBeat % 2) === 0) {
         blitGlyph97('sun97', 12, 0);
       }
     }
-    drawPoop();
+    if (!hidePoopDual) drawPoop();
     // v309: DM20 dual-pet 2 Hz sleep Z placed per sleeping pet inside [0, leftPile),
     // never overlapping poop or the other pet.
     if (!dualEmoPose && typeof drawDm20SleepZAt === 'function') {
@@ -5781,12 +5824,26 @@
 
   function doHeal() {
     if (!state) return;
-    var r = dm20DualOn() ? window.Engine.dm20Heal(state) : window.Engine.heal(state);
+    var isDual = dm20DualOn();
+    var r = isDual ? window.Engine.dm20Heal(state) : window.Engine.heal(state);
     persist();
-    // 1997: both animations play exactly 4 times (8 beats, 4000 ms). The
-    // other devices keep their old windows.
-    if (r && r.ok && r.needMore) playPose('heal_more', is1997Brick() ? EMO97_MS : 3500, 'heal');
-    else if (r && r.ok) playPose('happy', is1997Brick() ? EMO97_MS : 1600, 'heal');
+    var isDm20H = (typeof dm20Jp === 'function' ? dm20Jp() : !!(typeof currentDevice === 'function' && currentDevice() && currentDevice().family === 'dm20'));
+    var healMs = (is1997Brick() || isDm20H) ? EMO97_MS : 3500;
+    var happyMs = (is1997Brick() || isDm20H) ? EMO97_MS : 1600;
+    var slotPoses = null;
+    if (isDual && dm20Both() && r && r.ok && r.results && r.results.length >= 2) {
+      slotPoses = [null, null];
+      for (var i = 0; i < r.results.length; i++) {
+        var rr = r.results[i];
+        if (rr && rr.ok && typeof rr.slot === 'number') {
+          slotPoses[rr.slot] = rr.needMore ? 'heal_more' : 'happy';
+        }
+      }
+    }
+    // 1997 & DM20: heal animations play 8 beats (EMO97_MS = 4000 ms).
+    // Other devices (e.g. pen20) keep their legacy windows (3500 / 1600 ms).
+    if (r && r.ok && r.needMore) playPose('heal_more', healMs, 'heal', null, slotPoses);
+    else if (r && r.ok) playPose('happy', happyMs, 'heal', null, slotPoses);
     else playPose('refuse', 1200);
   }
 

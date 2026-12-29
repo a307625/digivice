@@ -17,7 +17,7 @@ ok(BEAT === 500 && BEATS === 8 && MS === 4000, 'EMO97: 8 beats x 500 ms = 4000 m
 ok(/var FLUSH97_HAPPY_MS = EMO97_MS;/.test(ui), 'flush cheer = EMO97_MS (4000)');
 ok(/after: EMO97_MS, result: 1750, pose: EMO97_MS/.test(ui) && /pose: EMO97_MS\n  \};/.test(ui), 'V1T.after / V1T.pose / V25.pose = EMO97_MS');
 ok(/var lastBeat = fullRun \? \(EMO97_BEATS - 1\) : 6;/.test(ui), 'drawTrainLoseBeats97: 1997 runs beats 0..7, legacy 7-beat drawing kept');
-ok(/var hmBeats = is1997Brick\(\) \? EMO97_BEATS : 7;/.test(ui) && /EMO97_MS : 3500, 'heal'/.test(ui), 'non-1997 heal_more unchanged (7 beats / 3500 ms)');
+ok(/var hmBeats = \(is1997Brick\(\) \|\| isDm20F\) \? EMO97_BEATS : 7;/.test(ui) && /var healMs = \(is1997Brick\(\) \|\| isDm20H\) \? EMO97_MS : 3500;/.test(ui), '1997 & DM20 heal_more = 8 beats / 4000 ms; other devices keep 7 beats / 3500 ms');
 // Battle result: 23500 + 8 beats. Last emotion beat (6) is 26500-27000.
 ok(BATTLE === 23500 + MS, 'BATTLE97_MS = 23500 + 4000 = 27500');
 const lastEmotionEnd = 23500 + 7 * BEAT;

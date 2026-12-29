@@ -133,9 +133,9 @@ console.log('2) Injury skull: DMC dark skull, top right, blinking');
   eq(w.mon(log).c, 0, 'injured with 3 piles: kept left of the piles');
   const d = world({ family: 'dm20' }); d.sb.state.injured = true; d.tick = 0;
   const dl = d.draw();
-  eq(d.items(dl, 'skull97').length, 1, 'DM20 draws blinking Ver.20th skull97 on even tick');
+  eq(d.items(dl, 'skull97').length, 1, 'DM20 draws steady Ver.20th skull97 on even tick');
   d.tick = 1;
-  eq(d.items(d.draw(), 'skull97').length, 0, 'DM20 skull97 blinks off on odd tick (no bob)');
+  eq(d.items(d.draw(), 'skull97').length, 1, 'DM20 skull97 stays steady on odd tick (yokfVCqYmFM 04:22-04:24)');
   d.tick = 0;
   d.sb.poseFx = { name: 'refuse', until: 1e12, extra: null, started: 0 };
   eq(d.items(d.draw(), 'skull97').length, 0, 'DM20 refuse head-shake hides the skull');
@@ -402,9 +402,11 @@ console.log('11) v176: every 1997 happy / angry animation plays EXACTLY 4 times 
     eq(b.slice(0, 8).map((x) => x.marks), [22, 5, 22, 5, 22, 5, 22, 5], 'heal_more (1997): cross on even beats, squares on odd beats 1, 3, 5, 7');
   }
   {
-    // Other devices keep the older heal_more drawing (7 beats, squares on beat 1 only).
-    const b = probe('heal_more', 'heal', 3500, 'dm20');
-    eq(b.slice(0, 7).map((x) => x.marks), [22, 5, 22, 0, 22, 0, 22], 'DM20 heal_more unchanged: squares on beat 1 only, 3500 ms');
+    // DM20 uses 8-beat crosses/squares (yokfVCqYmFM 04:25-04:28); non-brick devices (pen20) keep legacy 7-beat drawing.
+    const bd = probe('heal_more', 'heal', 4000, 'dm20');
+    eq(bd.slice(0, 8).map((x) => x.marks), [22, 5, 22, 5, 22, 5, 22, 5], 'DM20 heal_more: 8 beats, crosses on even and squares on odd beats 1,3,5,7');
+    const bp = probe('heal_more', 'heal', 3500, 'pen20');
+    eq(bp.slice(0, 7).map((x) => x.marks), [22, 5, 22, 0, 22, 0, 22], 'pen20 heal_more unchanged: squares on beat 1 only, 3500 ms');
   }
   // The window is 8 beats; nothing is drawn once it has ended.
   {
@@ -428,7 +430,7 @@ console.log('11) v176: every 1997 happy / angry animation plays EXACTLY 4 times 
   // Source wiring: every caller's window covers the 8 beats.
   ok(/var EMO97_BEATS = 8;/.test(src) && /var EMO97_MS = EMO97_BEAT_MS \* EMO97_BEATS;/.test(src), 'EMO97 constants: 8 beats x 500 ms = 4000 ms');
   ok(/var FLUSH97_HAPPY_MS = EMO97_MS;/.test(src) && /var EMO97_BEATS = 8;/.test(src), 'flush cheer window is 4000 ms');
-  ok(/playPose\('heal_more', is1997Brick\(\) \? EMO97_MS : 3500, 'heal'\)/.test(src) && /playPose\('happy', is1997Brick\(\) \? EMO97_MS : 1600, 'heal'\)/.test(src), 'heal: 4000 ms on 1997, old windows elsewhere');
+  ok(/var healMs = \(is1997Brick\(\) \|\| isDm20H\) \? EMO97_MS : 3500;/.test(src) && /var happyMs = \(is1997Brick\(\) \|\| isDm20H\) \? EMO97_MS : 1600;/.test(src), 'heal: 4000 ms on 1997 & DM20, old windows elsewhere');
   ok(/pose: EMO97_MS\n  \};/.test(src) && /after: EMO97_MS, result: 1750, pose: EMO97_MS/.test(src) && /var EMO97_BEATS = 8;/.test(src), 'Ver.2-5 and Ver.1 training end poses are 4000 ms; Ver.1 mid-round "after" is 4000 ms');
   ok(!/drawTrainLoseBeats97\([^)]*\);/.test(src.slice(src.indexOf("if (ph === 'result') {"), src.indexOf("if (ph === 'hold' && ms >= 23500)"))), 'battle result does not draw the training-fail cross');
   ok(/var targetEndMs = Math\.max\(BATTLE97_MS, 23500 \+ EMO97_MS \+ 200\);/.test(src), 'endLinkFight waits for the whole 8-beat result window');
