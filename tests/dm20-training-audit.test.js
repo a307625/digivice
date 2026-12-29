@@ -29,7 +29,7 @@ function ok(cond, msg) {
 const DOT = 4;
 function makeHost(extra) {
   const calls = [];
-  const ctx = { fillStyle: '', fillRect() {}, save() {}, restore() {}, beginPath() {}, rect() {}, clip() {} };
+  const ctx = { fillStyle: '', fillRect(x, y, w, h) { calls.push({ k: 'rect', x: x / DOT, y: y / DOT, w: w / DOT, h: h / DOT, color: ctx.fillStyle }); }, save() {}, restore() {}, beginPath() {}, rect() {}, clip() {} };
   const h = Object.assign({
     DOT, MON: 1, ITEM: 1, INK: '#000', ctx,
     fx: (d) => d * DOT, fy: (d) => d * DOT,
@@ -146,13 +146,14 @@ function at(ms, fn) { Date.now = () => ms; try { return fn(); } finally { Date.n
   const hNear = makeHost({ train: { mode: 'wall', phase: 'result', done: true, doneAt: t0, tier: 3 } });
   at(t0 + wallAt + waveMs, () => Dm20UI.drawWall(hNear));
   ok(shotsOf(hNear).filter((c) => c.x === 12).length === 2, '2g0: first wave is exactly 4 dots right of the 8-dot wall');
-  ok(hNear.calls.some((c) => c.k === 'dots' && c.col === 4 && c.row === 4 && c.rows.length === 7), '2g1: 7x7 hollow diamond small blast starts at that 4-dot mark');
+  const blastRects = (h) => h.calls.filter((c) => c.k === 'rect' && Dm20UI.BLAST_PAL.indexOf(c.color) > 0);
+  ok(blastRects(hNear).length === 22 && blastRects(hNear).every((c) => c.x >= 4 && c.x <= 11 && c.y >= 4 && c.y <= 11), '2g1: DMC-coloured 8x8 hollow star small blast starts at that 4-dot mark');
 
   const hSpark = makeHost({ train: { mode: 'wall', phase: 'result', done: true, doneAt: t0, tier: 3 } });
   at(t0 + wallAt + waveMs + 10, () => Dm20UI.drawWall(hSpark));
   ok(!hSpark.calls.some((c) => c.k === 'mon'), '2g: first blast has no Digimon');
   ok(shotsOf(hSpark).some((c) => c.x === 12), '2g2: first wave stays drawn; only pixels inside the 16x16 vanish');
-  ok(hSpark.calls.some((c) => c.k === 'dots' && c.col === 4 && c.row === 4 && c.rows.length === 7), '2h: first hit starts the 7x7 hollow diamond small blast');
+  ok(blastRects(hSpark).length === 22, '2h: first hit starts the 8x8 DMC-coloured hollow star small blast');
 
   const firstEatenMs = (32 - 8) / 0.012; // first wave fully inside cols 8-15
   const hFirstEaten = makeHost({ train: { mode: 'wall', phase: 'result', done: true, doneAt: t0, tier: 3 } });
@@ -161,7 +162,7 @@ function at(ms, fn) { Date.now = () => ms; try { return fn(); } finally { Date.n
 
   const hHit = makeHost({ train: { mode: 'wall', phase: 'result', done: true, doneAt: t0, tier: 3 } });
   at(t0 + wallAt + waveMs + blastFrame + 10, () => Dm20UI.drawWall(hHit));
-  ok(hHit.calls.some((c) => c.k === 'dots' && c.col === 0 && c.row === 0 && c.rows.length === 16), '2i: small blast switches to the 16x16 monochrome diagonal-X large blast');
+  ok(blastRects(hHit).length >= 100 && blastRects(hHit).some((c) => c.y === 0) && blastRects(hHit).some((c) => c.y === 15), '2i: small blast switches to the full 16x16 DMC-coloured diagonal-X large blast');
   ok(!hHit.calls.some((c) => c.k === 'item' && c.n === 'hit'), '2i1: wall large blast does not use orange ITEMS.hit crosshair');
   ok(shotsOf(hHit).length > 0, '2i2: second wave is still flying when the first large blast starts');
 
@@ -177,11 +178,11 @@ function at(ms, fn) { Date.now = () => ms; try { return fn(); } finally { Date.n
 
   const hHit2 = makeHost({ train: { mode: 'wall', phase: 'result', done: true, doneAt: t0, tier: 3 } });
   at(t0 + wallAt + waveMs + 2 * blastFrame + 10, () => Dm20UI.drawWall(hHit2));
-  ok(hHit2.calls.some((c) => c.k === 'dots' && c.rows.length === 7), '2i5: third blast frame is the 7x7 small blast again');
+  ok(blastRects(hHit2).length === 22, '2i5: third blast frame is the 8x8 small blast again');
 
   const hLast = makeHost({ train: { mode: 'wall', phase: 'result', done: true, doneAt: t0, tier: 3 } });
   at(t0 + wallAt + goneMs - 1, () => Dm20UI.drawWall(hLast));
-  ok(hLast.calls.some((c) => c.k === 'dots' && (c.rows.length === 16 || c.rows.length === 7)), '2i6: blasts continue until wave 4 has fully vanished');
+  ok(blastRects(hLast).length >= 22, '2i6: blasts continue until wave 4 has fully vanished');
 
   const rubbleAt = wallAt + goneMs;
   const hRubble = makeHost({ train: { mode: 'wall', phase: 'result', done: true, doneAt: t0, tier: 2 } });

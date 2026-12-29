@@ -191,39 +191,56 @@
       '.#..##.#'
     ]
   ];
-  /* v317: Real JP Ver.20th monochrome 2-frame explosion transcribed dot-for-dot
-     from real-device 1080p HD videos (0ZjH4Sc_Rps, q5P3pWSyiTo, 3ZHCI8jMrDI):
-     - DM20_HIT_SPARK: 7x7 hollow 4-pointed concave star (1-dot outline)
-     - DM20_BLAST_LARGE: 16x16 asymmetrical jagged diagonal-X hollow starburst
+  /* v318: Real JP Ver.20th 2-frame explosion transcribed dot-for-dot from
+     unobstructed 1600x1800 Wall-Break training videos (0ZjH4Sc_Rps, q5P3pWSyiTo)
+     and Tag Colosseum (3ZHCI8jMrDI), coloured with a 5-tone DMC fire palette:
+     - DM20_HIT_SPARK: 8x8 180-deg symmetric hollow pinwheel star (cols 4..11, rows 4..11)
+     - DM20_BLAST_LARGE: full 16x16 unobstructed asymmetrical diagonal-X jagged starburst
      Shared by Wall-Break training and Tag Colosseum impact; keeps ITEMS.hit
      in js/items.js untouched for non-DM20 devices. */
+  var DM20_BLAST_PAL = ['', '#fff370', '#ffc418', '#ff6900', '#ce2008', '#4a1608'];
   var DM20_HIT_SPARK = [
-    '...#...',
-    '..#.#..',
-    '.##.##.',
-    '#.....#',
-    '.##.##.',
-    '..#.#..',
-    '...#...'
+    '...5....',
+    '...43...',
+    '..31.1..',
+    '542..13.',
+    '.31..245',
+    '..1.13..',
+    '...34...',
+    '....5...'
   ];
   var DM20_BLAST_LARGE = [
-    '.##......#..##..',
-    '.####...#..###..',
-    '..#.###..###.#.#',
-    '..##.#####..#..#',
-    '#.##...##..##.#.',
-    '.#.##.....###...',
-    '##.##....#######',
-    '..##.#.....#..#.',
-    '.##.........##..',
-    '#####.....###...',
-    '....#.#..##.....',
-    '...###.##.##..#.',
-    '..###.#...###...',
-    '.###.#.....###..',
-    '#.##........##.#',
-    '.##.........##..'
+    '.55......5..55..',
+    '.5544...5..445..',
+    '..4.433..334.4.5',
+    '..43.32222..3..5',
+    '5.43...11..33.5.',
+    '.4.32.....123...',
+    '44.22....1122344',
+    '..32.1.....1..4.',
+    '.43.........23..',
+    '44322.....122...',
+    '....2.1..11.....',
+    '...332.11.23..5.',
+    '..433.2...333...',
+    '.5444.3..3.444..',
+    '5.544.....4.45..',
+    '..55......4..55.'
   ];
+
+  function drawDm20ColorPattern(rows, pal, col, row) {
+    if (!H.ctx || !H.DOT) return;
+    for (var r = 0; r < rows.length; r++) {
+      var line = rows[r];
+      for (var c = 0; c < line.length; c++) {
+        var ch = line.charAt(c);
+        if (ch === '.' || ch === '0') continue;
+        var pi = parseInt(ch, 10);
+        H.ctx.fillStyle = (pal && pi && pal[pi]) ? pal[pi] : H.INK;
+        H.ctx.fillRect(fx(col + c), fy(row + r), H.DOT, H.DOT);
+      }
+    }
+  }
 
   /* 1997 Ver.3 wall (DMC train_v3 / train_v3_broken). DM20 keeps 4 damage
      stages: intact and half-broken use the complete wall; wrecked is the
@@ -366,8 +383,8 @@
     return (idx % 2 === 0) ? 'small' : 'large';
   }
   function drawWallBlast(kind) {
-    if (kind === 'small') drawDots(DM20_HIT_SPARK, 4, 4);
-    else if (kind === 'large') drawDots(DM20_BLAST_LARGE, 0, 0);
+    if (kind === 'small') drawDm20ColorPattern(DM20_HIT_SPARK, DM20_BLAST_PAL, 4, 4);
+    else if (kind === 'large') drawDm20ColorPattern(DM20_BLAST_LARGE, DM20_BLAST_PAL, 0, 0);
   }
 
   function wallLcdClip(on) {
@@ -1276,23 +1293,23 @@
           // 400..1200 ms defender hurt pose over 10-box gridded HP bar blinking lost boxes.
           if (holdMs < 400) {
             if (H.drawHitBurst) drawHitBurst(holdMs >= 200);
-            else drawDm20Pattern(DM20_BLAST_LARGE, defX, 0);
+            else drawDm20ColorPattern(DM20_BLAST_LARGE, DM20_BLAST_PAL, defX, 0);
           } else {
             blitMon(defMon, fx(defX), fy(0), H.MON, 'hurt', defFlip);
             drawDm20BattleHpBar(prevSegs, postSegs, holdMs - 400, true);
           }
         } else {
-          // Tag Colosseum hardware hit (v316: Ver.20th 3ZHCI8jMrDI):
-          // 4 alternating 250 ms beats of 7x7 hollow diamond star <-> 16x16 monochrome diagonal-X burst.
+          // Tag Colosseum hardware hit (v318: Ver.20th 3ZHCI8jMrDI + 0ZjH4Sc_Rps):
+          // 4 alternating 250 ms beats of DMC-coloured 8x8 hollow star <-> 16x16 diagonal-X burst.
           var hitBeat = Math.floor(holdMs / 250);
           if (postHp <= 0 && holdMs >= 950) {
             blitMon(defMon, fx(defX), fy(0), H.MON, 'hurt', defFlip);
           } else if (holdMs >= 1000) {
-            drawDm20Pattern(DM20_BLAST_LARGE, defX, 0);
+            drawDm20ColorPattern(DM20_BLAST_LARGE, DM20_BLAST_PAL, defX, 0);
           } else if ((hitBeat % 2) === 0) {
-            drawDm20Pattern(DM20_HIT_SPARK, defX + 4, 4);
+            drawDm20ColorPattern(DM20_HIT_SPARK, DM20_BLAST_PAL, defX + 4, 4);
           } else {
-            drawDm20Pattern(DM20_BLAST_LARGE, defX, 0);
+            drawDm20ColorPattern(DM20_BLAST_LARGE, DM20_BLAST_PAL, defX, 0);
           }
           if (holdMs < 500) {
             drawDm20BattleHpBar(prevSegs, prevSegs, -1, false);
@@ -1887,6 +1904,7 @@
     TAG_INTRO_MS: DM20_TAG_INTRO_MS,
     TAG_AFTER_MS: DM20_TAG_AFTER_MS,
     BATTLE_BANNER: BATTLE_BANNER_DM20,
+    BLAST_PAL: DM20_BLAST_PAL,
     HIT_SPARK: DM20_HIT_SPARK,
     BLAST_LARGE: DM20_BLAST_LARGE,
     drawWall: drawWall,

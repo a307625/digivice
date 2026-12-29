@@ -190,12 +190,13 @@ eq(outCols.size, 16, 'outgoing shot steps dot-by-dot across all 16 integer LCD c
   eq(hBurst.calls.filter((c) => c.k === 'mon').length, 0, 'tag impact beat 1 hides defender');
   ok(hBurst.getHpFills() > 0, 'tag impact beat 1 keeps smooth bottom HP bar visible');
 
-  // v316: Shared monochrome blast bitmaps shape & hollow-center invariants
-  eq([UI.HIT_SPARK.length, UI.HIT_SPARK[0].length], [7, 7], 'DM20_HIT_SPARK is 7x7');
-  eq(UI.HIT_SPARK[3].charAt(3), '.', 'DM20_HIT_SPARK center (3,3) is hollow');
+  // v318: Shared DMC-coloured Ver.20th blast bitmaps (8x8 hollow star & 16x16 diagonal-X burst)
+  eq([UI.HIT_SPARK.length, UI.HIT_SPARK[0].length], [8, 8], 'DM20_HIT_SPARK is 8x8');
+  ok(UI.HIT_SPARK[3].slice(3, 5) === '..' && UI.HIT_SPARK[4].slice(3, 5) === '..', 'DM20_HIT_SPARK center 2x2 is hollow');
   eq([UI.BLAST_LARGE.length, UI.BLAST_LARGE[0].length], [16, 16], 'DM20_BLAST_LARGE is 16x16');
   ok(UI.BLAST_LARGE[7].slice(6, 10) === '....' && UI.BLAST_LARGE[8].slice(6, 10) === '....', 'DM20_BLAST_LARGE center is hollow');
   ok(UI.BLAST_LARGE[0].slice(7, 9) === '..' && UI.BLAST_LARGE[15].slice(7, 9) === '..', 'DM20_BLAST_LARGE is diagonal X (no vertical + bar at top/bottom)');
+  ok(UI.BLAST_PAL && UI.BLAST_PAL.length >= 6 && /^#[0-9a-f]{6}$/i.test(UI.BLAST_PAL[3]), 'DM20_BLAST_PAL provides DMC fire colours');
 
   // Post-hit transition (3400..3599 ms):
   // - Single non-KO hit: HP bar disappears, defender stays in place in idle1 ready for Attack flow
