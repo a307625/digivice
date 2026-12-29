@@ -1045,11 +1045,12 @@
     if (state.dead && view !== 'dying') return 'lose';
     if (state.sleeping) return (animTick() % 2) ? 'sleep1' : 'sleep0';
     if (poseFx.name && performance.now() < poseFx.until) {
+      var isDm20F = (typeof dm20Jp === 'function' ? dm20Jp() : !!(typeof currentDevice === 'function' && currentDevice() && currentDevice().family === 'dm20'));
       if (poseFx.name === 'sleep') return (animTick() % 2) ? 'sleep1' : 'sleep0';
       if (poseFx.name === 'eat') return (animTick() % 2) ? 'eat1' : 'eat0';
       if (poseFx.name === 'happy') {
-        if (is1997Brick() && (poseFx.extra === 'train' || poseFx.extra === 'flush' || poseFx.extra === 'heal')) {
-          // 4 times: happy on beats 0, 2, 4, 6, standing on 1, 3, 5, 7.
+        if ((is1997Brick() && (poseFx.extra === 'train' || poseFx.extra === 'flush' || poseFx.extra === 'heal')) || isDm20F) {
+          // 4 times: happy on beats 0, 2, 4, 6, standing on 1, 3, 5, 7 (synced with sun97).
           var hBeat = poseBeatNow();
           return (hBeat < EMO97_BEATS && hBeat % 2 === 0) ? 'happy' : 'idle0';
         }
@@ -1057,7 +1058,7 @@
       }
       // One angry cell, swapped with the standing cell at 2 Hz. A frozen roar is not the fail pose.
       if (poseFx.name === 'angry') {
-        if (is1997Brick() && poseFx.extra === 'train') {
+        if ((is1997Brick() && poseFx.extra === 'train') || isDm20F) {
           var aBeat = poseBeatNow();
           return (aBeat < EMO97_BEATS && aBeat % 2 === 0) ? 'angry' : 'idle0';
         }
@@ -2484,8 +2485,12 @@
       if (!p0.sleeping) fr0 = eatFr;
       if (!p1.sleeping) fr1 = eatFr;
     } else if (poseActive) {
-      var pFr = (poseFx.name === 'angry') ? (hop ? 'angry' : 'idle0') :
-                (poseFx.name === 'heal_more') ? ((poseBeatNow() % 2 === 0) ? 'angry' : 'idle0') :
+      // v315: sync dual-pet happy / angry / heal_more frames to poseBeatNow()
+      // (even beats = emotion + sun97/crosses, odd beats = idle0 + off/squares).
+      var pBeat = poseBeatNow();
+      var pFr = (poseFx.name === 'happy') ? ((pBeat < EMO97_BEATS && pBeat % 2 === 0) ? 'happy' : 'idle0') :
+                (poseFx.name === 'angry') ? ((pBeat < EMO97_BEATS && pBeat % 2 === 0) ? 'angry' : 'idle0') :
+                (poseFx.name === 'heal_more') ? ((pBeat < 7 && pBeat % 2 === 0) ? 'angry' : 'idle0') :
                 poseFx.name;
       if (!p0.sleeping) fr0 = pFr;
       if (!p1.sleeping) fr1 = pFr;

@@ -268,6 +268,17 @@ eq(outCols.size, 16, 'outgoing shot steps dot-by-dot across all 16 integer LCD c
   ok(!/selfDy|foeDy|-DOT/.test(battleFxFn), 'drawBattleFx fallback has no vertical -DOT hop');
 
   ok(!/poseFx\.name === 'happy'[\s\S]{0,140}my = fy\(0\) - DOT/.test(uiSrc), 'main-screen happy stays on ground for both 1997 & DM20 (no 1-dot hop)');
+  // v315: DM20 single & dual-pet happy / angry alternate at 2 Hz synced to poseBeatNow()
+  const monFrameSrc = uiSrc.slice(uiSrc.indexOf('function monFrame('), uiSrc.indexOf('function monFrame(') + 1800);
+  ok(/poseFx\.name === 'happy'[\s\S]{0,220}isDm20F[\s\S]{0,200}poseBeatNow\(\)[\s\S]{0,120}\? 'happy' : 'idle0'/.test(monFrameSrc),
+    'DM20 single-pet happy alternates happy/idle0 on poseBeatNow()');
+  ok(/poseFx\.name === 'angry'[\s\S]{0,160}isDm20F[\s\S]{0,160}poseBeatNow\(\)[\s\S]{0,120}\? 'angry' : 'idle0'/.test(monFrameSrc),
+    'DM20 single-pet angry alternates angry/idle0 on poseBeatNow()');
+  const dualSrc = uiSrc.slice(uiSrc.indexOf('function drawDm20Dual('), uiSrc.indexOf('function drawDm20Dual(') + 2500);
+  ok(/var pBeat = poseBeatNow\(\);[\s\S]{0,220}poseFx\.name === 'happy'[\s\S]{0,100}\? 'happy' : 'idle0'/.test(dualSrc),
+    'DM20 dual-pet happy alternates happy/idle0 on poseBeatNow()');
+  ok(/var pBeat = poseBeatNow\(\);[\s\S]{0,300}poseFx\.name === 'angry'[\s\S]{0,100}\? 'angry' : 'idle0'/.test(dualSrc),
+    'DM20 dual-pet angry alternates angry/idle0 on poseBeatNow() (in phase with drawTrainLoseBeats97)');
   ok(uiSrc.includes("blitMon(p0.mon, fx(x0), fy(0), MON, fr0, flip0)"), 'DM20 dual-pet view stays strictly grounded (no alternating 1-dot hop)');
   ok(uiSrc.includes("function drawDm20QuestionEgg(col)") && uiSrc.includes("drawDm20QuestionEgg(8)"), 'DM20 2nd-egg slot draws pixel "?" Digitama icon');
   ok(uiSrc.includes("function syncDm20IconBar()"), 'DM20 icon bar syncs strictly inside actual LCD pixel grid width');
