@@ -176,7 +176,7 @@ console.log('5) training / charge / fight flow through a stub host');
 
 console.log('6) 1997 stays in ui.js; load order and precache list');
 ok(/function drawBattle1997\(/.test(ui) && /function drawLinkBattle\(\)/.test(ui) && /BATTLE_BANNER_97/.test(ui), '1997 battle screens still live in ui.js');
-ok(/if \(is1997Brick\(\)\) \{\s*drawLinkBattle\(\);\s*\} else \{\s*if \(dm20Ui\(\)\) dm20Ui\(\)\.drawLinkBattle\(dm20Host\(\)\);/.test(ui), 'link view: 1997 -> drawLinkBattle, DM20 -> Dm20UI');
+ok(/if \(is1997Brick\(\) \|\| isOtherLink\) \{\s*drawLinkBattle\(\);\s*\} else \{\s*if \(dm20Ui\(\)\) dm20Ui\(\)\.drawLinkBattle\(dm20Host\(\)\);/.test(ui), 'link view: 1997 / DM20 OTHER -> drawLinkBattle, DM20 20th -> Dm20UI');
 ok(/function dm20Asleep\(\)/.test(ui), 'dm20Asleep (shared with the 1997 dark-sleep rule) stays in ui.js');
 const html = read('index.html'), sw = read('sw.js');
 ok(html.indexOf('js/devices/dm20/ui.js') > 0 && html.indexOf('js/devices/dm20/ui.js') < html.indexOf('js/ui.js'), 'index.html loads dm20/ui.js before ui.js');

@@ -1433,8 +1433,11 @@
   }
 
   function renderDm20LinkFrame(v) {
-    var self = H.state && H.state.mon;
-    var foe = v.oppSpecies || (H.battleFx && H.battleFx.foe) || 'gabumon';
+    var selfMain = (H.state && H.state.mon) || v.mySpecies;
+    var foeMain = v.oppSpecies || (H.battleFx && H.battleFx.foe) || 'gabumon';
+    var isTag = !!(v.mode === 'tag' && v.myPartner);
+    var selfPartner = isTag ? v.myPartner : null;
+    var foePartner = (isTag && v.oppPartner) ? v.oppPartner : null;
     var ms = v.ms || 0;
     var effectiveWon = H.linkEnded ? !!H.linkResultWon : !!v.won;
     var hasDecidedResult = !!(v.outcomeReady || H.linkEnded || v.done);
@@ -1454,27 +1457,61 @@
       return;
     }
 
-    // 2a. DM20 Link Result (v313): unified with DM20 Colosseum Single victory/defeat
-    // (2 Hz × 4 blinks grounded at x=8: win = happy + 4 corner suns, loss = hurt + 4 corner Ver.20th skulls)
+    // 2a. DM20 Link Result (v313 + v321): unified with DM20 Colosseum Single & Tag victory/defeat
     if (ph === 'result') {
       var resElapsed = Math.max(0, ms - 23500);
       var resBeat = Math.floor(resElapsed / 500);
       var maxBeats = H.EMO97_BEATS || 8;
       var onRes = resBeat < maxBeats && ((resBeat % 2) === 0);
-      blitMon(self, fx(8), fy(0), H.MON, win ? (onRes ? 'happy' : 'idle0') : (onRes ? 'hurt' : 'idle0'), false);
-      if (onRes) {
-        if (win) drawFourCornerSuns();
-        else drawFourCornerSkulls();
+      if (!isTag || !selfPartner) {
+        blitMon(selfMain, fx(8), fy(0), H.MON, win ? (onRes ? 'happy' : 'idle0') : (onRes ? 'hurt' : 'idle0'), false);
+        if (onRes) {
+          if (win) drawFourCornerSuns();
+          else drawFourCornerSkulls();
+        }
+        return;
+      }
+      if (win) {
+        // 3-stage Ver.20th Tag victory: main solo -> partner solo -> both facing center + 2 stacked suns
+        if (resElapsed < 1000) {
+          blitMon(selfMain, fx(8), fy(0), H.MON, onRes ? 'happy' : 'idle0', false);
+          if (onRes) drawFourCornerSuns();
+        } else if (resElapsed < 2000) {
+          blitMon(selfPartner, fx(8), fy(0), H.MON, onRes ? 'happy' : 'idle0', false);
+          if (onRes) drawFourCornerSuns();
+        } else {
+          drawClippedMon(selfMain, -4, 0, onRes ? 'happy' : 'idle0', true);
+          drawClippedMon(selfPartner, 20, 0, onRes ? 'happy' : 'idle0', false);
+          if (onRes) {
+            drawDm20Sun(12, 0);
+            drawDm20Sun(12, 8);
+          }
+        }
+      } else {
+        // Ver.20th Tag defeat: both unflipped hurt/idle0 + 2 stacked center horned skulls
+        drawClippedMon(selfMain, -4, 0, onRes ? 'hurt' : 'idle0', false);
+        drawClippedMon(selfPartner, 20, 0, onRes ? 'hurt' : 'idle0', false);
+        if (onRes) {
+          drawDm20Skull(12, 0);
+          drawDm20Skull(12, 8);
+        }
       }
       return;
     }
 
-    // 2b. Intro / VS / Ready / Hold 階段沿用 1997 版節拍與演出
+    // 2b. Intro / VS / Ready / Hold 階段
+    if (ph === 'intro' && isTag && selfPartner) {
+      // DM20 Tag pre-battle duo lineup: main & partner alternate idle1 / attack
+      var introBeat = Math.floor(Math.max(0, ms - 3000) / 500) % 2;
+      drawClippedMon(selfMain, 0, 0, introBeat === 0 ? 'idle1' : 'attack', false);
+      drawClippedMon(selfPartner, 16, 0, introBeat === 0 ? 'attack' : 'idle1', false);
+      return;
+    }
     if (ph === 'vs' || ph === 'intro' || ph === 'ready' || (ph === 'hold' && ms >= 23500)) {
       drawBattle1997({
         t: Math.floor(ms / 500),
         ms: ms,
-        foe: foe,
+        foe: foeMain,
         result: hasDecidedResult ? (effectiveWon ? 'win' : 'loss') : '',
         hits: syncHits,
         dodged: syncHits.map(function (h, idx) {
@@ -1491,6 +1528,22 @@
     var u = rel - round * 4000;
     var isRound4 = (round === 3);
 
+    // v321: in Tag mode, rotate active self/foe fighter based on prior hits / activeSlots
+    var mySlots = Array.isArray(v.myActiveSlots) ? v.myActiveSlots : null;
+    var oppSlots = Array.isArray(v.oppActiveSlots) ? v.oppActiveSlots : null;
+    var selfSlotAt = function (rIdx) {
+      if (!isTag || !selfPartner) return 0;
+      if (mySlots && typeof mySlots[rIdx] === 'number') return mySlots[rIdx] ? 1 : 0;
+      var hitsBefore = 0;
+      for (var k = 0; k < rIdx; k++) if (syncHits[k]) hitsBefore++;
+      return (hitsBefore % 2) === 1 ? 1 : 0;
+    };
+    var curSelfSlot = selfSlotAt(round);
+    var prevSelfSlot = round > 0 ? selfSlotAt(round - 1) : curSelfSlot;
+    var didSelfSwap = !!(isTag && selfPartner && round > 0 && curSelfSlot !== prevSelfSlot);
+    var self = (curSelfSlot === 1 && selfPartner) ? selfPartner : selfMain;
+    var foe = (isTag && foePartner && oppSlots && oppSlots[round] === 1) ? foePartner : foeMain;
+
     function shotAtClipped(name, col, y, flip) {
       if (name === 'poop97') flip = false;
       H.ctx.save();
@@ -1501,9 +1554,25 @@
       H.ctx.restore();
     }
 
-    // 3a. 我方攻擊階段（u: 0 ~ 1000ms）：不顯示血條，第 4 回合贏家發射雙發（row 0 與 row 8）
+    // 3a. 我方攻擊階段（u: 0 ~ 1000ms）：Tag 換人先播換人跳躍進場，再發射攻擊；第 4 回合贏家雙發
     if (ph === 'shot') {
-      var pOut = Math.max(0, Math.min(1, u / 1000));
+      var swapWindow = didSelfSwap ? 450 : 0;
+      if (didSelfSwap && u < swapWindow) {
+        if (u < 130) {
+          var prevSelf = (curSelfSlot === 1) ? selfMain : selfPartner;
+          var outDots = Math.round((u / 130) * 16);
+          drawClippedMon(prevSelf, 16 + outDots, 0, 'idle1', false);
+        } else {
+          var swIdx = Math.min(DM20_TAG_SWAP_STEPS.length - 1,
+            Math.floor(((u - 130) / (swapWindow - 130)) * DM20_TAG_SWAP_STEPS.length));
+          var sw = DM20_TAG_SWAP_STEPS[swIdx];
+          var swY = sw[1] ? tagSwapJumpY(self) : 0;
+          drawClippedMon(self, 32 - sw[0], swY, sw[2], false);
+        }
+        return;
+      }
+      var shotSpan = Math.max(1, 1000 - swapWindow);
+      var pOut = Math.max(0, Math.min(1, (u - swapWindow) / shotSpan));
       var outCol = shotDot97(8 - pOut * 12, 8, -4);
       var selfAtk = attackItem(self);
       blitMon(self, fx(16), fy(0), H.MON, 'attack', false);

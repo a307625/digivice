@@ -2039,6 +2039,51 @@
     }
     return out;
   }
+  /* After a DM20 Link battle (single, tag, or other). Updates the focused
+     pet's battle record, plus the live partner slot in Tag mode, device S/T
+     record, and Tag Jogress counter (triggers Jogress at 5 tag battles). */
+  function dm20LinkFinish(state, mode, result, partner) {
+    var won = result === 'win';
+    var isTag = mode === 'tag';
+    recordBattle(state, won ? 'win' : 'loss');
+    if (isTag && partner && partner.type === 'pet' && typeof partner.idx === 'number' && isDm20Dual(state)) {
+      var curFocus = DS.focusIdx(state);
+      if (partner.idx !== curFocus) {
+        dm20WithPet(state, partner.idx, function (ps) {
+          if (ps && !ps.dead && !ps.injured && (ps.dp || 0) > 0) {
+            recordBattle(ps, won ? 'win' : 'loss');
+          }
+        });
+      }
+    }
+    var out = { mode: mode || 'single', won: won, jogress: null, jogressCount: 0, record: null };
+    if (DC) {
+      DC.ensureDevice(state);
+      var rec = state.record;
+      var cap999 = function (n) { return n > 999 ? 999 : (n < 0 ? 0 : n); };
+      if (isTag) {
+        rec.tagBattles = cap999((rec.tagBattles | 0) + 1);
+        if (won) rec.tagWins = cap999((rec.tagWins | 0) + 1);
+      } else {
+        rec.singleBattles = cap999((rec.singleBattles | 0) + 1);
+        if (won) rec.singleWins = cap999((rec.singleWins | 0) + 1);
+      }
+      out.record = rec;
+      if (isTag && partner && partner.mon) {
+        var j = DC.recordTagBattleForJogress(state, state.mon, partner.mon);
+        out.jogressCount = j.count || 0;
+        if (j.ready) {
+          out.jogress = {
+            mode: partner.type === 'pet' ? 'pair' : 'copymon',
+            liveIdx: isDm20Dual(state) ? DS.focusIdx(state) : 0,
+            copyIdx: partner.type === 'copymon' ? partner.idx : null,
+            to: j.to, key: j.key, a: j.a, b: j.b
+          };
+        }
+      }
+    }
+    return out;
+  }
   function dm20ApplyJogress(state, info) {
     if (!DC || !info || !info.to) return { ok: false };
     var res;
@@ -2198,6 +2243,7 @@
     dm20PetCanFight: dm20PetCanFight,
     dm20TagOptions: dm20TagOptions,
     dm20ColoFinish: dm20ColoFinish,
+    dm20LinkFinish: dm20LinkFinish,
     dm20ApplyJogress: dm20ApplyJogress,
     dm20CopyPet: dm20CopyPet,
     dm20CopyLink: dm20CopyLink,

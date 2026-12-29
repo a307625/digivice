@@ -20,6 +20,7 @@
   var HP_BAR_SEGMENTS = 10;
 
   var code = '';
+  var mode = 'single';
   var hooks = {};
   var roomsTree = null;
   var roomsES = null;
@@ -134,9 +135,40 @@
     return es;
   }
 
+  function normalizeMode(m) {
+    if (m === 'tag' || m === 'other' || m === 'single') return m;
+    return 'single';
+  }
+
+  function roomMatchMode(r) {
+    if (r && (r.mode === 'single' || r.mode === 'tag' || r.mode === 'other')) return r.mode;
+    return 'other';
+  }
+
+  function roomFightMode(r) {
+    if (r && (r.mode === 'single' || r.mode === 'tag' || r.mode === 'other')) return r.mode;
+    return 'single';
+  }
+
+  function sanitizePartner(p) {
+    if (!p || typeof p !== 'object' || !p.mon) return null;
+    return {
+      mon: p.mon || '',
+      name: p.name || p.mon || '',
+      hp: p.hp | 0,
+      atk: p.atk | 0,
+      ev: p.ev | 0,
+      attr: p.attr || '',
+      stage: p.stage || '',
+      strength: p.strength | 0,
+      train: p.train | 0,
+      wins: p.wins | 0
+    };
+  }
+
   function myCard() {
     var c = (hooks.card ? hooks.card() : null) || {};
-    return {
+    var out = {
       code: code,
       mon: c.mon || '',
       name: c.name || c.mon || code,
@@ -145,9 +177,15 @@
       ev: c.ev | 0,
       attr: c.attr || '',
       stage: c.stage || '',
+      strength: c.strength | 0,
       train: c.train | 0,
       wins: c.wins | 0
     };
+    if (mode === 'tag') {
+      var partner = sanitizePartner(c.partner);
+      if (partner) out.partner = partner;
+    }
+    return out;
   }
 
   function claimEmpty(path, value) {
@@ -196,14 +234,14 @@
     if (!tree || !opened || fightStarted || pairing) return;
     var active = sortedActiveRooms(tree);
     var waiting = active.filter(function (r) {
-      return r.status === 'waiting' && (!r.b || !r.b.code) && r.a && r.a.code !== code;
+      return r.status === 'waiting' && (!r.b || !r.b.code) && r.a && r.a.code !== code && roomMatchMode(r) === mode;
     });
 
     if (roomId && side === 'a') {
       var mine = tree[roomId];
       if (!mine || !mine.a) {
         close(false);
-        if (opened) open({ code: code, card: hooks.card, onList: hooks.onList, onStatus: hooks.onStatus, onFight: hooks.onFight, onResult: hooks.onResult });
+        if (opened) open({ code: code, mode: mode, card: hooks.card, onList: hooks.onList, onStatus: hooks.onStatus, onFight: hooks.onFight, onResult: hooks.onResult });
         return;
       }
       if (mine.b && mine.b.code) return;
@@ -265,7 +303,7 @@
       }
       outcomeSent = false;
       outcomeInFlight = false;
-      patch('rooms/' + targetId, { status: 'fighting', liveAt: Date.now() });
+      patch('rooms/' + targetId, { status: 'fighting', liveAt: Date.now(), mode: mode });
       enterRoom(targetId, 'b');
       sync();
       if (done) done(true);
@@ -279,6 +317,7 @@
     var id = 'r_' + now + '_' + Math.floor(Math.random() * 10000);
     var body = {
       id: id,
+      mode: mode,
       status: 'waiting',
       createdAt: now,
       seed: Math.floor(Math.random() * 0x7fffffff),
@@ -327,13 +366,17 @@
   }
 
   function pack(which) {
-    var c = room[which];
+    var c = room[which] || {};
+    var fm = roomFightMode(room);
+    var p = (fm === 'tag' && c.partner && c.partner.mon) ? c.partner : null;
+    var teamAtk = (c.atk | 0) + (p ? (p.atk | 0) : 0);
+    var teamEv = p ? Math.round(((c.ev | 0) + (p.ev | 0)) / 2) : (c.ev | 0);
     return {
       hp: which === 'a' ? local.hpA : local.hpB,
-      atk: c.atk,
-      ev: c.ev,
+      atk: teamAtk,
+      ev: teamEv,
       dmg: which === 'a' ? local.dmgA : local.dmgB,
-      mashTotal: sumMash(which),
+      mashTotal: fm === 'other' ? 0 : sumMash(which),
       foeMaxHp: which === 'a' ? local.maxHpB : local.maxHpA,
       attr: c.attr,
       stage: c.stage,
@@ -614,22 +657,58 @@
     return Math.min(HP_BAR_SEGMENTS, Math.max(1, Math.ceil((cur / max) * HP_BAR_SEGMENTS)));
   }
 
+  function teamMaxHp(card, isTag) {
+    var mainHp = scaleHp(card && card.hp, card && card.stage);
+    if (isTag && card && card.partner && card.partner.mon) {
+      return mainHp + scaleHp(card.partner.hp, card.partner.stage);
+    }
+    return mainHp;
+  }
+
+  function activeTeamUnit(card, isTag, dmgCount) {
+    if (!isTag || !card || !card.partner || !card.partner.mon) {
+      return {
+        slot: 0,
+        atk: (card && card.atk) | 0,
+        ev: (card && card.ev) | 0,
+        attr: (card && card.attr) || ''
+      };
+    }
+    var usePartner = (dmgCount % 2) === 1;
+    var active = usePartner ? card.partner : card;
+    var bench = usePartner ? card : card.partner;
+    // Tag team combines active unit with deterministic partner assist (host & guest identical).
+    return {
+      slot: usePartner ? 1 : 0,
+      atk: Math.max(1, Math.round((active.atk | 0) + (bench.atk | 0) * 0.35)),
+      ev: Math.max(0, Math.round(((active.ev | 0) + (bench.ev | 0)) / 2)),
+      attr: active.attr || ''
+    };
+  }
+
   function replayFight(elapsed) {
     if (!local || !room || !room.a || !room.b) return;
+    var fm = roomFightMode(room);
+    var isTag = fm === 'tag';
+    var isOther = fm === 'other';
     local.hpA = room.a.hp | 0;
     local.hpB = room.b.hp | 0;
     local.dmgA = 0;
     local.dmgB = 0;
     local.hitsA = [false, false, false, false];
     local.hitsB = [false, false, false, false];
+    local.activeSlotA = [0, 0, 0, 0];
+    local.activeSlotB = [0, 0, 0, 0];
     local.frozen = [null, null, null, null];
     local.pendingFinalRound = false;
-    local.maxHpA = scaleHp(room.a.hp, room.a.stage);
-    local.maxHpB = scaleHp(room.b.hp, room.b.stage);
+    local.maxHpA = teamMaxHp(room.a, isTag);
+    local.maxHpB = teamMaxHp(room.b, isTag);
     local.hpA = local.maxHpA;
     local.hpB = local.maxHpB;
     local.hpHistA = [local.maxHpA, local.maxHpA, local.maxHpA, local.maxHpA];
     local.hpHistB = [local.maxHpB, local.maxHpB, local.maxHpB, local.maxHpB];
+    var dmgCountA = 0;
+    var dmgCountB = 0;
 
     for (var n = 0; n < LINK_ROUNDS; n++) {
       if (elapsed < lockMs(n)) break;
@@ -663,14 +742,22 @@
       var kb = side === 'b' ? mine : theirs;
       local.frozen[n] = { a: ka, b: kb };
 
+      var effKa = isOther ? { a: 0, b: 0, c: 0, total: 0, main: 'B' } : ka;
+      var effKb = isOther ? { a: 0, b: 0, c: 0, total: 0, main: 'B' } : kb;
+
       var prevFrozen = (n > 0 && local.frozen) ? local.frozen[n - 1] : null;
       var prev2Frozen = (n > 1 && local.frozen) ? local.frozen[n - 2] : null;
-      var bonusA = (root.LinkStats && typeof root.LinkStats.pairBonus === 'function')
+      var bonusA = (!isOther && root.LinkStats && typeof root.LinkStats.pairBonus === 'function')
         ? root.LinkStats.pairBonus(prev2Frozen && prev2Frozen.a, prevFrozen && prevFrozen.a, ka)
         : 0;
-      var bonusB = (root.LinkStats && typeof root.LinkStats.pairBonus === 'function')
+      var bonusB = (!isOther && root.LinkStats && typeof root.LinkStats.pairBonus === 'function')
         ? root.LinkStats.pairBonus(prev2Frozen && prev2Frozen.b, prevFrozen && prevFrozen.b, kb)
         : 0;
+
+      var unitA = activeTeamUnit(room.a, isTag, dmgCountA);
+      var unitB = activeTeamUnit(room.b, isTag, dmgCountB);
+      local.activeSlotA[n] = unitA.slot;
+      local.activeSlotB[n] = unitB.slot;
 
       var seed = room.seed | 0;
 
@@ -685,34 +772,34 @@
       }
 
       var resA = (root.LinkStats && typeof root.LinkStats.swingWithMechanics === 'function')
-        ? root.LinkStats.swingWithMechanics(ka, {
-            atk: room.a.atk,
-            foeEv: room.b.ev,
-            attr: room.a.attr,
-            foeAttr: room.b.attr,
+        ? root.LinkStats.swingWithMechanics(effKa, {
+            atk: unitA.atk,
+            foeEv: unitB.ev,
+            attr: unitA.attr,
+            foeAttr: unitB.attr,
             atkHp: local.hpA,
             atkMaxHp: local.maxHpA,
             defHp: local.hpB,
             defMaxHp: local.maxHpB,
-            defMash: kb && kb.total ? kb.total : 0
+            defMash: isOther ? 0 : (effKb && effKb.total ? effKb.total : 0)
           }, seed, n, 'a', bonusA)
         : { dmg: (root.LinkStats && typeof root.LinkStats.swing === 'function')
-            ? root.LinkStats.swing(ka, room.a.atk, room.b.ev, room.a.attr, room.b.attr, seed, n, 'a', bonusA) : 1 };
+            ? root.LinkStats.swing(effKa, unitA.atk, unitB.ev, unitA.attr, unitB.attr, seed, n, 'a', bonusA) : 1 };
 
       var resB = (root.LinkStats && typeof root.LinkStats.swingWithMechanics === 'function')
-        ? root.LinkStats.swingWithMechanics(kb, {
-            atk: room.b.atk,
-            foeEv: room.a.ev,
-            attr: room.b.attr,
-            foeAttr: room.a.attr,
+        ? root.LinkStats.swingWithMechanics(effKb, {
+            atk: unitB.atk,
+            foeEv: unitA.ev,
+            attr: unitB.attr,
+            foeAttr: unitA.attr,
             atkHp: local.hpB,
             atkMaxHp: local.maxHpB,
             defHp: local.hpA,
             defMaxHp: local.maxHpA,
-            defMash: ka && ka.total ? ka.total : 0
+            defMash: isOther ? 0 : (effKa && effKa.total ? effKa.total : 0)
           }, seed, n, 'b', bonusB)
         : { dmg: (root.LinkStats && typeof root.LinkStats.swing === 'function')
-            ? root.LinkStats.swing(kb, room.b.atk, room.a.ev, room.b.attr, room.a.attr, seed, n, 'b', bonusB) : 1 };
+            ? root.LinkStats.swing(effKb, unitB.atk, unitA.ev, unitB.attr, unitA.attr, seed, n, 'b', bonusB) : 1 };
 
       var da = resA.dmg;
       var db = resB.dmg;
@@ -724,6 +811,8 @@
       local.dmgB += db;
       local.hitsA[n] = da > 0;
       local.hitsB[n] = db > 0;
+      if (db > 0) dmgCountA += 1;
+      if (da > 0) dmgCountB += 1;
     }
 
     if (!local.lockedOutcome && !room.outcome) {
@@ -888,6 +977,7 @@
       return;
     }
     code = String((opts && opts.code) || '');
+    mode = normalizeMode(opts && opts.mode);
     hooks = opts || {};
     opened = true;
     finished = false;
@@ -1118,26 +1208,36 @@
       }
     }
 
+    var vMode = roomFightMode(room);
+    var myPartnerObj = (vMode === 'tag' && me.partner && me.partner.mon) ? me.partner : null;
+    var oppPartnerObj = (vMode === 'tag' && opp.partner && opp.partner.mon) ? opp.partner : null;
     return {
       code: code,
       side: side,
+      mode: vMode,
       status: room.status || 'waiting',
       ms: ms,
       round: r,
       phase: phase,
       outcomeReady: hasOutcome,
-      myMash: (local.mash[r] && local.mash[r].total) || 0,
+      myMash: vMode === 'other' ? 0 : ((local.mash[r] && local.mash[r].total) || 0),
       myHp: myHp,
       myMaxHp: myMaxHp,
       myHpSegments: hpSegments(myHp, myMaxHp),
       oppHp: oppHp,
       oppMaxHp: oppMaxHp,
       oppHpSegments: hpSegments(oppHp, oppMaxHp),
-      oppMash: oppMash,
+      oppMash: vMode === 'other' ? 0 : oppMash,
       myName: me.name || '',
       oppName: opp.name || '',
       mySpecies: me.mon || '',
       oppSpecies: opp.mon || '',
+      myPartner: myPartnerObj ? myPartnerObj.mon : null,
+      myPartnerName: myPartnerObj ? (myPartnerObj.name || '') : '',
+      oppPartner: oppPartnerObj ? oppPartnerObj.mon : null,
+      oppPartnerName: oppPartnerObj ? (oppPartnerObj.name || '') : '',
+      myActiveSlots: (side === 'a' ? local.activeSlotA : local.activeSlotB) || [0, 0, 0, 0],
+      oppActiveSlots: (side === 'a' ? local.activeSlotB : local.activeSlotA) || [0, 0, 0, 0],
       myStage: me.stage || '',
       oppStage: opp.stage || '',
       myAttr: me.attr || 'Va',

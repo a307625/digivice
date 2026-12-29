@@ -116,9 +116,10 @@
   var dm20AlbumTab = 0, dm20AlbumIn = false, dm20CopySel = 0, dm20CopySrc = null, dm20CopySrcSel = 0, dm20RecPage = 0;
   var dm20ColoStep = 'kind', dm20ColoSel = 0, dm20ColoKind = 'single', dm20ColoRound = null, dm20ColoOpts = [];
   var dm20Colo = null, dm20ColoRestore = false, dm20JogressPending = null;
-  // v306: DM20 Connect menu (BATTLE 20th/OTHER, COPY SEND/RECEIVE + overwrite picker).
+  // v306 + v321: DM20 Connect menu (BATTLE 20th Single/Tag / OTHER, COPY SEND/RECEIVE + overwrite picker).
   var dm20ConnStep = 'top', dm20ConnSel = 0, dm20ConnMode = 'single', dm20ConnOpts = [];
-  var dm20ConnPartnerOpts = [], dm20ConnFighter = 0;
+  var dm20ConnPartnerOpts = [], dm20ConnFighter = 0, dm20ConnPartner = null;
+  var dm20LinkSession = null;
   var dm20CopyWait = { on: false, mode: 'send', msg: 'WAIT...', pending: null };
   // v223 DM20 Phase 2B: second-egg picker mode and which pet Status shows.
   var secondEggMode = false;
@@ -4774,10 +4775,28 @@
     clearLinkEndTimer();
     var res = (won !== undefined && won !== null) ? !!won : !!linkResultWon;
     var targetState = state;
+    var lv = (window.LinkRoom && typeof window.LinkRoom.view === 'function') ? window.LinkRoom.view() : null;
+    var sess = (typeof dm20LinkSession !== 'undefined') ? dm20LinkSession : null;
+    if (typeof dm20LinkSession !== 'undefined') dm20LinkSession = null;
     if (typeof dm20NoteLinkFoe === 'function') dm20NoteLinkFoe(targetState);
     resetLinkState();
-    if (targetState && window.Engine && typeof window.Engine.recordBattle === 'function') {
-      window.Engine.recordBattle(targetState, res ? 'win' : 'loss');
+    var isDm20Link = (typeof currentDevice === 'function' && currentDevice() && currentDevice().family === 'dm20');
+    var jogressReady = false;
+    if (targetState && window.Engine) {
+      if (isDm20Link && typeof window.Engine.dm20LinkFinish === 'function') {
+        var linkMode = (lv && lv.mode) || (sess && sess.mode) || 'single';
+        var linkPartner = (linkMode === 'tag' && sess && sess.partner) ? sess.partner : null;
+        var lf = window.Engine.dm20LinkFinish(targetState, linkMode, res ? 'win' : 'loss', linkPartner);
+        if (lf && lf.jogress && typeof dm20JogressPending !== 'undefined') {
+          dm20JogressPending = lf.jogress;
+          jogressReady = true;
+        }
+        if (typeof dm20DualOn === 'function' && dm20DualOn() && typeof window.Engine.dm20ApplyView === 'function') {
+          window.Engine.dm20ApplyView(targetState);
+        }
+      } else if (typeof window.Engine.recordBattle === 'function') {
+        window.Engine.recordBattle(targetState, res ? 'win' : 'loss');
+      }
     }
     state = targetState;
     persist();
@@ -4791,6 +4810,9 @@
     // its sub-step), so BATTLE stays lit and the 60 s idle count starts now.
     if (is1997Brick()) battleOverToPlay();
     else sel = -1;
+    if (jogressReady && typeof dm20ColoAfterFight === 'function') {
+      dm20ColoAfterFight();
+    }
   }
 
   function endLinkFight(won) {
@@ -4869,19 +4891,46 @@
     }
   }
 
-  function startLinkWait() {
+  function startLinkWait(opts) {
     if (!state || state.dead) return;
     if (view === 'evo' || view === 'battle' || view === 'link' || view === 'linkWait' || view === 'dying') return;
     if (dm20Asleep()) return;
     disturb('battle');
     if (!window.Engine.canBattle(state)) { view = 'play'; playPose('refuse', 2000); return; }
     if (!window.LinkRoom || !window.LinkRoom.configured()) { view = 'play'; playPose('refuse', 2000); return; }
+    var isDm20Dev = !!(currentDevice() && currentDevice().family === 'dm20');
+    var linkMode;
+    if (opts && (opts.mode === 'single' || opts.mode === 'tag' || opts.mode === 'other')) {
+      linkMode = opts.mode;
+    } else if (is1997Brick()) {
+      linkMode = 'other';
+    } else if (dm20LinkSession && (dm20LinkSession.mode === 'single' || dm20LinkSession.mode === 'tag' || dm20LinkSession.mode === 'other')) {
+      linkMode = dm20LinkSession.mode;
+    } else if (isDm20Dev && (dm20ConnMode === 'tag' || dm20ConnMode === 'other')) {
+      linkMode = dm20ConnMode;
+    } else {
+      linkMode = 'single';
+    }
+    var linkPartner = (linkMode === 'tag')
+      ? ((opts && opts.partner) || (dm20LinkSession && dm20LinkSession.partner) || dm20ConnPartner || null)
+      : null;
+    if (isDm20Dev) {
+      dm20LinkSession = {
+        mode: linkMode,
+        fighterIdx: (opts && typeof opts.fighterIdx === 'number') ? opts.fighterIdx
+          : ((dm20LinkSession && typeof dm20LinkSession.fighterIdx === 'number') ? dm20LinkSession.fighterIdx : dm20ConnFighter),
+        partner: linkPartner
+      };
+    } else {
+      dm20LinkSession = null;
+    }
     resetLinkState();
     linkWaitMsg = 'WAIT...';
     view = 'linkWait';
     window.LinkRoom.open({
       code: lobbyCode(),
-      card: linkCard,
+      mode: linkMode,
+      card: function () { return linkCard({ mode: linkMode, partner: linkPartner }); },
       onStatus: function (text) {
         if (text && text.indexOf('連不到') >= 0) linkWaitMsg = 'ERR';
         else linkWaitMsg = 'WAIT...';
@@ -4893,6 +4942,10 @@
   
   function cancelLinkWait() {
     if (window.LinkRoom) window.LinkRoom.close(false);
+    dm20LinkSession = null;
+    if (dm20DualOn() && window.Engine && typeof window.Engine.dm20ApplyView === 'function') {
+      window.Engine.dm20ApplyView(state);
+    }
     linkWaitMsg = 'WAIT...';
     view = 'play';
     sel = -1;
@@ -4909,9 +4962,13 @@
     }
     if (view === 'link') {
       var shouldMarkLeft = !linkEnded && !linkEndPending && !linkBattleDone;
+      dm20LinkSession = null;
       resetLinkState();
       if (window.LinkRoom && typeof window.LinkRoom.close === 'function') {
         window.LinkRoom.close(shouldMarkLeft);
+      }
+      if (dm20DualOn() && window.Engine && typeof window.Engine.dm20ApplyView === 'function') {
+        window.Engine.dm20ApplyView(state);
       }
       view = 'play';
       sel = -1;
@@ -5091,7 +5148,9 @@
     syncLcdBox();
     ctx.imageSmoothingEnabled = false;
     if (view === 'link') {
-      if (is1997Brick()) {
+      var linkV = (window.LinkRoom && typeof window.LinkRoom.view === 'function') ? window.LinkRoom.view() : null;
+      var isOtherLink = !!((linkV && linkV.mode === 'other') || (!linkV && dm20LinkSession && dm20LinkSession.mode === 'other'));
+      if (is1997Brick() || isOtherLink) {
         drawLinkBattle();
       } else {
         if (dm20Ui()) dm20Ui().drawLinkBattle(dm20Host());
@@ -6159,6 +6218,8 @@
     dm20ConnOpts = [];
     dm20ConnPartnerOpts = [];
     dm20ConnFighter = 0;
+    dm20ConnPartner = null;
+    dm20LinkSession = null;
     dm20CopyWait.pending = null;
     view = 'dm20Connect';
   }
@@ -6208,9 +6269,13 @@
     if (dm20ConnStep === 'battleDev') { dm20ConnStep = 'top'; dm20ConnSel = 0; return true; }
     return false;
   }
-  function dm20ConnectStartBattle(fighterIdx) {
+  function dm20ConnectStartBattle(fighterIdx, partner) {
     var E = window.Engine;
-    if (dm20DualOn() && typeof fighterIdx === 'number') E.dm20Focus(state, fighterIdx);
+    var fIdx = (typeof fighterIdx === 'number') ? fighterIdx : 0;
+    if (dm20DualOn()) E.dm20Focus(state, fIdx);
+    var connMode = (dm20ConnMode === 'tag' || dm20ConnMode === 'other') ? dm20ConnMode : 'single';
+    var chosenPartner = (connMode === 'tag') ? (partner || dm20ConnPartner || null) : null;
+    dm20LinkSession = { mode: connMode, fighterIdx: fIdx, partner: chosenPartner };
     dm20BattleKind = 'link';
     view = 'play';
     startLinkWait();
@@ -6365,7 +6430,9 @@
       return;
     }
     if (dm20ConnStep === 'battlePartner') {
-      dm20ConnectStartBattle(dm20ConnFighter);
+      var poConn = dm20ConnPartnerOpts[dm20ConnSel] || dm20ConnPartnerOpts[0] || null;
+      dm20ConnPartner = poConn;
+      dm20ConnectStartBattle(dm20ConnFighter, poConn);
       return;
     }
     if (dm20ConnStep === 'copyDir') {
@@ -7709,23 +7776,49 @@
     }
     return cur;
   }
-  function linkCard() {
-    var m = mon() || {};
-    var stats = window.LinkStats && window.LinkStats.current(state && state.mon, state);
-    var is20 = currentDevice() && currentDevice().family === 'dm20';
-    var fallbackHp = is20 ? ((state && state.dpMax) || 10) : 1;
-    var fallbackAtk = is20 ? Math.max(1, (state && state.strength) || 1) : 1;
+  function buildLinkUnitCard(monId, counters, is20, strengthFallback) {
+    var ED = window.EvolutionData && window.EvolutionData.MONSTERS;
+    var m = (ED && monId && ED[monId]) || {};
+    var stats = window.LinkStats && window.LinkStats.current(monId, counters);
+    var stage = (stats && stats.stage) || m.stage || '';
+    var stageHp = { rookie: 16, champion: 30, ultimate: 48, mega: 72, super: 96 };
+    var stageAtk = { rookie: 5, champion: 8, ultimate: 11, mega: 14, super: 15 };
+    var stageEv = { rookie: 1, champion: 2, ultimate: 3, mega: 5, super: 6 };
+    var fallbackHp = is20 ? (stageHp[stage] || (counters && counters.dpMax) || 10) : 1;
+    var fallbackAtk = is20 ? (stageAtk[stage] || Math.max(1, (counters && counters.strength) || strengthFallback || 1)) : 1;
+    var fallbackEv = is20 ? (stageEv[stage] || 1) : 0;
+    var rawAttr = (stats && stats.attr) || m.attr || 'Va';
+    var attrMap = { Va: 'vaccine', Vi: 'virus', Da: 'data', Fr: 'free' };
+    var attr = attrMap[rawAttr] || rawAttr;
     return {
-      mon: (state && state.mon) || '',
-      name: m.nameZh || m.nameEn || (state && state.mon) || '',
+      mon: monId || '',
+      name: m.nameZh || m.nameEn || monId || '',
       hp: stats && stats.hp ? stats.hp : fallbackHp,
       atk: stats && stats.atk ? stats.atk : fallbackAtk,
-      ev: stats && typeof stats.ev === 'number' ? stats.ev : 0,
-      attr: (stats && stats.attr) || m.attr || 'Va',
-      stage: (stats && stats.stage) || m.stage || '',
-      train: (state && state.stageTrainOk) || (state && state.train) || 0,
-      wins: (state && state.stageWins) || (state && state.wins) || 0
+      ev: stats && typeof stats.ev === 'number' ? stats.ev : fallbackEv,
+      attr: attr,
+      stage: stage,
+      strength: (counters && typeof counters.strength === 'number') ? (counters.strength | 0) : (strengthFallback | 0),
+      train: (counters && (counters.stageTrainOk || counters.train)) || 0,
+      wins: (counters && (counters.stageWins || counters.wins)) || 0
     };
+  }
+  function linkCard(opts) {
+    var is20 = !!(currentDevice() && currentDevice().family === 'dm20');
+    var card = buildLinkUnitCard(state && state.mon, state, is20, (state && state.strength) || 0);
+    var mode = (opts && opts.mode) || (dm20LinkSession && dm20LinkSession.mode) || 'single';
+    var partner = (opts && opts.partner) || (dm20LinkSession && dm20LinkSession.partner) || null;
+    if (is20 && mode === 'tag' && partner && partner.mon) {
+      var pCounters = null;
+      if (partner.type === 'pet' && typeof partner.idx === 'number' && dm20DualOn() && window.Engine && window.Engine.dm20Pet) {
+        pCounters = window.Engine.dm20Pet(state, partner.idx);
+      } else {
+        var str = Math.max(0, Math.min(4, partner.strength | 0));
+        pCounters = { strength: str, stageTrainOk: str * 2, stageWins: str, stageLosses: 0, calls: 0, sleepDist: 0 };
+      }
+      card.partner = buildLinkUnitCard(partner.mon, pCounters, true, partner.strength | 0);
+    }
+    return card;
   }
   function beginLinkFight(v) {
     if (linkFightStarted) return;
