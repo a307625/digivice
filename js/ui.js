@@ -1057,17 +1057,19 @@
       if (poseFx.name === 'eat') return (animTick() % 2) ? 'eat1' : 'eat0';
       if (poseFx.name === 'happy') {
         if ((is1997Brick() && (poseFx.extra === 'train' || poseFx.extra === 'flush' || poseFx.extra === 'heal')) || isDm20F) {
-          // 4 times: happy on beats 0, 2, 4, 6, standing on 1, 3, 5, 7 (synced with sun97).
+          // v320 (Ver.1 ap9wKbcLuOs / COLOR 7_RtnpxCDwc): 8 beats = 4 cheers;
+          // even beats (0, 2, 4, 6) = idle0, odd beats (1, 3, 5, 7) = happy + sun97.
           var hBeat = poseBeatNow();
-          return (hBeat < EMO97_BEATS && hBeat % 2 === 0) ? 'happy' : 'idle0';
+          return (hBeat < EMO97_BEATS && hBeat % 2 === 1) ? 'happy' : 'idle0';
         }
         return 'happy';
       }
       // One angry cell, swapped with the standing cell at 2 Hz. A frozen roar is not the fail pose.
       if (poseFx.name === 'angry') {
         if ((is1997Brick() && poseFx.extra === 'train') || isDm20F) {
+          // v320 (Ver.1 ap9wKbcLuOs 02:04.8-02:05.8): even beats = idle0 + squares, odd beats = angry + crosses.
           var aBeat = poseBeatNow();
-          return (aBeat < EMO97_BEATS && aBeat % 2 === 0) ? 'angry' : 'idle0';
+          return (aBeat < EMO97_BEATS && aBeat % 2 === 1) ? 'angry' : 'idle0';
         }
         return (animTick() % 2) ? 'angry' : 'idle0';
       }
@@ -1076,12 +1078,13 @@
       // standing injured loop (hurt / sick) is not this treatment effect.
       if (poseFx.name === 'hurt') return 'hurt';
       if (poseFx.name === 'heal_more') {
-        // 1997 & DM20 (yokfVCqYmFM 04:25-04:28): 8 beats (EMO97_BEATS / 4000 ms),
-        // alternating shout+crosses on even beats and idle0+squares on odd beats.
-        // Other devices (e.g. pen20) keep the older 7-beat / 3500 ms window.
+        // 1997 & DM20 (yokfVCqYmFM 04:25-04:28 / ap9wKbcLuOs): 8 beats (EMO97_BEATS / 4000 ms),
+        // even beats (0, 2, 4, 6) = idle0 + squares, odd beats (1, 3, 5, 7) = angry + crosses.
+        // Other devices (e.g. pen20) keep the older 7-beat / 3500 ms window (crosses even, squares beat 1).
         var hmBeat = poseBeatNow();
-        var hmBeats = (is1997Brick() || isDm20F) ? EMO97_BEATS : 7;
-        if (hmBeat < hmBeats) return (hmBeat % 2 === 0) ? 'angry' : 'idle0';
+        var hmFull = is1997Brick() || isDm20F;
+        var hmBeats = hmFull ? EMO97_BEATS : 7;
+        if (hmBeat < hmBeats) return (hmBeat % 2 === (hmFull ? 1 : 0)) ? 'angry' : 'idle0';
         return 'idle0';
       }
       // Poop reuses two existing cells: squat is refuse, then the sit is happy.
@@ -2269,11 +2272,11 @@
         }
       }
     }
-    // v96 (1997) + v302 (DM20): sun = Ver.1 shape in DMC colours, top right. Training,
-    // heal and the after-flush cheer all blink it at 2 Hz with the happy cell.
+    // v96 (1997) + v302 (DM20) + v320: sun = Ver.1 shape in DMC colours, top right. Training,
+    // heal and the after-flush cheer blink it at 2 Hz on the odd happy beats (1, 3, 5, 7).
     if ((v1 || isDm20Play) && poseFx.name === 'happy' && nowPlay < poseFx.until) {
-      // v176: sun on the happy beats only (0, 2, 4, 6), from the pose start.
-      if (poseBeat < EMO97_BEATS && (poseBeat % 2) === 0) {
+      // v320 (Ver.1 ap9wKbcLuOs / COLOR 7_RtnpxCDwc): sun on the odd happy beats (1, 3, 5, 7).
+      if (poseBeat < EMO97_BEATS && (poseBeat % 2) === 1) {
         var sunCol = isDm20Play ? Math.max(0, FW - poopCols() * 8 - 8) : SUN97_COL;
         if (poseFx.extra === 'train') blitGlyph97('sun97', sunCol, 0);
         else if (poseFx.extra === 'heal' || poseFx.extra === 'flush') blitGlyph97('sun97', sunCol, 1);
@@ -2503,15 +2506,15 @@
       if (!p0.sleeping) fr0 = eatFr;
       if (!p1.sleeping) fr1 = eatFr;
     } else if (poseActive) {
-      // v315 + v319: sync dual-pet happy / angry / heal_more frames to poseBeatNow()
-      // (even beats = emotion + sun97/crosses, odd beats = idle0 + off/squares).
+      // v315 + v319 + v320: sync dual-pet happy / angry / heal_more frames to poseBeatNow()
+      // (even beats 0,2,4,6 = idle0 + off/squares; odd beats 1,3,5,7 = emotion + sun97/crosses).
       // When poseFx.slotPoses is set (dual bandage heal), each slot plays its own
       // result ('happy', 'heal_more', or null = keep calm idle/sleep frame).
       var pBeat = poseBeatNow();
       var resolveSlotFrame = function (poseName) {
         if (!poseName) return null;
-        if (poseName === 'happy') return (pBeat < EMO97_BEATS && pBeat % 2 === 0) ? 'happy' : 'idle0';
-        if (poseName === 'angry' || poseName === 'heal_more') return (pBeat < EMO97_BEATS && pBeat % 2 === 0) ? 'angry' : 'idle0';
+        if (poseName === 'happy') return (pBeat < EMO97_BEATS && pBeat % 2 === 1) ? 'happy' : 'idle0';
+        if (poseName === 'angry' || poseName === 'heal_more') return (pBeat < EMO97_BEATS && pBeat % 2 === 1) ? 'angry' : 'idle0';
         return poseName;
       };
       if (slotPoses) {
@@ -2557,7 +2560,7 @@
     // (even beats: happy + sun97; odd beats: idle0), poop hidden until done.
     if (poseActive && poseFx.soloMon) {
       var soloBeat = poseBeatNow();
-      var soloOn = soloBeat < EMO97_BEATS && (soloBeat % 2) === 0;
+      var soloOn = soloBeat < EMO97_BEATS && (soloBeat % 2) === 1;
       blitMon(poseFx.soloMon, fx(8), fy(0), MON, soloOn ? 'happy' : 'idle0', false);
       if (soloOn) blitGlyph97('sun97', SUN97_COL, 0);
       return true;
@@ -2698,7 +2701,7 @@
         drawTrainLoseBeats97(dualElapsed, dualBeat, true, -12);
       } else if (poseFx.name === 'angry' && (poseFx.extra === 'train' || poseFx.extra === 'train_lose') && dualBeat < EMO97_BEATS) {
         drawTrainLoseBeats97(dualElapsed, dualBeat, true, -12);
-      } else if (poseFx.name === 'happy' && (poseFx.extra === 'heal' || poseFx.extra === 'flush' || poseFx.extra === 'train') && dualBeat < EMO97_BEATS && (dualBeat % 2) === 0) {
+      } else if (poseFx.name === 'happy' && (poseFx.extra === 'heal' || poseFx.extra === 'flush' || poseFx.extra === 'train') && dualBeat < EMO97_BEATS && (dualBeat % 2) === 1) {
         blitGlyph97('sun97', 12, 0);
       }
     }
@@ -3533,8 +3536,10 @@
   // hit = 230 ms there, then 690 ms past it at cols 8-15) → you alone,
   // centred → next round. 5 rounds, 3 hits win.
   /* 備註：未來新增任何機體的攻擊特效（訓練 / 對戰等），其飛行速度皆需參照此基準常數 0.012 格/ms */
+  // v320: after = 8 拍 × 500ms = 4000ms 以 1997 黑白元祖 Ver.1 實機（ap9wKbcLuOs 01:45.5-01:49.5, 01:58.75-02:03.0）為準；
+  // COLOR Ver.1（7_RtnpxCDwc 01:08.0-01:10.0）才將回合間縮為 4 拍，結算後 pose 兩者皆為 8 拍。
   var V1T = { intro0: 500, introStep: 250, introSteps: 3, block: 1000, hitNear: 8 / TRAIN_SHOT_SPEED, hitFar: 690,
-    after: EMO97_MS, result: 1750, pose: EMO97_MS }; // after: 8 beats = 4 cheers / shouts
+    after: EMO97_MS, result: 1750, pose: EMO97_MS }; // after: 1997 元祖為 8 拍（COLOR 版才縮為 4 拍）
   var V1_SLOT = { shadow: -8, shield: 8, shotNear: 16, shotFar: 8, self: 24, centre: 8 };
   // Our own UI glyphs (not Bandai art): a ringed buckler, an energy ball
   // with a dashed trail, and 3x5 V / S to match the 3x5 result digits.
@@ -3742,11 +3747,12 @@
     }
   }
 
-  // fullRun (1997 bricks): EMO97_BEATS (8) of 500 ms (4000 ms), the cross on
-  // the even beats 0, 2, 4, 6 (4 shouts) and the square pair on the odd beats
-  // 1, 3, 5, 7. Stop drawing once ms >= EMO97_MS so a 5th flash never appears.
-  // Without it (other devices' heal_more) the older drawing is kept: 7 beats,
-  // squares on beat 1 only.
+  // v320 (Ver.1 ap9wKbcLuOs / COLOR 7_RtnpxCDwc / DM20 yokfVCqYmFM):
+  // fullRun (1997 & DM20): EMO97_BEATS (8) of 500 ms (4000 ms), square pair on
+  // even beats 0, 2, 4, 6 (idle0) and crosses on odd beats 1, 3, 5, 7 (4 angry
+  // shouts). Stop drawing once ms >= EMO97_MS so a 5th flash never appears.
+  // Without it (legacy non-brick heal_more, e.g. pen20) the older drawing is
+  // kept: 7 beats, crosses on even beats and squares on beat 1 only.
   function drawTrainLoseBeats97(ms, beatOverride, fullRun, colOffset) {
     var t = Math.max(0, ms || 0);
     var beat = (typeof beatOverride === 'number') ? beatOverride : Math.floor(t / EMO97_BEAT_MS);
@@ -3758,12 +3764,21 @@
     ctx.save();
     ctx.fillStyle = LOSE_BEAT_COLOR;
 
-    if ((beat % 2) === 0) {
-      // 喊叫拍（angry）：帶情緒符號
+    if (fullRun) {
+      if ((beat % 2) === 1) {
+        // 喊叫拍（奇數拍 1, 3, 5, 7，angry）：大小十字
+        fillBitmap97(BEAT_SMALL_CROSS, 25 + dx, 6);
+        fillBitmap97(BEAT_LARGE_CROSS, 27 + dx, 1);
+      } else {
+        // 起手／間隔拍（偶數拍 0, 2, 4, 6，idle0）：大小方塊組
+        fillBitmap97(BEAT_SMALL_SQ, 26 + dx, 8);
+        fillBitmap97(BEAT_LARGE_SQ, 27 + dx, 6);
+      }
+    } else if ((beat % 2) === 0) {
+      // legacy non-brick 7-beat drawing (e.g. pen20)
       fillBitmap97(BEAT_SMALL_CROSS, 25 + dx, 6);
       fillBitmap97(BEAT_LARGE_CROSS, 27 + dx, 1);
-    } else if (fullRun || beat === 1) {
-      // 間隔拍（奇數拍，idle0）：方塊組
+    } else if (beat === 1) {
       fillBitmap97(BEAT_SMALL_SQ, 26 + dx, 8);
       fillBitmap97(BEAT_LARGE_SQ, 27 + dx, 6);
     }
@@ -3928,12 +3943,13 @@
       // its half, no nudge).
       o.push({ kind: 'shot', item: atkName, col: shotCol, row: shotRow });
     } else if (phase === 'after') {
-      // 與結算／blitSun97 節拍一致：每 500ms 一拍，8 拍（4000ms）= 4 次
-      // 贏：第 0、2、4、6 拍 happy + sunBadge，奇數拍 idle0 收起
-      // 輸：第 0、2、4、6 拍 angry + 十字組，奇數拍 idle0 + 方塊組
+      // v320（1997 元祖 Ver.1 ap9wKbcLuOs / COLOR 7_RtnpxCDwc 實機拍序）：
+      // 每 500ms 一拍，1997 元祖共 8 拍（4000ms）= 4 次（COLOR 版才縮為 4 拍）
+      // 偶數拍（0, 2, 4, 6）：起手 idle0（贏：無太陽；輸：idle0 + 右上小方塊）
+      // 奇數拍（1, 3, 5, 7）：贏 happy + sunBadge；輸 angry + 右上十字組
       var beatIdx = Math.floor(Math.max(0, ms) / EMO97_BEAT_MS);
       var inWindow = beatIdx < EMO97_BEATS;
-      var poseOn = inWindow && ((beatIdx % 2) === 0);
+      var poseOn = inWindow && ((beatIdx % 2) === 1);
       o.push({
         kind: 'mon',
         who: 'self',

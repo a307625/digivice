@@ -676,7 +676,7 @@
     var beats = H.EMO97_BEATS || 8;
     var beatIdx = Math.floor(Math.max(0, elapsed) / beatMs);
     var inWindow = beatIdx < beats;
-    var poseOn = inWindow && ((beatIdx % 2) === 0);
+    var poseOn = inWindow && ((beatIdx % 2) === 1);
     blitMon(shotId, fx(DM20_TAG_SLOT.centre), fy(0), H.MON,
       roundWin ? (poseOn ? 'happy' : 'idle0') : (poseOn ? 'angry' : 'idle0'), false);
     if (inWindow) {

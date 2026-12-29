@@ -194,17 +194,32 @@ console.log('9) Ver.1 training: frame-by-frame layout vs the manual + real-devic
   ok(get(scene('intro', 1250, 1, 1, false, 0), 'shot').every((e) => e.col >= 32), 'intro: the shots have slid off the right edge by the end');
   // After / result.
   eq(get(scene('after', 0, 1, 1, false, 0), 'mon', 'self')[0].x, 8, 'between rounds you stand centred (cols 8-23)');
-  // v176: the mid-round reaction is 8 beats = exactly 4 times (4000 ms), emotion on beats 0, 2, 4, 6.
+  // v320 (Ver.1 ap9wKbcLuOs / COLOR 7_RtnpxCDwc): 1997 B/W after is 8 beats (4000 ms),
+  // starting on beat 0 = idle0 (win: no sun; lose: idle0 + squares) and alternating to
+  // beat 1, 3, 5, 7 = happy + sun (win) or angry + crosses (lose).
   {
     const sceneLose = fn('ver1TrainScene', consts.replace('lastRoundWin: true', 'lastRoundWin: false'));
     const beatOf = (sc, b) => sc('after', b * 500 + 250, 1, 1, false, 0);
     const winFr = [0, 1, 2, 3, 4, 5, 6, 7, 8].map((b) => get(beatOf(scene, b), 'mon', 'self')[0].frame);
     const loseFr = [0, 1, 2, 3, 4, 5, 6, 7, 8].map((b) => get(beatOf(sceneLose, b), 'mon', 'self')[0].frame);
-    eq(winFr.join(','), 'happy,idle0,happy,idle0,happy,idle0,happy,idle0,idle0', 'after (round won): happy on beats 0, 2, 4, 6 = 4 times');
-    eq(loseFr.join(','), 'angry,idle0,angry,idle0,angry,idle0,angry,idle0,idle0', 'after (round lost): angry on beats 0, 2, 4, 6 = 4 times');
-    eq([0, 1, 2, 3, 4, 5, 6, 7, 8].map((b) => get(beatOf(scene, b), 'sunBadge').length).join(','), '1,0,1,0,1,0,1,0,0', 'won: sun badge on the 4 happy beats only');
-    eq([0, 1, 2, 3, 4, 5, 6, 7, 8].map((b) => get(beatOf(sceneLose, b), 'trainLoseBeat').length).join(','), '1,1,1,1,1,1,1,1,0', 'lost: cross / square marks on all 8 beats (cross even, squares odd)');
-    eq(ms('after'), 4000, 'the "after" phase lasts the 8 beats (4000 ms), then the next round / the N VS M result starts from its own clock');
+    eq(winFr.join(','), 'idle0,happy,idle0,happy,idle0,happy,idle0,happy,idle0', 'after (round won): idle0 on even 0,2,4,6 and happy on odd 1,3,5,7 = 4 times');
+    eq(loseFr.join(','), 'idle0,angry,idle0,angry,idle0,angry,idle0,angry,idle0', 'after (round lost): idle0 on even 0,2,4,6 and angry on odd 1,3,5,7 = 4 times');
+    eq([0, 1, 2, 3, 4, 5, 6, 7, 8].map((b) => get(beatOf(scene, b), 'sunBadge').length).join(','), '0,1,0,1,0,1,0,1,0', 'won: sun badge on the 4 odd happy beats (1,3,5,7) only');
+    eq([0, 1, 2, 3, 4, 5, 6, 7, 8].map((b) => get(beatOf(sceneLose, b), 'trainLoseBeat').length).join(','), '1,1,1,1,1,1,1,1,0', 'lost: square / cross marks on all 8 beats (squares even, cross odd)');
+    eq(ms('after'), 4000, 'the "after" phase lasts the 8 beats (4000 ms, 1997 B/W hardware), then the next round / the N VS M result starts from its own clock');
+    // Runtime check: drawTrainLoseBeats97(fullRun=true) draws squares (5 dots) on even beats 0,2,4,6 and crosses (22 dots) on odd beats 1,3,5,7.
+    const beatFills = (b) => {
+      let n = 0;
+      const loseFn = new Function('ctx', 'DOT', 'EMO97_BEAT_MS', 'EMO97_BEATS', 'LOSE_BEAT_COLOR',
+        'BEAT_SMALL_SQ', 'BEAT_LARGE_SQ', 'BEAT_SMALL_CROSS', 'BEAT_LARGE_CROSS', 'fx', 'fy',
+        ui.match(/function fillBitmap97[\s\S]*?\n  \}/)[0] + '\n' +
+        ui.match(/function drawTrainLoseBeats97[\s\S]*?\n  \}/)[0] + '\nreturn drawTrainLoseBeats97;'
+      )({ save() {}, restore() {}, fillStyle: '', fillRect() { n++; } }, 1, 500, 8, '#081C5A',
+        ['1'], ['11', '11'], ['010', '111', '010'], ['01100', '01111', '11111', '11110', '00110'], (c) => c, (r) => r);
+      loseFn(b * 500 + 250, b, true);
+      return n;
+    };
+    eq([0, 1, 2, 3, 4, 5, 6, 7, 8].map(beatFills).join(','), '5,22,5,22,5,22,5,22,0', 'drawTrainLoseBeats97(fullRun): squares (5) on even beats 0,2,4,6 and crosses (22) on odd beats 1,3,5,7');
     // The phase clock is relative (train.phaseAt), so a longer "after" only shifts every later phase.
     ok(/if \(ph === 'after'\) \{\s*if \(\(train\.round \|\| 0\) >= 5\) \{ decideVer1Train\(\); setVer1Phase\('result'\); \}/.test(ui), 'after → result (round 5) / intro (next round) via setVer1Phase, no absolute start times');
   }
@@ -236,7 +251,7 @@ console.log('9) Ver.1 training: frame-by-frame layout vs the manual + real-devic
   ok(/if \(hits < 3 && blocks < 3\) return;/.test(ui), 'strength applies the moment 3 hits (or 3 blocks) decide it');
   ok(/if \(ver1CancelLocked\(\)\) return;/.test(ui), 'C ignored while a shot is flying or on the result');
   ok(/playPose\(train\.success \? 'happy' : 'angry', V1T\.pose, 'train'\)/.test(ui), 'result → happy (sun) or angry, 4 s');
-  ok(/v1 && poseFx\.name === 'happy'[\s\S]{0,260}extra === 'train'\) blitGlyph97\('sun97', SUN97_COL, 0\)/.test(ui) && /poseBeat < EMO97_BEATS && \(poseBeat % 2\) === 0/.test(ui), 'sun shown with the happy picture on the even beats (v96 DMC-colour sun, v176 beats)');
+  ok(/\(v1 \|\| isDm20Play\) && poseFx\.name === 'happy'[\s\S]{0,360}extra === 'train'\) blitGlyph97\('sun97', sunCol, 0\)/.test(ui) && /poseBeat < EMO97_BEATS && \(poseBeat % 2\) === 1/.test(ui), 'sun shown with the happy picture on the odd beats (1, 3, 5, 7; v320 Ver.1 hardware phase)');
   ok(/if \(mode === 'highlow'\) ver1TrainTick\(nowTr\);/.test(ui), 'timeline runs from the frame loop');
 }
 {
@@ -288,7 +303,7 @@ console.log('11) lights off, heal sun, grave number, integer dots');
   ok(/if \(is1997PlayDark\(\)\) \{ drawDarkSleepZ\(\); return; \}/.test(ui), 'dark screen shows only the zZ');
   ok(/function v1ActionOnGlass\(\)/.test(ui) && /if \(v1ActionOnGlass\(\)\) return false;/.test(ui), 'eat, flush and heal stay lit while the lamp is off');
   ok(!/rgba\(16, 20, 28, 0\.28\)/.test(ui), 'old half-dim overlay is gone');
-  ok(/playPose\('happy', is1997Brick\(\) \? EMO97_MS : 1600, 'heal'\)/.test(ui) && /extra === 'heal' \|\| poseFx\.extra === 'flush'\) blitGlyph97\('sun97', SUN97_COL, 1\)/.test(ui), 'heal: happy + sun, 4 times on 1997 (4000 ms), 1600 ms elsewhere');
+  ok(/var happyMs = \(is1997Brick\(\) \|\| isDm20H\) \? EMO97_MS : 1600;/.test(ui) && /extra === 'heal' \|\| poseFx\.extra === 'flush'\) blitGlyph97\('sun97', sunCol, 1\)/.test(ui), 'heal: happy + sun, 4 times on 1997 & DM20 (4000 ms), 1600 ms elsewhere');
   ok(/drawRightNumber\(I, age, 29(?: - gs)?, 5\)/.test(ui), "grave shows the survival number (v228: slides with the flush wave)");
   const sz = fn('lcdIntegerSize');
   for (const [w, h, dpr] of [[300, 150, 2], [347, 171, 3], [181, 90, 1], [520, 262, 2.625]]) {

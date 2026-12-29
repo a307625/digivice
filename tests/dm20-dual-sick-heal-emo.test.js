@@ -193,6 +193,7 @@ function createUiSandbox(state) {
 console.log('2) doHeal + drawDm20Dual per-slot animations & 4000 ms duration');
 {
   // Case 1: Both cured -> happy (4000 ms), slotPoses=['happy','happy'], poop hidden even at 4 poops
+  // v320 phase: even beats (0,2,4,6) = idle0 (no sun), odd beats (1,3,5,7) = happy + sun97
   const s1 = makeDualState();
   s1.poop = 4; setSlot(s1, 0, { injured: true }); setSlot(s1, 1, { injured: true });
   const w1 = createUiSandbox(s1);
@@ -201,15 +202,16 @@ console.log('2) doHeal + drawDm20Dual per-slot animations & 4000 ms duration');
     ['happy', 4000, ['happy', 'happy']], 'dual heal case 1: happy 4000ms for both slots');
   let log = w1.draw();
   eq(log.filter((e) => e.k === 'mon').map((m) => [m.c, m.fr, m.flip]),
-    [[-4, 'happy', true], [20, 'happy', false]], 'case 1 beat 0: both happy facing center at -4 and 20');
-  eq(log.filter((e) => e.k === 'glyph'), [{ k: 'glyph', n: 'sun97', c: 12, r: 0 }], 'case 1 beat 0: sun97 centered at col 12');
+    [[-4, 'idle0', true], [20, 'idle0', false]], 'case 1 beat 0: both start on idle0 facing center at -4 and 20');
+  eq(log.filter((e) => e.k === 'glyph').length, 0, 'case 1 beat 0: sun97 off on even beat');
   eq(log.filter((e) => e.k === 'poop').length, 0, 'case 1: 4 poops hidden during dual happy');
   w1.now += 500;
   log = w1.draw();
-  eq(log.filter((e) => e.k === 'mon').map((m) => m.fr), ['idle0', 'idle0'], 'case 1 beat 1: both idle0');
-  eq(log.filter((e) => e.k === 'glyph').length, 0, 'case 1 beat 1: sun97 off on odd beat');
+  eq(log.filter((e) => e.k === 'mon').map((m) => [m.c, m.fr, m.flip]),
+    [[-4, 'happy', true], [20, 'happy', false]], 'case 1 beat 1: both happy facing center at -4 and 20');
+  eq(log.filter((e) => e.k === 'glyph'), [{ k: 'glyph', n: 'sun97', c: 12, r: 0 }], 'case 1 beat 1: sun97 centered at col 12');
 
-  // Case 2: Both needMore -> heal_more (4000 ms), crosses on even beats, squares on odd beats 1,3,5,7
+  // Case 2: Both needMore -> heal_more (4000 ms), squares on even beats 0,2,4,6, crosses on odd beats 1,3,5,7
   const s2 = makeDualState();
   s2.poop = 4; setSlot(s2, 0, { mon: 'agumon', injured: true }); setSlot(s2, 1, { mon: 'gabumon', injured: true });
   const w2 = createUiSandbox(s2);
@@ -220,24 +222,25 @@ console.log('2) doHeal + drawDm20Dual per-slot animations & 4000 ms duration');
     w2.now = 10000 + b * 500 + 10;
     const bl = w2.draw();
     const fills = bl.filter((e) => e.k === 'fill');
-    eq(fills.length, (b % 2 === 0) ? 22 : 5, 'case 2 beat ' + b + ': full 8-beat crosses(22)/squares(5)');
+    eq(fills.length, (b % 2 === 1) ? 22 : 5, 'case 2 beat ' + b + ': full 8-beat squares(5)/crosses(22)');
     ok(fills.every((f) => f.c >= 12 && f.c <= 19), 'case 2 beat ' + b + ': marks strictly inside center gap 12..19');
     eq(bl.filter((e) => e.k === 'glyph').length, 0, 'case 2 beat ' + b + ': skulls hidden during heal_more');
     eq(bl.filter((e) => e.k === 'poop').length, 0, 'case 2 beat ' + b + ': poop hidden during heal_more');
   }
 
-  // Case 3: Mixed (slot 0 cured, slot 1 needMore) -> p0 happy, p1 angry, center crosses/squares
+  // Case 3: Mixed (slot 0 cured, slot 1 needMore) -> on odd beat 1: p0 happy, p1 angry, center crosses
   const s3 = makeDualState();
   setSlot(s3, 0, { mon: 'zubamon', injured: true }); setSlot(s3, 1, { mon: 'agumon', injured: true });
   const w3 = createUiSandbox(s3);
   w3.sb.api.doHeal();
   eq([w3.sb.poseFx.name, w3.sb.poseFx.slotPoses], ['heal_more', ['happy', 'heal_more']], 'dual heal case 3: mixed slotPoses');
+  w3.now += 500;
   log = w3.draw();
   eq(log.filter((e) => e.k === 'mon').map((m) => [m.fr, m.flip]),
-    [['happy', true], ['angry', false]], 'case 3 beat 0: cured p0 is happy (facing right), needMore p1 is angry');
-  eq(log.filter((e) => e.k === 'fill').length, 22, 'case 3 beat 0: crosses drawn in center to indicate more doses needed');
+    [['happy', true], ['angry', false]], 'case 3 beat 1: cured p0 is happy (facing right), needMore p1 is angry');
+  eq(log.filter((e) => e.k === 'fill').length, 22, 'case 3 beat 1: crosses drawn in center to indicate more doses needed');
   // After heal_more ends, only p1 has a steady skull
-  w3.now += 4100;
+  w3.now += 3600;
   log = w3.draw();
   eq(log.filter((e) => e.k === 'glyph'), [{ k: 'glyph', n: 'skull97', c: 24, r: 0 }], 'case 3 after pose: only still-injured p1 keeps skull');
 
@@ -247,9 +250,10 @@ console.log('2) doHeal + drawDm20Dual per-slot animations & 4000 ms duration');
   const w4 = createUiSandbox(s4);
   w4.sb.api.doHeal();
   eq([w4.sb.poseFx.name, w4.sb.poseFx.slotPoses], ['happy', [null, 'happy']], 'dual heal case 4: only slot 1 celebrates');
+  w4.now += 500;
   log = w4.draw();
   eq(log.filter((e) => e.k === 'mon').map((m) => [m.fr, m.flip]),
-    [['idle0', false], ['happy', false]], 'case 4 beat 0: untreated healthy p0 stays calm idle0 while p1 plays happy');
+    [['idle0', false], ['happy', false]], 'case 4 beat 1: untreated healthy p0 stays calm idle0 while p1 plays happy');
 }
 
 // =========================================================================
@@ -318,20 +322,22 @@ console.log('3) Steady skulls, injury walk-pause, and zero-overlap across 0/1/2/
 // =========================================================================
 console.log('4) Dual alive + 3-4 poops + happy / angry / refuse (poop hidden, zero overlap)');
 {
-  // happy with 4 poops
+  // happy with 4 poops (check beat 1 = happy + sun97)
   const sh = makeDualState(); sh.poop = 4;
   const wh = createUiSandbox(sh);
   wh.sb.api.playPose('happy', 4000, 'flush');
+  wh.now += 500;
   let log = wh.draw();
   eq(log.filter((e) => e.k === 'poop').length, 0, '4 poops + happy: poop hidden');
   eq(log.filter((e) => e.k === 'clip')[0].w, 32, '4 poops + happy: full 32-col clip');
   eq(log.filter((e) => e.k === 'mon').map((m) => [m.c, m.fr]), [[-4, 'happy'], [20, 'happy']], '4 poops + happy: p0=-4, p1=20');
   eq(log.filter((e) => e.k === 'glyph'), [{ k: 'glyph', n: 'sun97', c: 12, r: 0 }], '4 poops + happy: sun97 at col 12');
 
-  // angry (train) with 4 poops
+  // angry (train) with 4 poops (check beat 1 = angry + crosses)
   const sa = makeDualState(); sa.poop = 4;
   const wa = createUiSandbox(sa);
   wa.sb.api.playPose('angry', 4000, 'train');
+  wa.now += 500;
   log = wa.draw();
   eq(log.filter((e) => e.k === 'poop').length, 0, '4 poops + angry: poop hidden');
   eq(log.filter((e) => e.k === 'clip')[0].w, 32, '4 poops + angry: full 32-col clip');

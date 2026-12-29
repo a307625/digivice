@@ -380,31 +380,31 @@ console.log('11) v176: every 1997 happy / angry animation plays EXACTLY 4 times 
   for (const extra of ['train', 'flush', 'heal']) {
     const b = probe('happy', extra, 4000, 'dm1997');
     const fr = b.slice(0, 8).map((x) => x.fr);
-    eq(fr, ['happy', 'idle0', 'happy', 'idle0', 'happy', 'idle0', 'happy', 'idle0'], `happy ${extra}: happy on beats 0, 2, 4, 6, idle0 on 1, 3, 5, 7`);
+    eq(fr, ['idle0', 'happy', 'idle0', 'happy', 'idle0', 'happy', 'idle0', 'happy'], `happy ${extra}: idle0 on beats 0, 2, 4, 6, happy on 1, 3, 5, 7`);
     eq(runs(fr, 'happy'), 4, `happy ${extra}: exactly 4 happy flashes`);
-    eq(b.slice(0, 8).map((x) => x.sun), [1, 0, 1, 0, 1, 0, 1, 0], `happy ${extra}: sun97 only on the happy beats (4 times), whatever the global tick`);
+    eq(b.slice(0, 8).map((x) => x.sun), [0, 1, 0, 1, 0, 1, 0, 1], `happy ${extra}: sun97 only on the odd happy beats (4 times), whatever the global tick`);
     eq(b.slice(0, 8).reduce((n, x) => n + x.marks, 0), 0, `happy ${extra}: no anger marks`);
   }
   {
     const b = probe('angry', 'train', 4000, 'dm1997');
     const fr = b.slice(0, 8).map((x) => x.fr);
-    eq(fr, ['angry', 'idle0', 'angry', 'idle0', 'angry', 'idle0', 'angry', 'idle0'], 'angry train: angry on beats 0, 2, 4, 6');
+    eq(fr, ['idle0', 'angry', 'idle0', 'angry', 'idle0', 'angry', 'idle0', 'angry'], 'angry train: idle0 on even beats, angry on odd beats 1, 3, 5, 7');
     eq(runs(fr, 'angry'), 4, 'angry train: exactly 4 shouts');
     ok(b.slice(0, 8).every((x) => x.marks > 0 && x.inCell), 'angry train: a navy #081C5A mark in the top-right cell on EVERY beat 0..7');
-    // cross on even beats (large cross 17 dots + small cross 5 = 22), squares on odd beats (4 + 1 = 5)
-    eq(b.slice(0, 8).map((x) => x.marks), [22, 5, 22, 5, 22, 5, 22, 5], 'angry train: cross (22 dots) on even beats, squares (5 dots) on odd beats 1, 3, 5, 7');
+    // squares on even beats (4 + 1 = 5), cross on odd beats (large cross 17 dots + small cross 5 = 22)
+    eq(b.slice(0, 8).map((x) => x.marks), [5, 22, 5, 22, 5, 22, 5, 22], 'angry train: squares (5 dots) on even beats 0,2,4,6, cross (22 dots) on odd beats 1,3,5,7');
     eq(b.slice(0, 8).reduce((n, x) => n + x.sun, 0), 0, 'angry train: no sun');
   }
   {
     const b = probe('heal_more', 'heal', 4000, 'dm1997');
     const fr = b.slice(0, 8).map((x) => x.fr);
     eq(runs(fr, 'angry'), 4, 'heal_more (1997, 4000 ms): exactly 4 shouts');
-    eq(b.slice(0, 8).map((x) => x.marks), [22, 5, 22, 5, 22, 5, 22, 5], 'heal_more (1997): cross on even beats, squares on odd beats 1, 3, 5, 7');
+    eq(b.slice(0, 8).map((x) => x.marks), [5, 22, 5, 22, 5, 22, 5, 22], 'heal_more (1997): squares on even beats, cross on odd beats 1, 3, 5, 7');
   }
   {
-    // DM20 uses 8-beat crosses/squares (yokfVCqYmFM 04:25-04:28); non-brick devices (pen20) keep legacy 7-beat drawing.
+    // DM20 uses 8-beat squares/crosses (yokfVCqYmFM 04:25-04:28); non-brick devices (pen20) keep legacy 7-beat drawing.
     const bd = probe('heal_more', 'heal', 4000, 'dm20');
-    eq(bd.slice(0, 8).map((x) => x.marks), [22, 5, 22, 5, 22, 5, 22, 5], 'DM20 heal_more: 8 beats, crosses on even and squares on odd beats 1,3,5,7');
+    eq(bd.slice(0, 8).map((x) => x.marks), [5, 22, 5, 22, 5, 22, 5, 22], 'DM20 heal_more: 8 beats, squares on even and crosses on odd beats 1,3,5,7');
     const bp = probe('heal_more', 'heal', 3500, 'pen20');
     eq(bp.slice(0, 7).map((x) => x.marks), [22, 5, 22, 0, 22, 0, 22], 'pen20 heal_more unchanged: squares on beat 1 only, 3500 ms');
   }
@@ -414,7 +414,7 @@ console.log('11) v176: every 1997 happy / angry animation plays EXACTLY 4 times 
     w.now = 70000; w.sb.poseFx = { name: 'angry', until: w.now + 4000, extra: 'train', started: w.now };
     w.now = 70000 + 3999; w.tick = 0;
     const last = w.draw();
-    eq([w.mon(last).fr, last.filter((e) => e.k === 'fill').length], ['idle0', 5], 'the last millisecond (beat 7) still shows idle0 with the square marks');
+    eq([w.mon(last).fr, last.filter((e) => e.k === 'fill').length], ['angry', 22], 'the last millisecond (beat 7) still shows angry with the cross marks');
     w.now = 70000 + 4000; w.sb.poseFx = { name: null, until: 0, extra: null };
     eq(w.draw().filter((e) => e.k === 'fill').length, 0, 'after 4000 ms no mark is drawn');
   }
@@ -423,9 +423,9 @@ console.log('11) v176: every 1997 happy / angry animation plays EXACTLY 4 times 
     const w = world();
     const count = (ms, beat, full8) => { w.log = []; w.sb.ctx.fillStyle = ''; w.sb.drawTrainLoseBeatsProbe(ms, beat, full8); return w.log.filter((e) => e.k === 'fill').length; };
     w.sb.drawTrainLoseBeatsProbe = (ms, beat, full8) => vm.runInContext('drawTrainLoseBeats97', w.sb)(ms, beat, full8);
-    eq([0, 1, 2, 3, 4, 5, 6, 7, 8].map((b) => count(b * 500, b, true)), [22, 5, 22, 5, 22, 5, 22, 5, 0], 'drawTrainLoseBeats97(full8): beats 0..7, nothing from beat 8');
+    eq([0, 1, 2, 3, 4, 5, 6, 7, 8].map((b) => count(b * 500, b, true)), [5, 22, 5, 22, 5, 22, 5, 22, 0], 'drawTrainLoseBeats97(full8): squares on even beats, crosses on odd beats 0..7, nothing from beat 8');
     eq([0, 1, 2, 3, 4, 5, 6, 7].map((b) => count(b * 500, b, false)), [22, 5, 22, 0, 22, 0, 22, 0], 'drawTrainLoseBeats97(legacy): 7 beats, squares on beat 1 only');
-    eq([count(3999, undefined, true), count(4000, undefined, true), count(3500, undefined, false)], [5, 0, 0], 'without a beat override the window follows ms (4000 full8 / 3500 legacy)');
+    eq([count(3999, undefined, true), count(4000, undefined, true), count(3500, undefined, false)], [22, 0, 0], 'without a beat override the window follows ms (4000 full8 / 3500 legacy)');
   }
   // Source wiring: every caller's window covers the 8 beats.
   ok(/var EMO97_BEATS = 8;/.test(src) && /var EMO97_MS = EMO97_BEAT_MS \* EMO97_BEATS;/.test(src), 'EMO97 constants: 8 beats x 500 ms = 4000 ms');
