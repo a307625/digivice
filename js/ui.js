@@ -2596,11 +2596,13 @@
       if (soloOn) blitGlyph97('sun97', SUN97_COL, 0);
       return true;
     }
-    // v326 (Ver.20th dual flush hardware WbG8eJvZDfM 00:05.75-00:09.50): 3-stage 8-beat (4000ms)
+    // v326 + v327 (Ver.20th dual flush hardware WbG8eJvZDfM 00:05.75-00:09.50): 3-stage 8-beat (4000ms)
     // celebration when both pets are awake & healthy:
     // - Beats 0-1: left pet p0 solo centered (x=8), beat 0 idle0 / beat 1 happy + top-left sun (0, 0).
     // - Beats 2-3: right pet p1 solo centered (x=8), beat 2 idle0 / beat 3 happy + top-right sun (24, 0).
-    // - Beats 4-7: both pets together (p0 at 0..15, p1 at 16..31), beats 4/6 idle0 / beats 5/7 happy + center sun (12, 0).
+    // - Beats 4-7: both pets in 12+8+12 framing (p0 at -4 exposing 0..11 facing right, p1 at 20
+    //   exposing 20..31 facing left, clipped to [0, 32)), beats 4/6 idle0 / beats 5/7 happy +
+    //   top-center sun (12, 0) cleanly inside the 8-col gap 12..19 with zero overlap.
     if (poseActive && poseFx.name === 'happy' && poseFx.extra === 'flush' && !slotPoses) {
       var flBeat = poseBeatNow();
       var flOn = flBeat < EMO97_BEATS && (flBeat % 2) === 1;
@@ -2612,8 +2614,15 @@
         blitMon(p1.mon, fx(8), fy(0), MON, flFr, false);
         if (flOn) blitGlyph97('sun97', SUN97_COL, 0);
       } else {
-        blitMon(p0.mon, fx(0), fy(0), MON, flFr, true);
-        blitMon(p1.mon, fx(16), fy(0), MON, flFr, false);
+        if (typeof ctx !== 'undefined' && ctx && ctx.save && ctx.clip) {
+          ctx.save(); ctx.beginPath(); ctx.rect(fx(0), fy(0), FW * DOT, FH * DOT); ctx.clip();
+          blitMon(p0.mon, fx(-4), fy(0), MON, flFr, true);
+          blitMon(p1.mon, fx(20), fy(0), MON, flFr, false);
+          ctx.restore();
+        } else {
+          blitMon(p0.mon, fx(-4), fy(0), MON, flFr, true);
+          blitMon(p1.mon, fx(20), fy(0), MON, flFr, false);
+        }
         if (flOn) blitGlyph97('sun97', 12, 0);
       }
       return true;

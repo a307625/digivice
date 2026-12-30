@@ -229,7 +229,9 @@ console.log('3) DM20 single & dual flush sun97 rendering coordinates and 2 Hz od
   // 3b) Dual DM20 drawDm20Dual(): 3-stage 8-beat celebration (WbG8eJvZDfM 00:05.75-00:09.50)
   // - Beats 0-1: p0 solo at (8, 0), odd beat 1 happy + top-left sun (0, 0)
   // - Beats 2-3: p1 solo at (8, 0), odd beat 3 happy + top-right sun (24, 0)
-  // - Beats 4-7: both pets (p0 at 0 flip=true, p1 at 16 flip=false), odd beats 5/7 happy + center sun (12, 0)
+  // - Beats 4-7: both pets in 12+8+12 framing (p0 at -4 exposing 0..11 flip=true,
+  //   p1 at 20 exposing 20..31 flip=false), odd beats 5/7 happy + center sun (12, 0)
+  //   inside 12..19 with zero overlap against either Digimon.
   function makeDualEnv(poseOverride) {
     let nowVal = 10000;
     const log = [];
@@ -293,10 +295,23 @@ console.log('3) DM20 single & dual flush sun97 rendering coordinates and 2 Hz od
   eq(dualMons[1], [['agumon', 8, 'happy', false]], 'beat 1: p0 solo happy centered');
   eq(dualMons[2], [['gabumon', 8, 'idle0', false]], 'beat 2: p1 solo idle0 centered');
   eq(dualMons[3], [['gabumon', 8, 'happy', false]], 'beat 3: p1 solo happy centered');
-  eq(dualMons[4], [['agumon', 0, 'idle0', true], ['gabumon', 16, 'idle0', false]], 'beat 4: both pets idle0');
-  eq(dualMons[5], [['agumon', 0, 'happy', true], ['gabumon', 16, 'happy', false]], 'beat 5: both pets happy');
-  eq(dualMons[6], [['agumon', 0, 'idle0', true], ['gabumon', 16, 'idle0', false]], 'beat 6: both pets idle0');
-  eq(dualMons[7], [['agumon', 0, 'happy', true], ['gabumon', 16, 'happy', false]], 'beat 7: both pets happy');
+  eq(dualMons[4], [['agumon', -4, 'idle0', true], ['gabumon', 20, 'idle0', false]], 'beat 4: both pets idle0 in 12+8+12 framing');
+  eq(dualMons[5], [['agumon', -4, 'happy', true], ['gabumon', 20, 'happy', false]], 'beat 5: both pets happy in 12+8+12 framing (no overlap with sun 12..19)');
+  eq(dualMons[6], [['agumon', -4, 'idle0', true], ['gabumon', 20, 'idle0', false]], 'beat 6: both pets idle0 in 12+8+12 framing');
+  eq(dualMons[7], [['agumon', -4, 'happy', true], ['gabumon', 20, 'happy', false]], 'beat 7: both pets happy in 12+8+12 framing (no overlap with sun 12..19)');
+
+  // Verify strict non-overlap between exposed Digimon columns and sun97 across all 3 stages
+  for (let b = 0; b < 8; b++) {
+    const sun = dualSuns[b];
+    if (!sun) continue;
+    const sunL = sun[0], sunR = sun[0] + 7;
+    for (const m of dualMons[b]) {
+      const visL = Math.max(0, m[1]);
+      const visR = Math.min(31, m[1] + 15);
+      ok(sunR < visL || sunL > visR,
+        'beat ' + b + ': sun [' + sunL + '..' + sunR + '] does not overlap ' + m[0] + ' [' + visL + '..' + visR + ']');
+    }
+  }
 
   // 3c) Dual DM20 degraded solo flush celebration (when only one slot is awake & healthy)
   const soloDualEnv = makeDualEnv({ name: 'happy', until: 14000, extra: 'flush', started: 10000, soloMon: 'gabumon' });
