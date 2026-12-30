@@ -2298,16 +2298,14 @@
         }
       }
     }
-    // v96 (1997) + v302 (DM20) + v320 + v324: sun = Ver.1 shape in DMC colours. Training,
-    // heal and the after-flush cheer blink it at 2 Hz on the odd happy beats (1, 3, 5, 7).
-    // Real Ver.20th single-pet flush places the sun at top-left (0, 0) in front of the
-    // centered left-facing Digimon when the screen is clear (poopCols() === 0).
+    // v96 (1997) + v302 (DM20) + v320 + v326: sun = Ver.1 shape in DMC colours, top right.
+    // Training, heal and single-pet after-flush cheer blink it at 2 Hz on odd happy beats (1, 3, 5, 7)
+    // (real single-pet DM20 _h0Dcx-s9ts / Sbq8Z8n5WvQ: sun sits at top-right col 24, same side as 1997).
     if ((v1 || isDm20Play) && poseFx.name === 'happy' && nowPlay < poseFx.until) {
       // v320 (Ver.1 ap9wKbcLuOs / COLOR 7_RtnpxCDwc): sun on the odd happy beats (1, 3, 5, 7).
       if (poseBeat < EMO97_BEATS && (poseBeat % 2) === 1) {
         var sunCol = isDm20Play ? Math.max(0, FW - poopCols() * 8 - 8) : SUN97_COL;
-        if (isDm20Play && poseFx.extra === 'flush' && poopCols() === 0) blitGlyph97('sun97', 0, 0);
-        else if (poseFx.extra === 'train') blitGlyph97('sun97', sunCol, 0);
+        if (poseFx.extra === 'train') blitGlyph97('sun97', sunCol, 0);
         else if (poseFx.extra === 'heal' || poseFx.extra === 'flush') blitGlyph97('sun97', sunCol, 1);
       }
     }
@@ -2596,6 +2594,28 @@
       var soloOn = soloBeat < EMO97_BEATS && (soloBeat % 2) === 1;
       blitMon(poseFx.soloMon, fx(8), fy(0), MON, soloOn ? 'happy' : 'idle0', false);
       if (soloOn) blitGlyph97('sun97', SUN97_COL, 0);
+      return true;
+    }
+    // v326 (Ver.20th dual flush hardware WbG8eJvZDfM 00:05.75-00:09.50): 3-stage 8-beat (4000ms)
+    // celebration when both pets are awake & healthy:
+    // - Beats 0-1: left pet p0 solo centered (x=8), beat 0 idle0 / beat 1 happy + top-left sun (0, 0).
+    // - Beats 2-3: right pet p1 solo centered (x=8), beat 2 idle0 / beat 3 happy + top-right sun (24, 0).
+    // - Beats 4-7: both pets together (p0 at 0..15, p1 at 16..31), beats 4/6 idle0 / beats 5/7 happy + center sun (12, 0).
+    if (poseActive && poseFx.name === 'happy' && poseFx.extra === 'flush' && !slotPoses) {
+      var flBeat = poseBeatNow();
+      var flOn = flBeat < EMO97_BEATS && (flBeat % 2) === 1;
+      var flFr = flOn ? 'happy' : 'idle0';
+      if (flBeat < 2) {
+        blitMon(p0.mon, fx(8), fy(0), MON, flFr, false);
+        if (flOn) blitGlyph97('sun97', 0, 0);
+      } else if (flBeat < 4) {
+        blitMon(p1.mon, fx(8), fy(0), MON, flFr, false);
+        if (flOn) blitGlyph97('sun97', SUN97_COL, 0);
+      } else {
+        blitMon(p0.mon, fx(0), fy(0), MON, flFr, true);
+        blitMon(p1.mon, fx(16), fy(0), MON, flFr, false);
+        if (flOn) blitGlyph97('sun97', 12, 0);
+      }
       return true;
     }
     // v306: DM20 two-pet viewport shifted left cleanly by poop columns:
@@ -7508,9 +7528,12 @@
                   var fp1 = window.Engine.dm20Pet(state, 1);
                   var p0Can = !!(fp0 && !fp0.dead && !fp0.sleeping && !fp0.injured);
                   var p1Can = !!(fp1 && !fp1.dead && !fp1.sleeping && !fp1.injured);
-                  if (p0Can || p1Can) {
-                    var flushSlots = (p0Can && p1Can) ? null : [p0Can ? 'happy' : null, p1Can ? 'happy' : null];
-                    playPose('happy', FLUSH97_HAPPY_MS, 'flush', null, flushSlots);
+                  if (p0Can && p1Can) {
+                    playPose('happy', FLUSH97_HAPPY_MS, 'flush');
+                  } else if (p0Can || p1Can) {
+                    // v326: only one pet is awake & healthy -> degrade cleanly to solo cheer
+                    // (do not play the 3-stage dual-pet celebration frame).
+                    playPose('happy', FLUSH97_HAPPY_MS, 'flush', p0Can ? fp0.mon : fp1.mon);
                   }
                 } else if (!flushAnim.asleep && !state.sleeping && !state.injured) {
                   playPose('happy', FLUSH97_HAPPY_MS, 'flush');

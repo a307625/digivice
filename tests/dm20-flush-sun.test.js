@@ -133,8 +133,12 @@ console.log('2) DM20 dual flush lifecycle (both awake / both asleep / 1 asleep +
   eq(bothAsleep.poses, [], 'dual both-asleep flush skips cheer');
 
   const oneAsleep = runDm20Flush({ poop: 2, dual: true, p0: { sleeping: true }, p1: { sleeping: false } });
-  eq(oneAsleep.poses, [{ name: 'happy', ms: 4000, extra: 'flush', soloMon: null, slotPoses: [null, 'happy'] }],
-    'dual 1-asleep/1-awake flush cheers only for the awake healthy slot');
+  eq(oneAsleep.poses, [{ name: 'happy', ms: 4000, extra: 'flush', soloMon: 'gabumon', slotPoses: null }],
+    'dual 1-asleep/1-awake flush degrades to solo cheer for the awake healthy slot');
+
+  const oneInjured = runDm20Flush({ poop: 2, dual: true, p0: { injured: false }, p1: { injured: true } });
+  eq(oneInjured.poses, [{ name: 'happy', ms: 4000, extra: 'flush', soloMon: 'agumon', slotPoses: null }],
+    'dual 1-healthy/1-injured flush degrades to solo cheer for the healthy slot');
 
   const bothInjured = runDm20Flush({ poop: 4, dual: true, p0: { injured: true }, p1: { injured: true } });
   ok(bothInjured.poop === 0, 'dual both-injured flush cleans poop');
@@ -146,7 +150,8 @@ console.log('2) DM20 dual flush lifecycle (both awake / both asleep / 1 asleep +
 
 console.log('3) DM20 single & dual flush sun97 rendering coordinates and 2 Hz odd-beat cadence');
 {
-  // 3a) Single DM20 drawPlay(): sun97 at top-left (0, 0) on odd beats (1, 3, 5, 7), off on even beats (0, 2, 4, 6)
+  // 3a) Single DM20 drawPlay(): sun97 at top-right (24, 1) on odd beats (1, 3, 5, 7), off on even beats (0, 2, 4, 6)
+  // (reverts v324 (0, 0) override; real single-pet DM20 _h0Dcx-s9ts / Sbq8Z8n5WvQ places sun on top-right)
   const monFrameSrc = uiSrc.slice(uiSrc.indexOf('  function monFrame() {'), uiSrc.indexOf('  function isCalling() {'));
   const drawPlaySrc = uiSrc.slice(uiSrc.indexOf('  function drawPlay() {'), uiSrc.indexOf('  function dm20DualOn() {'));
   const drawDualSrc = uiSrc.slice(uiSrc.indexOf('  function drawDm20Dual() {'), uiSrc.indexOf('  function flush97WaveCol() {'));
@@ -218,11 +223,14 @@ console.log('3) DM20 single & dual flush sun97 rendering coordinates and 2 Hz od
   }
   eq(singleFrames, ['idle0', 'happy', 'idle0', 'happy', 'idle0', 'happy', 'idle0', 'happy'],
     'DM20 single flush alternates idle0 (even) / happy (odd) across 8 beats');
-  eq(singleSuns, [null, [0, 0], null, [0, 0], null, [0, 0], null, [0, 0]],
-    'DM20 single flush renders sun97 at top-left (0, 0) on odd beats (1, 3, 5, 7)');
+  eq(singleSuns, [null, [24, 1], null, [24, 1], null, [24, 1], null, [24, 1]],
+    'DM20 single flush renders sun97 at top-right (24, 1) on odd beats (1, 3, 5, 7)');
 
-  // 3b) Dual DM20 drawDm20Dual(): sun97 centered at (12, 0) on odd beats (1, 3, 5, 7)
-  function makeDualEnv() {
+  // 3b) Dual DM20 drawDm20Dual(): 3-stage 8-beat celebration (WbG8eJvZDfM 00:05.75-00:09.50)
+  // - Beats 0-1: p0 solo at (8, 0), odd beat 1 happy + top-left sun (0, 0)
+  // - Beats 2-3: p1 solo at (8, 0), odd beat 3 happy + top-right sun (24, 0)
+  // - Beats 4-7: both pets (p0 at 0 flip=true, p1 at 16 flip=false), odd beats 5/7 happy + center sun (12, 0)
+  function makeDualEnv(poseOverride) {
     let nowVal = 10000;
     const log = [];
     const p0 = { mon: 'agumon', sleeping: false, injured: false, dead: false };
@@ -241,7 +249,7 @@ console.log('3) DM20 single & dual flush sun97 rendering coordinates and 2 Hz od
       walkDual: [{ x: 0, dir: 1 }, { x: 16, dir: -1 }],
       eatAnim: { on: false },
       flushAnim: { on: false },
-      poseFx: { name: 'happy', until: 14000, extra: 'flush', started: 10000 },
+      poseFx: poseOverride || { name: 'happy', until: 14000, extra: 'flush', started: 10000 },
       performance: { now: () => nowVal },
       ctx: { save() {}, restore() {}, beginPath() {}, rect() {}, clip() {} },
       fx: (c) => c * 4, fy: (r) => r * 4,
@@ -272,18 +280,37 @@ console.log('3) DM20 single & dual flush sun97 rendering coordinates and 2 Hz od
 
   const dualEnv = makeDualEnv();
   const dualSuns = [];
+  const dualMons = [];
   for (let b = 0; b < 8; b++) {
     const out = dualEnv.at(b * 500 + 250);
     const suns = out.filter((e) => e.k === 'glyph' && e.name === 'sun97');
     dualSuns.push(suns.length ? [suns[0].c, suns[0].r] : null);
-    if (b === 1) {
-      eq(out.filter((e) => e.k === 'mon').map((m) => [m.id, m.c, m.fr, m.flip]),
-        [['agumon', -4, 'happy', true], ['gabumon', 20, 'happy', false]],
-        'DM20 dual flush beat 1: both pets face center celebrating');
-    }
+    dualMons.push(out.filter((e) => e.k === 'mon').map((m) => [m.id, m.c, m.fr, m.flip]));
   }
-  eq(dualSuns, [null, [12, 0], null, [12, 0], null, [12, 0], null, [12, 0]],
-    'DM20 dual flush renders sun97 centered at (12, 0) on odd beats (1, 3, 5, 7)');
+  eq(dualSuns, [null, [0, 0], null, [24, 0], null, [12, 0], null, [12, 0]],
+    'DM20 dual flush 3-stage sun97: beat 1 (0,0), beat 3 (24,0), beats 5/7 (12,0)');
+  eq(dualMons[0], [['agumon', 8, 'idle0', false]], 'beat 0: p0 solo idle0 centered');
+  eq(dualMons[1], [['agumon', 8, 'happy', false]], 'beat 1: p0 solo happy centered');
+  eq(dualMons[2], [['gabumon', 8, 'idle0', false]], 'beat 2: p1 solo idle0 centered');
+  eq(dualMons[3], [['gabumon', 8, 'happy', false]], 'beat 3: p1 solo happy centered');
+  eq(dualMons[4], [['agumon', 0, 'idle0', true], ['gabumon', 16, 'idle0', false]], 'beat 4: both pets idle0');
+  eq(dualMons[5], [['agumon', 0, 'happy', true], ['gabumon', 16, 'happy', false]], 'beat 5: both pets happy');
+  eq(dualMons[6], [['agumon', 0, 'idle0', true], ['gabumon', 16, 'idle0', false]], 'beat 6: both pets idle0');
+  eq(dualMons[7], [['agumon', 0, 'happy', true], ['gabumon', 16, 'happy', false]], 'beat 7: both pets happy');
+
+  // 3c) Dual DM20 degraded solo flush celebration (when only one slot is awake & healthy)
+  const soloDualEnv = makeDualEnv({ name: 'happy', until: 14000, extra: 'flush', started: 10000, soloMon: 'gabumon' });
+  const soloDualSuns = [];
+  for (let b = 0; b < 8; b++) {
+    const out = soloDualEnv.at(b * 500 + 250);
+    const mons = out.filter((e) => e.k === 'mon').map((m) => [m.id, m.c, m.fr, m.flip]);
+    const suns = out.filter((e) => e.k === 'glyph' && e.name === 'sun97');
+    soloDualSuns.push(suns.length ? [suns[0].c, suns[0].r] : null);
+    eq(mons, [['gabumon', 8, (b % 2 === 1) ? 'happy' : 'idle0', false]],
+      'degraded dual flush beat ' + b + ': only healthy awake pet celebrates solo');
+  }
+  eq(soloDualSuns, [null, [24, 0], null, [24, 0], null, [24, 0], null, [24, 0]],
+    'degraded dual flush keeps top-right sun (24, 0) on odd beats without entering 3-stage dual frame');
 }
 
 console.log('4) DM20 COPY happy duration & finishBattleFx guard');

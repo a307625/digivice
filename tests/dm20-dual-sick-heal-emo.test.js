@@ -322,10 +322,10 @@ console.log('3) Steady skulls, injury walk-pause, and zero-overlap across 0/1/2/
 // =========================================================================
 console.log('4) Dual alive + 3-4 poops + happy / angry / refuse (poop hidden, zero overlap)');
 {
-  // happy with 4 poops (check beat 1 = happy + sun97)
+  // happy (heal) with 4 poops (check beat 1 = happy + sun97)
   const sh = makeDualState(); sh.poop = 4;
   const wh = createUiSandbox(sh);
-  wh.sb.api.playPose('happy', 4000, 'flush');
+  wh.sb.api.playPose('happy', 4000, 'heal');
   wh.now += 500;
   let log = wh.draw();
   eq(log.filter((e) => e.k === 'poop').length, 0, '4 poops + happy: poop hidden');
