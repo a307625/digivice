@@ -998,13 +998,38 @@
     if (!anim || !anim.on || anim.refused) return null;
     var phase = anim.t;
     var kind = anim.kind;
-    // v306: Real DM20 hardware feeding:
-    // phase 0: whole food drops in at top (y=0) while Digimon watches (idle0)
-    // phase 1: food lands at y=8, bite 1 open (eat1)
-    // phase 2-3: bite 1 close (eat0) -> half, bite 2 open (eat1)
-    // phase 4-5: bite 2 close (eat0) -> bone (meat) / half_pill (protein), bite 3 open (eat1)
-    // phase 6: bite 3 close (eat0) -> food gone
+    // v306 + v323: Real DM20 hardware feeding:
+    // - Dual feeding (both pets eat simultaneously, 4GamerSP 360cYW7iJ4s 0:10-0:15
+    //   & PatGOSQv1fg 0:25-0:29): giant food drops from top edge (y=-8 -> -4 -> 0)
+    //   in the center gap between the two Digimon:
+    //   * Giant Meat (10x16 at x=11, 4 bites): dual_meat -> dual_meat_1 (hourglass)
+    //     -> dual_meat_2 (small remnant) -> dual_meat_bone (vertical bone) -> gone
+    //   * Giant Protein (8x16 at x=12, 3 bites): dual_pill -> dual_pill_1 (top-right
+    //     bitten) -> dual_pill_2 (bottom cup) -> gone
+    // - Single feeding (8x8 at x=24):
+    //   phase 0: whole food drops in at top (y=0) while Digimon watches (idle0)
+    //   phase 1: food lands at y=8, bite 1 open (eat1)
+    //   phase 2-3: bite 1 close (eat0) -> half, bite 2 open (eat1)
+    //   phase 4-5: bite 2 close (eat0) -> bone (meat) / half_pill (protein), bite 3 open (eat1)
+    //   phase 6: bite 3 close (eat0) -> food gone
     if (typeof dm20Jp === 'function' && dm20Jp()) {
+      if (anim.pets && anim.pets.length >= 2) {
+        var dualDropY = (phase === 0) ? -8 : (phase === 1 ? -4 : 0);
+        var dualPiece = null;
+        if (kind === 'protein') {
+          if (phase <= 2) dualPiece = 'dual_pill';
+          else if (phase <= 4) dualPiece = 'dual_pill_1';
+          else if (phase <= 6) dualPiece = 'dual_pill_2';
+          if (!dualPiece) return null;
+          return { food: dualPiece, xDots: 12, yDots: dualDropY };
+        }
+        if (phase <= 2) dualPiece = 'dual_meat';
+        else if (phase <= 4) dualPiece = 'dual_meat_1';
+        else if (phase <= 6) dualPiece = 'dual_meat_2';
+        else if (phase <= 8) dualPiece = 'dual_meat_bone';
+        if (!dualPiece) return null;
+        return { food: dualPiece, xDots: 11, yDots: dualDropY };
+      }
       var dmPiece = null;
       if (kind === 'protein') {
         if (phase <= 1) dmPiece = 'pill';
@@ -2529,25 +2554,29 @@
         if (pFr && !p1.sleeping) fr1 = pFr;
       }
     }
-    // v303 + v306 (Ver.20th hardware PatGOSQv1fg 00:25.5-00:29.5): when both pets eat,
-    // both stay on screen simultaneously (left facing right at -4..11, right facing
-    // left at 20..31) with food dropping at center (x=12, y=0 -> y=8) for 3 bites.
-    // If only one pet could eat (other full or asleep), only that pet eats solo at x=8.
+    // v303 + v306 + v323 (Ver.20th hardware 360cYW7iJ4s 0:10-0:15 & PatGOSQv1fg 0:25-0:29):
+    // When both pets eat, both stay on screen simultaneously (left facing right at -4..11,
+    // right facing left at 20..31) while giant meat (10x16 at x=11) or giant vertical capsule
+    // protein pill (8x16 at x=12) drops down from top edge (y=-8 -> -4 -> 0, clipped to LCD)
+    // and is eaten together from both sides. If only one pet could eat, that pet eats solo at x=8.
     if (eating) {
-      var eatFr1 = (eatAnim.t === 0) ? 'idle0' : ((eatAnim.t % 2 === 1) ? 'eat1' : 'eat0');
       var food = eatFoodSprite(eatAnim);
       var bothAte = !!(eatAnim.pets && eatAnim.pets.length >= 2);
+      var eatFr1 = bothAte
+        ? ((eatAnim.t < 2) ? 'idle0' : ((eatAnim.t % 2 === 0) ? 'eat1' : 'eat0'))
+        : ((eatAnim.t === 0) ? 'idle0' : ((eatAnim.t % 2 === 1) ? 'eat1' : 'eat0'));
       if (bothAte) {
         if (typeof ctx !== 'undefined' && ctx && ctx.save && ctx.clip) {
           ctx.save(); ctx.beginPath(); ctx.rect(fx(0), fy(0), FW * DOT, FH * DOT); ctx.clip();
           blitMon(p0.mon, fx(-4), fy(0), MON, eatFr1, true);
           blitMon(p1.mon, fx(20), fy(0), MON, eatFr1, false);
+          if (food && food.food) blitItem(food.food, fx(food.xDots), fy(food.yDots), ITEM, false);
           ctx.restore();
         } else {
           blitMon(p0.mon, fx(-4), fy(0), MON, eatFr1, true);
           blitMon(p1.mon, fx(20), fy(0), MON, eatFr1, false);
+          if (food && food.food) blitItem(food.food, fx(food.xDots), fy(food.yDots), ITEM, false);
         }
-        if (food && food.food) blitItem(food.food, fx(12), fy(food.yDots), ITEM, false);
       } else {
         var eatIdx = dm20EatPetIdx(p0, p1);
         var eatPet = eatIdx === 1 ? p1 : p0;
@@ -7388,7 +7417,13 @@
       if (eatAnim.on) {
         eatAnim.t++;
         var maxT = 6;
-        if (dm20Jp()) maxT = 7;
+        if (dm20Jp()) {
+          if (eatAnim.pets && eatAnim.pets.length >= 2) {
+            maxT = (eatAnim.kind === 'protein') ? 8 : 10;
+          } else {
+            maxT = 7;
+          }
+        }
         if (eatAnim.t >= maxT) {
           var wantFoodMenu = !!eatAnim.returnToFood;
           eatAnim.on = false;
