@@ -1,14 +1,15 @@
 #!/usr/bin/env node
 /**
- * v325: Verifies Digital Monster Ver.20th (DM20) dual-feeding visuals & cadence:
- *  - Left/right Digimon expose exactly 10 cols each (x=-6 -> 0..9, x=22 -> 22..31),
- *    leaving 12 center cols (10..21).
- *  - 12x16 full-height Giant Bone-in Meat (4GamerSP 360cYW7iJ4s 0:10-0:14):
- *    meat body 10 rows tall (r03..r12), 3 rows bone top & bottom (r00..r02, r13..r15);
- *    drops y=-9 -> -5 -> 0 at x=10; bare vertical bone REMAINS on screen (never eaten).
- *  - 10x16 full-height Giant vertical capsule Protein pill (PatGOSQv1fg 0:25-0:29):
- *    hollow white top (r00..r07), solid red bottom (r08..r15) with highlight on RIGHT side (c8);
- *    drops y=-9 -> -5 -> 0 at x=11; 3 bites (dual_pill -> dual_pill_1 -> dual_pill_2 -> gone).
+ * v325 + v328: Verifies Digital Monster Ver.20th (DM20) dual-feeding visuals & 4-bite cadence:
+ *  - Left/right Digimon expose 10 cols each (x=-6 -> 0..9, x=22 -> 22..31).
+ *  - 14x16 full-height Giant Bone-in Meat at x=9 (cols 9..22):
+ *    meat body 10 rows tall (r03..r12) with marbling highlights ('5'), 3-row bone ends
+ *    (r00..r02, r13..r15); drops y=-9 -> -5 -> 0; 4 bites (bite 1 intact, bites 2-4 shrink
+ *    to dual_meat_1 -> dual_meat_2 -> dual_meat_bone); bare bone persists in idle0 on t=10.
+ *  - 10x16 full-height Giant vertical capsule Protein pill at x=11 (cols 11..20):
+ *    white upper half (r00..r07 + curved dip r08 c3..c6), solid red bottom (r08..r15) with
+ *    right-side highlight curving c7 (r09..r12) -> c6 (r13); drops y=-9 -> -5 -> 0;
+ *    4 bites (bite 1 intact, bites 2-4 shrink to dual_pill_1 -> dual_pill_2 -> gone).
  *  - Clipped inside LCD bounds (FW x FH) during drop-in; single-pet feed unchanged.
  */
 'use strict';
@@ -35,16 +36,16 @@ function countInk(sp) {
   return n;
 }
 
-console.log('1) Giant dual-feeding item sprites (12x16 meat w/ 10-row body, 10x16 pill w/ right red highlight)');
+console.log('1) Giant dual-feeding item sprites (14x16 meat w/ 10-row body, 10x16 pill w/ curved right highlight)');
 {
   const meatNames = ['dual_meat', 'dual_meat_1', 'dual_meat_2', 'dual_meat_bone'];
   for (const nm of meatNames) {
     const sp = Items.ITEMS[nm];
     ok(!!sp, nm + ' exists in VpetItems.ITEMS');
-    eq(sp.w, 12, nm + ' width is 12 dots');
+    eq(sp.w, 14, nm + ' width is 14 dots');
     eq(sp.h, 16, nm + ' height is 16 dots (full height)');
     eq(sp.frames.idle0.length, 16, nm + ' has 16 rows');
-    ok(sp.frames.idle0.every((r) => r.length === 12), nm + ' every row is 12 chars');
+    ok(sp.frames.idle0.every((r) => r.length === 14), nm + ' every row is 14 chars');
     ok(sp.frames.idle0.every((r) => [...r].every((ch) => parseInt(ch, 36) < sp.pal.length)),
       nm + ' all palette indices valid');
     ok(/[^0]/.test(sp.frames.idle0[0]) && /[^0]/.test(sp.frames.idle0[15]),
@@ -70,13 +71,13 @@ console.log('1) Giant dual-feeding item sprites (12x16 meat w/ 10-row body, 10x1
     ok(sp.frames.idle0.every((r) => r.length === 10), nm + ' every row is 10 chars');
     ok(sp.frames.idle0.every((r) => [...r].every((ch) => parseInt(ch, 36) < sp.pal.length)),
       nm + ' all palette indices valid');
-    // Check red highlight ('3' = #ffebefff) is strictly on the RIGHT half (col >= 5) of the red section!
-    const hlCols = [];
-    sp.frames.idle0.forEach((r) => {
-      for (let c = 0; c < r.length; c++) if (r[c] === '3') hlCols.push(c);
+    // Check red highlight ('3' = #ffebefff) curves on the RIGHT half: c7 (r09..r12) -> c6 (r13)
+    const hlPos = [];
+    sp.frames.idle0.forEach((r, ri) => {
+      for (let c = 0; c < r.length; c++) if (r[c] === '3') hlPos.push([ri, c]);
     });
-    ok(hlCols.length >= 3 && hlCols.every((c) => c >= 7),
-      nm + ' red-section highlight sits on the right side (cols: ' + [...new Set(hlCols)].join(',') + ')');
+    ok(hlPos.length >= 2 && hlPos.every(([ri, c]) => (ri === 13 ? c === 6 : c === 7)),
+      nm + ' red-section highlight follows real hardware curve c7 (r09..r12) -> c6 (r13)');
   }
   const dpRows = Items.ITEMS.dual_pill.frames.idle0;
   ok(/[^0]/.test(dpRows[0]) && /[^0]/.test(dpRows[15]),
@@ -86,7 +87,7 @@ console.log('1) Giant dual-feeding item sprites (12x16 meat w/ 10-row body, 10x1
     'Giant protein pill shrinks strictly across 3 stages (ink counts: ' + pCounts.join(' > ') + ')');
 }
 
-console.log('2) Runtime eatFoodSprite() for DM20 dual meat (bone persists), dual protein & single feed');
+console.log('2) Runtime eatFoodSprite() 4-bite cadence (bite 1 intact, bites 2-4 shrink; meat bone persists)');
 {
   const start = uiSrc.indexOf('function eatFoodSprite(');
   const end = uiSrc.indexOf('function idleFrame(');
@@ -99,24 +100,26 @@ console.log('2) Runtime eatFoodSprite() for DM20 dual meat (bone persists), dual
   const eatFoodSprite = makeEatFoodSprite(true);
 
   const dualMeatSeq = [];
-  for (let t = 0; t <= 8; t++) {
+  for (let t = 0; t <= 10; t++) {
     const r = eatFoodSprite({ on: true, t, kind: 'meat', refused: false, pets: [0, 1] });
     dualMeatSeq.push(r ? [r.food, r.xDots, r.yDots] : null);
   }
   eq(dualMeatSeq, [
-    ['dual_meat', 10, -9],
-    ['dual_meat', 10, -5],
-    ['dual_meat', 10, 0],
-    ['dual_meat_1', 10, 0],
-    ['dual_meat_1', 10, 0],
-    ['dual_meat_2', 10, 0],
-    ['dual_meat_2', 10, 0],
-    ['dual_meat_bone', 10, 0],
-    ['dual_meat_bone', 10, 0]
-  ], 'DM20 dual meat drop-in (-9,-5,0) at x=10, 3 bites, and bare bone persists at end');
+    ['dual_meat', 9, -9],
+    ['dual_meat', 9, -5],
+    ['dual_meat', 9, 0],
+    ['dual_meat', 9, 0],
+    ['dual_meat', 9, 0],
+    ['dual_meat_1', 9, 0],
+    ['dual_meat_1', 9, 0],
+    ['dual_meat_2', 9, 0],
+    ['dual_meat_2', 9, 0],
+    ['dual_meat_bone', 9, 0],
+    ['dual_meat_bone', 9, 0]
+  ], 'DM20 dual meat drop-in (-9,-5,0) at x=9, 4 bites (bite 1 stays intact), bare bone persists');
 
   const dualPillSeq = [];
-  for (let t = 0; t <= 7; t++) {
+  for (let t = 0; t <= 9; t++) {
     const r = eatFoodSprite({ on: true, t, kind: 'protein', refused: false, pets: [0, 1] });
     dualPillSeq.push(r ? [r.food, r.xDots, r.yDots] : null);
   }
@@ -124,12 +127,14 @@ console.log('2) Runtime eatFoodSprite() for DM20 dual meat (bone persists), dual
     ['dual_pill', 11, -9],
     ['dual_pill', 11, -5],
     ['dual_pill', 11, 0],
+    ['dual_pill', 11, 0],
+    ['dual_pill', 11, 0],
     ['dual_pill_1', 11, 0],
     ['dual_pill_1', 11, 0],
     ['dual_pill_2', 11, 0],
     ['dual_pill_2', 11, 0],
     null
-  ], 'DM20 dual protein drop-in (-9,-5,0) at x=11 and 3-bite sequence');
+  ], 'DM20 dual protein drop-in (-9,-5,0) at x=11 and 4-bite sequence (bite 1 stays intact)');
 
   // Single DM20 feeding unchanged (8x8 at x=24, y=0 -> 8)
   const solo0 = eatFoodSprite({ on: true, t: 0, kind: 'meat', refused: false, pets: [0] });
@@ -187,34 +192,49 @@ console.log('3) Runtime drawDm20Dual() layout (10 cols per pet), LCD clip during
     return ops;
   }
 
-  // Drop-in t=0 (meat): pets at -6 and 22 (10 cols each!), dual_meat at (10, -9) INSIDE LCD clip
+  // Drop-in t=0 (meat): pets at -6 and 22 (10 cols each!), dual_meat at (9, -9) INSIDE LCD clip
   const dropOps = runDualEat({ on: true, t: 0, kind: 'meat', refused: false, pets: [0, 1] });
   eq(dropOps.filter((o) => o.k === 'mon').map((m) => [m.id, m.c, m.fr, m.flip, m.clipped]),
     [['gabumon', -6, 'idle0', true, true], ['agumon', 22, 'idle0', false, true]],
     'Dual eat drop-in t=0: pets stand at x=-6 (0..9) and x=22 (22..31) exposing 10 cols each');
   eq(dropOps.filter((o) => o.k === 'item').map((it) => [it.n, it.c, it.r, it.clipped]),
-    [['dual_meat', 10, -9, true]],
-    'Dual eat drop-in t=0: 12x16 giant meat drawn at (10, -9) INSIDE LCD clip');
+    [['dual_meat', 9, -9, true]],
+    'Dual eat drop-in t=0: 14x16 giant meat drawn at (9, -9) INSIDE LCD clip');
 
-  // Final meat beat t=8: bare bone STILL visible at (10, 0)
-  const boneOps = runDualEat({ on: true, t: 8, kind: 'meat', refused: false, pets: [0, 1] });
+  // Bite 1 close t=3 (meat): pets close mouths (eat0) AND giant meat stays FULL intact!
+  const meatBite1Close = runDualEat({ on: true, t: 3, kind: 'meat', refused: false, pets: [0, 1] });
+  eq(meatBite1Close.filter((o) => o.k === 'mon').map((m) => m.fr), ['eat0', 'eat0'],
+    'Dual meat bite 1 close t=3: pets close mouths (eat0)');
+  eq(meatBite1Close.filter((o) => o.k === 'item').map((it) => it.n), ['dual_meat'],
+    'Dual meat bite 1 close t=3: giant meat remains FULL intact');
+
+  // Final meat beat t=10: bare bone STILL visible at (9, 0) while pets rest in idle0 (no 5th bite!)
+  const boneOps = runDualEat({ on: true, t: 10, kind: 'meat', refused: false, pets: [0, 1] });
+  eq(boneOps.filter((o) => o.k === 'mon').map((m) => m.fr), ['idle0', 'idle0'],
+    'Dual meat final hold beat t=10: pets rest in idle0 (never chomp the bare bone)');
   eq(boneOps.filter((o) => o.k === 'item').map((it) => [it.n, it.c, it.r]),
-    [['dual_meat_bone', 10, 0]],
-    'Dual meat final beat t=8: bare bone remains on screen (never eaten)');
+    [['dual_meat_bone', 9, 0]],
+    'Dual meat final beat t=10: bare bone remains on screen (never eaten)');
 
-  // Bite 1 open t=2 (protein): pets open mouths (eat1), full 10x16 dual_pill at (11, 0)
+  // Bite 1 open t=2 & close t=3 (protein): pill stays FULL intact through Bite 1
   const bite1Ops = runDualEat({ on: true, t: 2, kind: 'protein', refused: false, pets: [0, 1] });
   eq(bite1Ops.filter((o) => o.k === 'mon').map((m) => m.fr), ['eat1', 'eat1'],
     'Dual protein t=2: both pets open mouths (eat1) on landed giant pill');
   eq(bite1Ops.filter((o) => o.k === 'item').map((it) => [it.n, it.c, it.r]), [['dual_pill', 11, 0]],
     'Dual protein t=2: full 10x16 dual_pill at (11, 0)');
 
-  // Bite 1 close t=3 (protein): pets close mouths (eat0), pill shrinks to dual_pill_1
   const bite1Close = runDualEat({ on: true, t: 3, kind: 'protein', refused: false, pets: [0, 1] });
   eq(bite1Close.filter((o) => o.k === 'mon').map((m) => m.fr), ['eat0', 'eat0'],
-    'Dual protein t=3: both pets close mouths (eat0)');
-  eq(bite1Close.filter((o) => o.k === 'item').map((it) => it.n), ['dual_pill_1'],
-    'Dual protein t=3: pill shrinks to top-right bitten dual_pill_1');
+    'Dual protein t=3 (bite 1 close): both pets close mouths (eat0)');
+  eq(bite1Close.filter((o) => o.k === 'item').map((it) => it.n), ['dual_pill'],
+    'Dual protein t=3 (bite 1 close): pill remains FULL intact');
+
+  // Bite 2 close t=5 (protein): pill shrinks to dual_pill_1
+  const bite2Close = runDualEat({ on: true, t: 5, kind: 'protein', refused: false, pets: [0, 1] });
+  eq(bite2Close.filter((o) => o.k === 'mon').map((m) => m.fr), ['eat0', 'eat0'],
+    'Dual protein t=5 (bite 2 close): both pets close mouths (eat0)');
+  eq(bite2Close.filter((o) => o.k === 'item').map((it) => it.n), ['dual_pill_1'],
+    'Dual protein t=5 (bite 2 close): pill shrinks to cracked upper dual_pill_1');
 
   // Solo eat when only 1 pet could eat: keeps x=8 and standard 8x8 meat at x=24
   const soloOps = runDualEat({ on: true, t: 1, kind: 'meat', refused: false, pets: [1] });
@@ -224,8 +244,8 @@ console.log('3) Runtime drawDm20Dual() layout (10 cols per pet), LCD clip during
     [['meat', 24, 8]], 'Solo eat fallback uses standard 8x8 meat at (24, 8)');
 
   // maxT wiring check
-  ok(/if \(eatAnim\.pets && eatAnim\.pets\.length >= 2\)\s*\{\s*maxT = \(eatAnim\.kind === 'protein'\) \? 8 : 9;/.test(uiSrc),
-    'ANIM_MS loop uses maxT=8 for dual protein and maxT=9 for dual meat (bare bone persists)');
+  ok(/if \(eatAnim\.pets && eatAnim\.pets\.length >= 2\)\s*\{\s*maxT = \(eatAnim\.kind === 'protein'\) \? 10 : 11;/.test(uiSrc),
+    'ANIM_MS loop uses maxT=10 for dual protein and maxT=11 for dual meat (4 bites + bare bone hold)');
 }
 
 console.log('\nDM20 dual-feeding test: ' + passed + ' passed, ' + failed + ' failed');

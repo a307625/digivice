@@ -998,15 +998,15 @@
     if (!anim || !anim.on || anim.refused) return null;
     var phase = anim.t;
     var kind = anim.kind;
-    // v306 + v323 + v325: Real DM20 hardware feeding:
+    // v306 + v323 + v325 + v328: Real DM20 hardware feeding:
     // - Dual feeding (both pets eat simultaneously, 10 cols exposed on left 0..9 and
-    //   10 cols on right 22..31, leaving 12 center cols 10..21):
-    //   * Giant Meat (12x16 at x=10, 4GamerSP 360cYW7iJ4s 0:10-0:14): drops y=-9 -> -5 -> 0,
-    //     3 bites reduce dual_meat -> dual_meat_1 (hourglass) -> dual_meat_2 (upper clump)
-    //     -> dual_meat_bone; the bare bone REMAINS on screen until returning to menu (never eaten).
-    //   * Giant Protein (10x16 at x=11, PatGOSQv1fg 0:25-0:29): drops y=-9 -> -5 -> 0,
-    //     3 bites reduce dual_pill -> dual_pill_1 (top-right bitten) -> dual_pill_2 (left stub
-    //     + red bottom cup) -> gone.
+    //   10 cols on right 22..31; drops y=-9 -> -5 -> 0, then 4 bites total):
+    //   * Bite 1 (t=2 open eat1, t=3 close eat0): food stays FULL intact!
+    //   * Bite 2 (t=4 open, t=5 close): shrinks to Stage 2 (dual_meat_1 / dual_pill_1).
+    //   * Bite 3 (t=6 open, t=7 close): shrinks to Stage 3 (dual_meat_2 / dual_pill_2).
+    //   * Bite 4 (t=8 open, t=9 close): meat becomes bare bone (dual_meat_bone, held
+    //     on t=10 in idle0, never eaten); protein disappears (null).
+    //   * Giant Meat: 14x16 at x=9 (cols 9..22); Giant Protein: 10x16 at x=11 (cols 11..20).
     // - Single feeding (8x8 at x=24):
     //   phase 0: whole food drops in at top (y=0) while Digimon watches (idle0)
     //   phase 1: food lands at y=8, bite 1 open (eat1)
@@ -1018,17 +1018,17 @@
         var dualDropY = (phase === 0) ? -9 : (phase === 1 ? -5 : 0);
         var dualPiece = null;
         if (kind === 'protein') {
-          if (phase <= 2) dualPiece = 'dual_pill';
-          else if (phase <= 4) dualPiece = 'dual_pill_1';
-          else if (phase <= 6) dualPiece = 'dual_pill_2';
+          if (phase <= 4) dualPiece = 'dual_pill';
+          else if (phase <= 6) dualPiece = 'dual_pill_1';
+          else if (phase <= 8) dualPiece = 'dual_pill_2';
           if (!dualPiece) return null;
           return { food: dualPiece, xDots: 11, yDots: dualDropY };
         }
-        if (phase <= 2) dualPiece = 'dual_meat';
-        else if (phase <= 4) dualPiece = 'dual_meat_1';
-        else if (phase <= 6) dualPiece = 'dual_meat_2';
+        if (phase <= 4) dualPiece = 'dual_meat';
+        else if (phase <= 6) dualPiece = 'dual_meat_1';
+        else if (phase <= 8) dualPiece = 'dual_meat_2';
         else dualPiece = 'dual_meat_bone';
-        return { food: dualPiece, xDots: 10, yDots: dualDropY };
+        return { food: dualPiece, xDots: 9, yDots: dualDropY };
       }
       var dmPiece = null;
       if (kind === 'protein') {
@@ -2555,16 +2555,18 @@
         if (pFr && !p1.sleeping) fr1 = pFr;
       }
     }
-    // v303 + v306 + v323 + v325 (Ver.20th hardware 360cYW7iJ4s 0:10-0:14 & PatGOSQv1fg 0:25-0:29):
-    // When both pets eat, each Digimon exposes exactly 10 cols on left (-6..9 -> 0..9) and right
-    // (22..37 -> 22..31), leaving 12 center cols (10..21) for 12x16 Giant Meat (x=10, bone persists)
-    // or 10x16 Giant vertical capsule Protein pill (x=11), dropping from top edge (y=-9 -> -5 -> 0).
+    // v303 + v306 + v323 + v325 + v328:
+    // When both pets eat, each Digimon exposes 10 cols on left (-6..9 -> 0..9) and right
+    // (22..37 -> 22..31). Giant Meat (14x16 at x=9, bone persists) or Giant Protein pill
+    // (10x16 at x=11) drops from top edge (y=-9 -> -5 -> 0), then both pets take 4 bites
+    // (t=2..9: bite 1 keeps food intact, bites 2-4 shrink step-by-step; meat holds bone
+    // in idle0 on t=10 so pets never chomp the bare bone).
     // If only one pet could eat, that pet eats solo at x=8 with standard 8x8 food.
     if (eating) {
       var food = eatFoodSprite(eatAnim);
       var bothAte = !!(eatAnim.pets && eatAnim.pets.length >= 2);
       var eatFr1 = bothAte
-        ? ((eatAnim.t < 2) ? 'idle0' : ((eatAnim.t % 2 === 0) ? 'eat1' : 'eat0'))
+        ? ((eatAnim.t < 2 || eatAnim.t >= 10) ? 'idle0' : ((eatAnim.t % 2 === 0) ? 'eat1' : 'eat0'))
         : ((eatAnim.t === 0) ? 'idle0' : ((eatAnim.t % 2 === 1) ? 'eat1' : 'eat0'));
       if (bothAte) {
         if (typeof ctx !== 'undefined' && ctx && ctx.save && ctx.clip) {
@@ -7451,7 +7453,7 @@
         var maxT = 6;
         if (dm20Jp()) {
           if (eatAnim.pets && eatAnim.pets.length >= 2) {
-            maxT = (eatAnim.kind === 'protein') ? 8 : 9;
+            maxT = (eatAnim.kind === 'protein') ? 10 : 11;
           } else {
             maxT = 7;
           }
