@@ -166,7 +166,7 @@ console.log('4) build: one number everywhere');
 {
   const cache = (sw.match(/var CACHE = '([^']+)'/) || [])[1];
   const v = (html.match(/window\.__ASSET_V = '(\d+)'/) || [])[1];
-  eq(cache, 'digivice-v323', 'cache bumped to digivice-v323');
+  eq(cache, 'digivice-v324', 'cache bumped to digivice-v324');
   eq('digivice-v' + v, cache, 'image ?v= build == cache');
 }
 console.log('\n' + passed + ' passed, ' + failed + ' failed');

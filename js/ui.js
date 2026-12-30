@@ -2182,8 +2182,8 @@
       flip = false;
       // v180 + v311: 1997 & DM20 happy poses stay grounded (my = fy(0)); no 1-dot hop.
       if (poseFx.name === 'happy' && (poseFx.extra === 'flush' || poseFx.extra === 'heal' || poseFx.extra === 'train') && is1997Brick()) {
-        // v180: 沖水歡呼、治療成功、訓練結算：同一套 8 拍（4 次），
-        // 偶數拍 happy + sun97，奇數拍 idle0；拍子從 poseFx.started 算起。
+        // v180 + v320: 沖水歡呼、治療成功、訓練結算：同一套 8 拍（4 次），
+        // 偶數拍 (0,2,4,6) idle0，奇數拍 (1,3,5,7) happy + sun97；拍子從 poseFx.started 算起。
         fr = monFrame();
       }
     } else if (state.injured && v1) {
@@ -2281,7 +2281,7 @@
     var emoColOff = isDm20Play ? (-poopCols() * 8) : 0;
 
     if (nowPlay < poseFx.until) {
-      // 1997 & DM20 (yokfVCqYmFM 04:25-04:28): cross on even beats, squares on odd beats, EMO97_BEATS (8).
+      // 1997 & DM20 (yokfVCqYmFM 04:25-04:28, v320): squares on even beats (0,2,4,6), cross on odd beats (1,3,5,7), EMO97_BEATS (8).
       // Other devices keep the older 7-beat drawing (see drawTrainLoseBeats97).
       var hmFullPlay = v1 || isDm20Play;
       if (poseFx.name === 'heal_more' && poseBeat < (hmFullPlay ? EMO97_BEATS : 7)) {
@@ -2298,13 +2298,16 @@
         }
       }
     }
-    // v96 (1997) + v302 (DM20) + v320: sun = Ver.1 shape in DMC colours, top right. Training,
+    // v96 (1997) + v302 (DM20) + v320 + v324: sun = Ver.1 shape in DMC colours. Training,
     // heal and the after-flush cheer blink it at 2 Hz on the odd happy beats (1, 3, 5, 7).
+    // Real Ver.20th single-pet flush places the sun at top-left (0, 0) in front of the
+    // centered left-facing Digimon when the screen is clear (poopCols() === 0).
     if ((v1 || isDm20Play) && poseFx.name === 'happy' && nowPlay < poseFx.until) {
       // v320 (Ver.1 ap9wKbcLuOs / COLOR 7_RtnpxCDwc): sun on the odd happy beats (1, 3, 5, 7).
       if (poseBeat < EMO97_BEATS && (poseBeat % 2) === 1) {
         var sunCol = isDm20Play ? Math.max(0, FW - poopCols() * 8 - 8) : SUN97_COL;
-        if (poseFx.extra === 'train') blitGlyph97('sun97', sunCol, 0);
+        if (isDm20Play && poseFx.extra === 'flush' && poopCols() === 0) blitGlyph97('sun97', 0, 0);
+        else if (poseFx.extra === 'train') blitGlyph97('sun97', sunCol, 0);
         else if (poseFx.extra === 'heal' || poseFx.extra === 'flush') blitGlyph97('sun97', sunCol, 1);
       }
     }
@@ -2585,9 +2588,9 @@
       }
       return true;
     }
-    // v307 (Ver.20th Tag Training hardware l4e71eTssFE 01:02-01:06 & 01:26-01:30):
+    // v307 + v320 (Ver.20th Tag Training hardware l4e71eTssFE 01:02-01:06 & 01:26-01:30):
     // winner celebrates solo at center (x=8) with top-right sun97 for 8 beats
-    // (even beats: happy + sun97; odd beats: idle0), poop hidden until done.
+    // (even beats: idle0; odd beats: happy + sun97), poop hidden until done.
     if (poseActive && poseFx.soloMon) {
       var soloBeat = poseBeatNow();
       var soloOn = soloBeat < EMO97_BEATS && (soloBeat % 2) === 1;
@@ -6356,7 +6359,7 @@
         if (mode === 'send') {
           view = 'play';
           sel = -1;
-          playPose('happy', 1600, 'heal');
+          playPose('happy', 2000, 'heal');
           toast('COPY 送出完成！');
           return;
         }
@@ -6377,7 +6380,7 @@
           persist();
           view = 'play';
           sel = -1;
-          playPose('happy', 1600, 'heal');
+          playPose('happy', 2000, 'heal');
           var rName = (got && got.name) || rec.mon;
           toast('收到 COPYMON ' + ((saved && typeof saved.slot === 'number') ? (saved.slot + 1) : 1) + '：' + rName);
         } else {
@@ -6493,7 +6496,7 @@
         dm20CopyWait.pending = null;
         view = 'play';
         sel = -1;
-        playPose('happy', 1600, 'heal');
+        playPose('happy', 2000, 'heal');
       } else {
         view = 'play';
       }
@@ -7495,8 +7498,27 @@
               // v176: no happy + sun after flushing while asleep.
               // v179: an empty flush cleaned nothing, so no cheer either.
               if (!flushAnim.asleep && !state.sleeping && !flushAnim.empty) playPose('happy', FLUSH97_HAPPY_MS, 'flush');
+            } else if (typeof dm20Jp === 'function' && dm20Jp()) {
+              // v324: DM20 flush celebration matches Ver.20th hardware (8 beats / 4000ms with sun97).
+              // Empty flush, sleeping pets, and injured pets do not cheer (in dual mode, cheer
+              // only for awake healthy slots).
+              if (!flushAnim.empty) {
+                if (typeof dm20Both === 'function' && dm20Both() && window.Engine && window.Engine.dm20Pet) {
+                  var fp0 = window.Engine.dm20Pet(state, 0);
+                  var fp1 = window.Engine.dm20Pet(state, 1);
+                  var p0Can = !!(fp0 && !fp0.dead && !fp0.sleeping && !fp0.injured);
+                  var p1Can = !!(fp1 && !fp1.dead && !fp1.sleeping && !fp1.injured);
+                  if (p0Can || p1Can) {
+                    var flushSlots = (p0Can && p1Can) ? null : [p0Can ? 'happy' : null, p1Can ? 'happy' : null];
+                    playPose('happy', FLUSH97_HAPPY_MS, 'flush', null, flushSlots);
+                  }
+                } else if (!flushAnim.asleep && !state.sleeping && !state.injured) {
+                  playPose('happy', FLUSH97_HAPPY_MS, 'flush');
+                }
+              }
+            } else if (!flushAnim.asleep && !state.sleeping && !flushAnim.empty) {
+              playPose('happy', 2000);
             }
-            else playPose('happy', 2000);
           }
         }
       }
