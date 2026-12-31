@@ -65,13 +65,13 @@ console.log('1) Official 2 Hz clock and food-shrink phases (1997 source, shared)
     '1997 & DM20 watch drop on t=0 (idle0), alternate open (eat1) / close (eat0) across 3 bites, and hold idle0 at t>=7');
   ok(/else if \(is1997Brick\(\)\) \{[\s\S]{0,240}maxT = 8;/.test(src),
     '1997 feeding lasts 8 beats (t=0..7 = 4.0 s total matching Ver.1/2/3 hardware)');
-  ok(/if \(dm20Jp\(\)\) \{[\s\S]{0,260}maxT = 10;[\s\S]{0,260}maxT = \(eatAnim\.kind === 'protein'\) \? 3 : 5;/.test(src),
-    'DM20 feeding uses symmetric maxT=10 (dual), maxT=5 (single meat, 2 bites), and maxT=3 (single protein, 1 bite)');
-  ok(/if \(phase === 0\) dmPiece = 'pill';\s*else if \(phase === 1\) dmPiece = 'half_pill';/.test(src),
-    'DM20 single protein transitions pill (t=0) -> half_pill (t=1) -> null (t=2) with no small_pill');
-  ok(/if \(phase <= 3\) dualPiece = 'dual_meat';\s*else if \(phase <= 5\) dualPiece = 'dual_meat_1';\s*else if \(phase <= 7\) dualPiece = 'dual_meat_2';\s*else dualPiece = 'dual_meat_bone';/.test(src) &&
-    /if \(phase <= 3\) dualPiece = 'dual_pill';\s*else if \(phase <= 5\) dualPiece = 'dual_pill_1';\s*else if \(phase <= 7\) dualPiece = 'dual_pill_2';/.test(src),
-    'DM20 dual meat & protein hold each stage across both eat1 and eat0 of each bite');
+  ok(/if \(dm20Jp\(\)\) \{[\s\S]{0,320}maxT = 11;[\s\S]{0,320}maxT = 5;/.test(src),
+    'DM20 feeding uses symmetric maxT=11 (dual, 5.5s w/ y=0 ready beat) and maxT=5 (single meat & protein, 2.5s / 2 bites)');
+  ok(/if \(phase <= 1\) dmPiece = 'pill';\s*else if \(phase <= 3\) dmPiece = 'half_pill';/.test(src),
+    'DM20 single protein transitions pill (t=0..1) -> half_pill (t=2..3) -> null (t=4) with no small_pill');
+  ok(/if \(phase <= 4\) dualPiece = 'dual_meat';\s*else if \(phase <= 6\) dualPiece = 'dual_meat_1';\s*else if \(phase <= 8\) dualPiece = 'dual_meat_2';\s*else dualPiece = 'dual_meat_bone';/.test(src) &&
+    /if \(phase <= 4\) dualPiece = 'dual_pill';\s*else if \(phase <= 6\) dualPiece = 'dual_pill_1';\s*else if \(phase <= 8\) dualPiece = 'dual_pill_2';/.test(src),
+    'DM20 dual meat & protein include y=0 ready beat (t=2) and hold each stage across both eat1 and eat0 of each bite');
   ok(/\(bv === 2 \|\| bv === 4\) && glyph97\(piece \+ '_v2'\)/.test(src) &&
     /foodV2 = is1997Brick\(\) && \(backdropVersion\(\) === 2 \|\| backdropVersion\(\) === 4\)/.test(src),
     '1997 Ver.2 and Ver.4 both use _v2 drumstick meat and round tablet protein');
@@ -128,7 +128,7 @@ console.log('1) Official 2 Hz clock and food-shrink phases (1997 source, shared)
   // t=0 drop (y=0, idle0) + 3 bites at y=8; symmetric 4 stages:
   // meat -> half_meat -> small_meat -> empty_meat (stays t=6..7),
   // pill -> half_pill -> small_pill -> null (gone t=6..7).
-  // DM20 single-pet differs: meat is 5 beats (2 bites, t=0..4), protein is 3 beats (1 bite, t=0..2).
+  // DM20 single-pet differs: both meat & protein are 5 beats (2.5 s, 2 bites, t=0..4).
   function brickFood(kind, phase) {
     if (kind === 'protein') {
       if (phase <= 1) return 'pill';
