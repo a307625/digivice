@@ -254,43 +254,60 @@ console.log('5) Live runtime render audit across every screen & navigation flow'
   eq([UI._state().statusSub, UI._state().albumIdx, UI._state().albumCutin], ['album', 0, false],
     'B opens アルバム at index 0 in 16x16 sprite mode');
 
-  // Index 0 (dmgz_botamon) is NOT unlocked in st.dmgz.album -> B must NOT enter Cut-in, and NO black marquee box
-  const lockedOps = renderAndCheck(host, 'status album locked view', true);
-  ok(!lockedOps.some((o) => o[0] === 'rect' && o[1] === 16 * 4 && o[2] === 8 * 4 && o[3] === 16 * 4 && o[4] === 8 * 4),
-    'アルバム omits inverted black name marquee box');
-  UI.pressB(host);
-  eq(UI._state().albumCutin, false, 'B on locked monster in アルバム does not enter Cut-in');
+  // Add a second raised monster (dmgz_agumon) so we can test cycling ONLY raised monsters (skipping unraised)
+  st.dmgz.album.dmgz_agumon = true;
+  const raisedIds = UI.raisedAlbumList(st).map((m) => m.id);
+  eq(raisedIds.length, 2, 'raisedAlbumList contains only the 2 raised monsters');
+  ok(raisedIds.includes('dmgz_agumon') && raisedIds.includes('dmgz_godzilla_1954'),
+    'raisedAlbumList contains dmgz_agumon and dmgz_godzilla_1954 and skips all unraised');
 
-  // Advance via A to unlocked dmgz_godzilla_1954
-  const gzIdx = D.MONSTER_LIST.findIndex((m) => m.id === 'dmgz_godzilla_1954');
-  for (let step = 0; step < gzIdx; step++) UI.pressA(host);
-  eq([UI._state().albumIdx, UI._state().albumCutin], [gzIdx, false], 'A advances to dmgz_godzilla_1954 with cut-in off');
+  // Index 0 renders first raised monster + right black arrow, ZERO left-side index/total numbers, ZERO name marquee
   sprCalls.length = 0;
-  renderAndCheck(host, 'status album unlocked sprite', true);
-  ok(sprCalls.some((c) => c[0] === 'blit' && c[1] === 'dmgz_godzilla_1954' && c[3] === 8 * 4 && c[4] === 0),
-    'アルバム draws centered 16x16 sprite at (8, 0)');
+  const albOps = renderAndCheck(host, 'status album raised sprite + right arrow', true);
+  const albInkRects = albOps.filter((o) => o[0] === 'rect' && o[5] === '#1a1c16');
+  ok(albInkRects.length > 0 && albInkRects.every((o) => o[1] >= 25 * 4),
+    'アルバム draws right arrow at col >= 25 with zero left-side index/total numbers and zero ?');
+  ok(sprCalls.some((c) => c[0] === 'blit' && c[1] === raisedIds[0] && c[3] === 8 * 4 && c[4] === 0),
+    'アルバム draws centered 16x16 sprite of first raised monster at (8, 0)');
 
-  // B toggles 32x16 Cut-in on unlocked monster
+  // A cycles to second raised monster, then wraps directly back to first (never shows unraised)
+  UI.pressA(host);
+  eq([UI._state().albumIdx, UI._state().albumCutin], [1, false], 'A advances to 2nd raised monster');
+  sprCalls.length = 0;
+  renderAndCheck(host, 'status album 2nd raised sprite', true);
+  ok(sprCalls.some((c) => c[0] === 'blit' && c[1] === raisedIds[1] && c[3] === 8 * 4 && c[4] === 0),
+    'アルバム draws 2nd raised monster (' + raisedIds[1] + ')');
+
+  // B toggles 32x16 Cut-in on raised monster
   UI.pressB(host);
-  eq(UI._state().albumCutin, true, 'B on unlocked monster toggles albumCutin = true');
+  eq(UI._state().albumCutin, true, 'B on raised monster toggles albumCutin = true');
   sprCalls.length = 0;
   renderAndCheck(host, 'status album Cut-in view', false);
-  ok(sprCalls.some((c) => c[0] === 'cutin' && c[1] === 'dmgz_godzilla_1954'),
-    'アルバム Cut-in invokes DmgzSprites.blitCutin(dmgz_godzilla_1954)');
+  ok(sprCalls.some((c) => c[0] === 'cutin' && c[1] === raisedIds[1]),
+    'アルバム Cut-in invokes DmgzSprites.blitCutin(' + raisedIds[1] + ')');
 
   // B again toggles back to 16x16 sprite
   UI.pressB(host);
   eq(UI._state().albumCutin, false, 'second B press returns from Cut-in to 16x16 sprite');
 
-  // A while in Cut-in advances monster AND resets albumCutin to false
+  // A while in Cut-in wraps to 0 (first raised monster) AND resets albumCutin to false
   UI.pressB(host);
   eq(UI._state().albumCutin, true, 're-enter Cut-in before testing A reset');
   UI.pressA(host);
-  eq([UI._state().albumIdx, UI._state().albumCutin], [(gzIdx + 1) % D.MONSTER_LIST.length, false],
-    'A while in Cut-in advances monster and resets albumCutin = false');
+  eq([UI._state().albumIdx, UI._state().albumCutin], [0, false],
+    'A while in Cut-in wraps across raised monsters only and resets albumCutin = false');
+
+  // Edge case: empty album draws wash without '?' or crash, and B does not enter Cut-in
+  const savedAlbum = st.dmgz.album;
+  st.dmgz.album = {};
+  const emptyAlbOps = renderAndCheck(host, 'status album empty edge case', true);
+  eq(emptyAlbOps.filter((o) => o[0] === 'rect' && o[5] === '#1a1c16').length, 0,
+    'empty album draws zero ink pixels (no ? or numbers)');
+  UI.pressB(host);
+  eq(UI._state().albumCutin, false, 'B on empty album does not enter Cut-in');
+  st.dmgz.album = savedAlbum;
 
   // C from Cut-in resets albumCutin and returns to パラメーター / アルバム sub-menu
-  st.dmgz.album[D.MONSTER_LIST[UI._state().albumIdx].id] = true;
   UI.pressB(host);
   eq(UI._state().albumCutin, true, 'enter Cut-in before testing C exit');
   UI.pressC(host);

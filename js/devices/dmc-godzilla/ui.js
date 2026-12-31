@@ -1164,6 +1164,17 @@
   }
 
   // ---- Status Menu, Parameters (6 real-hardware pages), and Album ----
+  function raisedAlbumList(state) {
+    var Da = D();
+    var list = Da ? Da.MONSTER_LIST : [];
+    var alb = state && state.dmgz && state.dmgz.album;
+    var out = [];
+    for (var i = 0; i < list.length; i++) {
+      if (alb && alb[list[i].id]) out.push(list[i]);
+    }
+    return out;
+  }
+
   function drawStatus(host) {
     var s = host.state, Eng = E(), Da = D();
 
@@ -1177,27 +1188,20 @@
       return;
     }
 
-    // 2) Album View (real hardware: centered 16x16 sprite, no name marquee; B toggles 32x16 Cut-in)
+    // 2) Album View (Bandai manual pp.10-11: raised monsters only, centered 16x16 sprite + right arrow,
+    //    no index/total numbers, no unraised '?'; A=next raised, B=toggle 32x16 Cut-in, C=back to menu)
     if (statusSub === 'album') {
-      var list = Da ? Da.MONSTER_LIST : [];
-      var mon = list.length ? list[albumIdx % list.length] : null;
-      var unlocked = !!(mon && s.dmgz && s.dmgz.album && s.dmgz.album[mon.id]);
-      if (albumCutin && unlocked) {
+      var raised = raisedAlbumList(s);
+      var mon = raised.length ? raised[albumIdx % raised.length] : null;
+      if (albumCutin && mon) {
         clearGlass(host);
         drawCutin(host, mon.id, false);
         return;
       }
       fillMenuWash(host);
-      var curStr = (albumIdx + 1 < 10 ? '0' : '') + (albumIdx + 1);
-      var totStr = (list.length < 10 ? '0' : '') + list.length;
-      drawSmallText(host, curStr, 0, 1, INK);
-      host.ctx.fillStyle = INK;
-      host.ctx.fillRect(host.fx(0), host.fy(7), 7 * dotScale(host), dotScale(host));
-      drawSmallText(host, totStr, 0, 9, INK);
-      if (unlocked) {
+      if (mon) {
         drawMon(host, mon.id, 8, 0, (host.animTick() % 2) ? 'idle1' : 'idle0', false);
-      } else {
-        drawBits(host, LATIN['?'], 14, 5, INK);
+        drawBits(host, ARROW_RIGHT, 25, 5, INK);
       }
       return;
     }
@@ -2027,8 +2031,9 @@
       if (statusSub === 'menu') {
         statusPage = (statusPage + 1) % 2;
       } else if (statusSub === 'album') {
-        var len = D() ? D().MONSTER_LIST.length : 34;
-        albumIdx = (albumIdx + 1) % len;
+        var raisedA = raisedAlbumList(s);
+        if (raisedA.length > 0) albumIdx = (albumIdx + 1) % raisedA.length;
+        else albumIdx = 0;
         albumCutin = false;
       } else {
         statusPage = (statusPage + 1) % STATUS_PAGES.length;
@@ -2114,10 +2119,8 @@
           albumCutin = false;
         }
       } else if (statusSub === 'album') {
-        var aList = D() ? D().MONSTER_LIST : [];
-        var aMon = aList.length ? aList[albumIdx % aList.length] : null;
-        var aUnlocked = !!(aMon && s.dmgz && s.dmgz.album && s.dmgz.album[aMon.id]);
-        albumCutin = aUnlocked ? !albumCutin : false;
+        var raisedB = raisedAlbumList(s);
+        albumCutin = raisedB.length > 0 ? !albumCutin : false;
       } else {
         statusPage = (statusPage + 1) % STATUS_PAGES.length;
       }
@@ -2359,6 +2362,7 @@
     gCellBarColor: gCellBarColor,
     dotTextWidth: dotTextWidth,
     backdropFor: backdropFor,
+    raisedAlbumList: raisedAlbumList,
     openSettings: openSettings,
     draw: draw,
     pressA: pressA,
