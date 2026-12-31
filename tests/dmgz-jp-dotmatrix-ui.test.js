@@ -203,12 +203,12 @@ console.log('5) Live runtime render audit across every screen & navigation flow'
   host.setSel(0);
   UI.pressB(host);
   eq([host.view, UI._state().statusSub, UI._state().statusPage], ['status', 'menu', 0], 'STATUS opens パラメーター/アルバム sub-menu');
-  renderAndCheck(host, 'status sub-menu', true);
+  renderAndCheck(host, 'status sub-menu', false);
   UI.pressB(host);
   eq([UI._state().statusSub, UI._state().statusPage], ['params', 0], 'B on パラメーター enters params page 0 (age)');
   st.dmgz.gCells = 244; // Lv3: 4 yellow + 1 red
   for (let p = 0; p < UI.STATUS_PAGES.length; p++) {
-    const ops = renderAndCheck(host, 'status param ' + UI.STATUS_PAGES[p], true);
+    const ops = renderAndCheck(host, 'status param ' + UI.STATUS_PAGES[p], false);
     if (UI.STATUS_PAGES[p] === 'gcells') {
       const tickCols = ops.filter((o) => o[0] === 'rect' && o[2] === 9 * 4 && o[3] === 4 && o[4] === 4 && o[5] === '#1a1c16')
         .map((o) => o[1] / 4);
@@ -231,7 +231,7 @@ console.log('5) Live runtime render audit across every screen & navigation flow'
   eq(UI.STATUS_PAGES[UI._state().statusPage], 'gcells', 'page index 3 is gcells (before dp)');
   st.dmgz.gCells = 124;
   {
-    const opsLv2 = renderAndCheck(host, 'gcells Lv2 (124)', true);
+    const opsLv2 = renderAndCheck(host, 'gcells Lv2 (124)', false);
     const barOps = opsLv2.filter((o) => o[0] === 'rect' && o[2] === 12 * 4 && o[3] === 4 && o[4] === 8);
     eq(barOps.map((o) => o[5]), [
       UI.GCELL_COLORS.blue, UI.GCELL_COLORS.blue, UI.GCELL_COLORS.blue, UI.GCELL_COLORS.blue,
@@ -240,7 +240,7 @@ console.log('5) Live runtime render audit across every screen & navigation flow'
   }
   st.dmgz.gCells = 472;
   {
-    const opsLv4 = renderAndCheck(host, 'gcells Lv4 (472)', true);
+    const opsLv4 = renderAndCheck(host, 'gcells Lv4 (472)', false);
     const barOps = opsLv4.filter((o) => o[0] === 'rect' && o[2] === 12 * 4 && o[3] === 4 && o[4] === 8);
     eq(barOps.length, 14, 'Gサイボウ at 472 pts renders full 14 bars');
     ok(barOps.every((o) => o[5] === UI.GCELL_COLORS.red), 'Gサイボウ at 472 pts renders all 14 bars in Red');
@@ -263,7 +263,7 @@ console.log('5) Live runtime render audit across every screen & navigation flow'
 
   // Index 0 renders first raised monster + right black arrow, ZERO left-side index/total numbers, ZERO name marquee
   sprCalls.length = 0;
-  const albOps = renderAndCheck(host, 'status album raised sprite + right arrow', true);
+  const albOps = renderAndCheck(host, 'status album raised sprite + right arrow', false);
   const albInkRects = albOps.filter((o) => o[0] === 'rect' && o[5] === '#1a1c16');
   ok(albInkRects.length > 0 && albInkRects.every((o) => o[1] >= 25 * 4),
     'アルバム draws right arrow at col >= 25 with zero left-side index/total numbers and zero ?');
@@ -274,7 +274,7 @@ console.log('5) Live runtime render audit across every screen & navigation flow'
   UI.pressA(host);
   eq([UI._state().albumIdx, UI._state().albumCutin], [1, false], 'A advances to 2nd raised monster');
   sprCalls.length = 0;
-  renderAndCheck(host, 'status album 2nd raised sprite', true);
+  renderAndCheck(host, 'status album 2nd raised sprite', false);
   ok(sprCalls.some((c) => c[0] === 'blit' && c[1] === raisedIds[1] && c[3] === 8 * 4 && c[4] === 0),
     'アルバム draws 2nd raised monster (' + raisedIds[1] + ')');
 
@@ -297,10 +297,10 @@ console.log('5) Live runtime render audit across every screen & navigation flow'
   eq([UI._state().albumIdx, UI._state().albumCutin], [0, false],
     'A while in Cut-in wraps across raised monsters only and resets albumCutin = false');
 
-  // Edge case: empty album draws wash without '?' or crash, and B does not enter Cut-in
+  // Edge case: empty album draws no wash, without '?' or crash, and B does not enter Cut-in
   const savedAlbum = st.dmgz.album;
   st.dmgz.album = {};
-  const emptyAlbOps = renderAndCheck(host, 'status album empty edge case', true);
+  const emptyAlbOps = renderAndCheck(host, 'status album empty edge case', false);
   eq(emptyAlbOps.filter((o) => o[0] === 'rect' && o[5] === '#1a1c16').length, 0,
     'empty album draws zero ink pixels (no ? or numbers)');
   UI.pressB(host);
@@ -467,6 +467,33 @@ console.log('5) Live runtime render audit across every screen & navigation flow'
   const clearColors = new Set(clearOps.filter((o) => o[0] === 'rect').map((o) => o[5]));
   ok(clearColors.has('#38a8f8') && clearColors.has('#101418'), 'CLEAR banner draws blue/black borders and cyan CLEAR text');
   global.DmgzSprites = origSprites;
+}
+
+console.log('v345) Status screens: no white wash + real-device (Bandai manual) glyph bitmaps');
+
+{
+  const W = UI.WORD_ARTS;
+  eq(W['パラメーター'], [
+    '000010011100100000111000',
+    '010101000000100000101000',
+    '010110011101100110111011',
+    '010100000100110000101000',
+    '100010000100100000001000',
+    '100010011001000000010000'
+  ], 'パラメーター menu word uses the 6-row manual bitmap');
+  eq(W['アルバム'], [
+    '111110101000000010001000',
+    '000010101000010101001000',
+    '001100101000010100010000',
+    '001000101010010010010000',
+    '001001001010100010100010',
+    '010001001100100010111110'
+  ], 'アルバム menu word uses the 6-row manual bitmap (dakuten on the top row)');
+  const src = fs.readFileSync(path.join(ROOT, 'js/devices/dmc-godzilla/ui.js'), 'utf8');
+  ok(src.indexOf("drawDotText(host, 'パラメーター', 8, 1, INK)") >= 0, 'パラメーター drawn at col 8, row 1 (manual cols 8..31)');
+  ok(src.indexOf("drawDotText(host, 'アルバム', 8, 9, INK)") >= 0, 'アルバム drawn at col 8, row 9 (manual cols 8..31, rows 9..14)');
+  ok(/gcells: \{ x: 0, y: 0, rows: \[\s*'00000000000000000000000101000000'/.test(src), 'Gサイボウ label starts at row 0 with ボ dakuten on row 0');
+  ok(src.indexOf("'01011100110000010000110100001000'") >= 0, 'たいりょく label shifted 1 column right to match manual');
 }
 
 console.log('\nGodzilla JP dot-matrix UI test: ' + passed + ' passed, ' + failed + ' failed');
