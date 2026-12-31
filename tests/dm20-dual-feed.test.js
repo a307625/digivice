@@ -162,17 +162,29 @@ console.log('2) Runtime eatFoodSprite() 4-bite cadence (bite 1 intact, bites 2-4
       (name) => (name === 'small_pill_v2' || name === 'meat_v2' || name === 'half_meat_v2' || name === 'empty_meat_v2' || name === 'pill_v2' || name === 'half_pill_v2'));
   };
   const eat97 = make1997EatFood(1);
-  eq([0, 1, 2, 3, 4, 5, 6].map((t) => { const r = eat97({ on: true, t, kind: 'meat', refused: false }); return r ? [r.food, r.xDots, r.yDots] : null; }), [
+  eq([0, 1, 2, 3, 4, 5, 6, 7].map((t) => { const r = eat97({ on: true, t, kind: 'meat', refused: false }); return r ? [r.food, r.xDots, r.yDots] : null; }), [
     ['meat', 0, 0], ['meat', 0, 8], ['half_meat', 0, 8], ['half_meat', 0, 8],
-    ['empty_meat', 0, 8], ['empty_meat', 0, 8], ['empty_meat', 0, 8]
-  ], '1997 Ver.1 meat: far-left x=0, drop y=0 -> 8, bare bone remains at t=6');
-  eq([0, 1, 2, 3, 4, 5, 6].map((t) => { const r = eat97({ on: true, t, kind: 'protein', refused: false }); return r ? [r.food, r.xDots, r.yDots] : null; }), [
+    ['empty_meat', 0, 8], ['empty_meat', 0, 8], ['empty_meat', 0, 8], ['empty_meat', 0, 8]
+  ], '1997 Ver.1 meat: far-left x=0, drop y=0 -> 8, bare bone remains across t=6..7 (4.0 s total)');
+  eq([0, 1, 2, 3, 4, 5, 6, 7].map((t) => { const r = eat97({ on: true, t, kind: 'protein', refused: false }); return r ? [r.food, r.xDots, r.yDots] : null; }), [
     ['pill', 0, 0], ['pill', 0, 8], ['half_pill', 0, 8], ['half_pill', 0, 8],
-    ['small_pill', 0, 8], ['small_pill', 0, 8], null
-  ], '1997 Ver.1 protein: far-left x=0, drop y=0 -> 8, 3 stages -> gone at t=6');
-  const eat97v2 = make1997EatFood(2);
-  eq(eat97v2({ on: true, t: 4, kind: 'protein', refused: false }), { food: 'small_pill_v2', xDots: 0, yDots: 8 },
-    '1997 Ver.2 protein uses small_pill_v2 at t=4..5');
+    ['small_pill', 0, 8], ['small_pill', 0, 8], null, null
+  ], '1997 Ver.1 protein: far-left x=0, drop y=0 -> 8, 3 stages -> gone at t=6..7');
+  // Ver.2 & Ver.4 share _v2 drumstick meat + round scored tablet pill; Ver.1/3/5 share standard meat + capsule pill.
+  for (const ver of [2, 4]) {
+    const eatV2 = make1997EatFood(ver);
+    eq([0, 2, 4, 7].map((t) => eatV2({ on: true, t, kind: 'meat', refused: false }).food),
+      ['meat_v2', 'half_meat_v2', 'empty_meat_v2', 'empty_meat_v2'],
+      '1997 Ver.' + ver + ' meat uses _v2 drumstick sprites through t=7');
+    eq([0, 2, 4, 6, 7].map((t) => { const r = eatV2({ on: true, t, kind: 'protein', refused: false }); return r ? r.food : null; }),
+      ['pill_v2', 'half_pill_v2', 'small_pill_v2', null, null],
+      '1997 Ver.' + ver + ' protein uses _v2 round tablet sprites -> gone at t=6..7');
+  }
+  for (const ver of [3, 5]) {
+    const eatStd = make1997EatFood(ver);
+    eq(eatStd({ on: true, t: 0, kind: 'meat', refused: false }).food, 'meat', '1997 Ver.' + ver + ' meat uses standard bone-in meat');
+    eq(eatStd({ on: true, t: 4, kind: 'protein', refused: false }).food, 'small_pill', '1997 Ver.' + ver + ' protein uses standard capsule remnant');
+  }
   ok(!!Items.ITEMS.small_pill && Items.ITEMS.small_pill.w === 8 && Items.ITEMS.small_pill.h === 8,
     'VpetItems.ITEMS.small_pill 8x8 remnant sprite exists');
 }

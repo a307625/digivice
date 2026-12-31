@@ -61,8 +61,17 @@ console.log('1) Official 2 Hz clock and food-shrink phases (1997 source, shared)
   ok(/phase <= 1\) piece = 'pill'/.test(src) && /phase <= 3\) piece = 'half_pill'/.test(src) &&
     /phase <= 5\) piece = 'small_pill'/.test(src),
     '1997 vitamin drops at t=0, shrinks pill -> half_pill -> small_pill, then gone on t=6');
-  ok(/brickThreeBite\(\)\) \{\s*return eatAnim\.t === 0 \? 'idle0' : \(\(eatAnim\.t % 2 === 1\) \? 'eat1' : 'eat0'\);/.test(src),
-    '1997 & DM20 watch drop on t=0 (idle0), then alternate open (eat1) / close (eat0) across 3 bites');
+  ok(/brickThreeBite\(\)\) \{\s*return \(eatAnim\.t === 0 \|\| eatAnim\.t >= 7\) \? 'idle0' : \(\(eatAnim\.t % 2 === 1\) \? 'eat1' : 'eat0'\);/.test(src),
+    '1997 & DM20 watch drop on t=0 (idle0), alternate open (eat1) / close (eat0) across 3 bites, and hold idle0 at t>=7');
+  ok(/else if \(is1997Brick\(\)\) \{[\s\S]{0,240}maxT = 8;/.test(src),
+    '1997 feeding lasts 8 beats (t=0..7 = 4.0 s total matching Ver.1/2/3 hardware)');
+  ok(/\(bv === 2 \|\| bv === 4\) && glyph97\(piece \+ '_v2'\)/.test(src) &&
+    /foodV2 = is1997Brick\(\) && \(backdropVersion\(\) === 2 \|\| backdropVersion\(\) === 4\)/.test(src),
+    '1997 Ver.2 and Ver.4 both use _v2 drumstick meat and round tablet protein');
+  ok(/eatAnim\.on && is1997Brick\(\)\) \{[\s\S]{0,240}mx = fx\(10\);\s*flip = false;/.test(src),
+    '1997 eating Digimon stands closely beside x=0 food at x=10 facing left');
+  ok(/small_pill_v2:[\s\S]{0,240}'01110000', '14561000', '15561000', '01110000'/.test(src),
+    '1997 Ver.2/4 small_pill_v2 remnant sits flush in bottom-left cols 0..4');
   ok(/if \(brickThreeBite\(\)\) lastAnimAt/.test(src), 'brick holds bite 1 for a full half-second');
   ok(/fam === 'dm1997' \|\| fam === 'dm20'/.test(src), '20th brick (Coredramon) uses the same three bites');
   ok(/function eatFoodSprite/.test(src), 'shared eatFoodSprite helper exists');
@@ -74,7 +83,7 @@ console.log('1) Official 2 Hz clock and food-shrink phases (1997 source, shared)
   ok(/playPose\('happy', 2000\)/.test(src), 'happy pose held 2.0 s when not returning to food');
   ok(/poseFx\.name === 'refuse'/.test(src) && /animTick\(\) % 2/.test(src), 'refuse head-shake flips on the 2 Hz clock');
   ok(/poseFx\.name === 'angry'[\s\S]{0,500}'angry' : 'idle0'/.test(src), 'angry alternates with the walk frame');
-  ok(/fam === 'dm1997'/.test(src) && /one Z over the head/.test(src), '1997 sleep draws a Z over the head');
+  ok(/fam === 'dm1997'/.test(src) && /sleepZ97_b[\s\S]{0,40}sleepZ97_a/.test(src), '1997 sleep draws alternating 2 Hz sleep Z sprites over the head');
   ok(/\(animTick\(\) % 2\) \? 'hurt' : 'sick'/.test(src), 'injury alternates hurt and sick, not the standing walk');
   ok(/version === 1\) mode = 'highlow'/.test(src), 'Ver.1 training is the high/low shadow');
   ok(/version === 3\) mode = 'mash'/.test(src), 'Ver.3 training is the mash meter');
@@ -106,7 +115,8 @@ console.log('1) Official 2 Hz clock and food-shrink phases (1997 source, shared)
   eq(eatFood('protein', 4).food, 'half_pill', 'protein 4: half-pill held');
   eq(eatFood('protein', 5).food, 'half_pill', 'protein 5: third bite on the half-pill');
 
-  // 1997 and DM20 single-pet: t=0 drop (y=0, idle0) + 3 bites at y=8; meat keeps bone at t=6, protein vanishes at t=6.
+  // 1997 (8 beats t=0..7 = 4.0 s) and DM20 single-pet (7 beats t=0..6):
+  // t=0 drop (y=0, idle0) + 3 bites at y=8; meat keeps bone at t=6..7, protein vanishes at t=6..7.
   function brickFood(kind, phase) {
     if (kind === 'protein') {
       if (phase <= 1) return 'pill';
@@ -118,6 +128,12 @@ console.log('1) Official 2 Hz clock and food-shrink phases (1997 source, shared)
     if (phase <= 3) return 'half_meat';
     return 'empty_meat';
   }
+  function brickMouth(t) {
+    return (t === 0 || t >= 7) ? 'idle0' : ((t % 2 === 1) ? 'eat1' : 'eat0');
+  }
+  eq([0, 1, 2, 3, 4, 5, 6, 7].map(brickMouth).join(','),
+    'idle0,eat1,eat0,eat1,eat0,eat1,eat0,idle0',
+    '1997 8-beat mouth sequence has strictly 3 open-mouth bites and holds idle0 on beat 7');
   eq(brickFood('meat', 0), 'meat', '1997 drop-in t=0: whole drumstick at y=0');
   eq(brickFood('meat', 1), 'meat', '1997 bite 1 open: whole drumstick at y=8');
   eq(brickFood('meat', 2), 'half_meat', '1997 bite 1 close: half drumstick');
@@ -125,6 +141,7 @@ console.log('1) Official 2 Hz clock and food-shrink phases (1997 source, shared)
   eq(brickFood('meat', 4), 'empty_meat', '1997 bite 2 close: bare bone');
   eq(brickFood('meat', 5), 'empty_meat', '1997 bite 3 open: bare bone');
   eq(brickFood('meat', 6), 'empty_meat', '1997 bite 3 close: bare bone remains on screen');
+  eq(brickFood('meat', 7), 'empty_meat', '1997 final hold beat t=7: bare bone stays through 4.0 s finish');
   eq(brickFood('protein', 0), 'pill', '1997 vitamin drop-in t=0: whole pill at y=0');
   eq(brickFood('protein', 1), 'pill', '1997 vitamin bite 1 open: whole pill at y=8');
   eq(brickFood('protein', 2), 'half_pill', '1997 vitamin bite 1 close: half pill');
@@ -132,6 +149,7 @@ console.log('1) Official 2 Hz clock and food-shrink phases (1997 source, shared)
   eq(brickFood('protein', 4), 'small_pill', '1997 vitamin bite 2 close: 3rd-stage small remnant');
   eq(brickFood('protein', 5), 'small_pill', '1997 vitamin bite 3 open: 3rd-stage small remnant');
   eq(brickFood('protein', 6), null, '1997 vitamin bite 3 close: pill gone');
+  eq(brickFood('protein', 7), null, '1997 vitamin final hold beat t=7: stays clear through 4.0 s finish');
 }
 
 console.log('2) 1997 / DM20 sprites: eat cells and the identical-eat0/eat1 remap');

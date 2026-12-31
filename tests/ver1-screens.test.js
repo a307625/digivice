@@ -149,8 +149,8 @@ console.log('8) feed / lights menus and eating layout');
   ok(/drawKanaMenu\(\['おん', 'おふ'\], lightSel\)/.test(ui), 'lights menu → おん / おふ');
   ok(/if \(is1997Brick\(\)\) \{\s*lightSel = state\.lights === false \? 1 : 0;\s*view = 'lightMenu';/.test(ui), '1997 B on the lamp opens the menu at the current state');
   ok(/window\.Engine\.setLights\(state, lightSel === 0\);/.test(ui), 'B sets the lamp from the menu');
-  ok(/if \(is1997Brick\(\)\) \{[\s\S]{0,120}return \{ food: piece, xDots: 0, yDots: \(phase === 0\) \? 0 : 8 \};/.test(ui), 'food drops at far-left x=0 (y=0 -> 8)');
-  ok(/eatAnim\.on && is1997Brick\(\)\) \{[\s\S]{0,160}mx = fx\(16\);\s*flip = false;/.test(ui), 'Digimon on the right (x=16), facing left toward the food');
+  ok(/if \(is1997Brick\(\)\) \{[\s\S]{0,200}return \{ food: piece, xDots: 0, yDots: \(phase === 0\) \? 0 : 8 \};/.test(ui), 'food drops at far-left x=0 (y=0 -> 8)');
+  ok(/eatAnim\.on && is1997Brick\(\)\) \{[\s\S]{0,240}mx = fx\(10\);\s*flip = false;/.test(ui), 'Digimon closely beside food at x=10, facing left toward the food');
 }
 
 console.log('9) Ver.1 training: frame-by-frame layout vs the manual + real-device frames (v88)');

@@ -1046,10 +1046,13 @@
       else if (phase <= 3) piece = 'half_meat';
       else piece = 'empty_meat';
       if (!piece) return null;
-      // v329 (Ver.1 Qluw_WRVEU4 & 2memh_5LieY): food drops at far-left x=0 (y=0 -> 8),
-      // Digimon stands on the right (x=16, cols 16..31) facing left; DM20 keeps food at x=24.
+      // v329 + v330 (Ver.1 ap9wKbcLuOs, Ver.2 l1qiXQWgyPs, Ver.3 Qluw_WRVEU4, nhoko 16-i.html):
+      // food drops at far-left x=0 (y=0 -> 8), Digimon stands closely beside it at x=10 (facing left);
+      // Ver.2 & Ver.4 share drumstick meat (_v2) and round scored tablet protein (_v2);
+      // Ver.1, Ver.3 & Ver.5 use standard bone-in meat and capsule protein. DM20 keeps food at x=24.
       if (is1997Brick()) {
-        if (backdropVersion() === 2 && glyph97(piece + '_v2')) piece = piece + '_v2';
+        var bv = backdropVersion();
+        if ((bv === 2 || bv === 4) && glyph97(piece + '_v2')) piece = piece + '_v2';
         return { food: piece, xDots: 0, yDots: (phase === 0) ? 0 : 8 };
       }
       return { food: piece, xDots: 24, yDots: (phase === 0) ? 0 : 8 };
@@ -1120,10 +1123,11 @@
       poseFx = { name: null, until: 0, extra: null };
     }
     if (eatAnim.on && !eatAnim.refused) {
-      // v329 (1997 & DM20): phase 0 watches food drop from top (idle0), then 3 bites:
-      // odd (1, 3, 5) = open (eat1), even (2, 4, 6) = close (eat0).
+      // v329 + v330 (1997 & DM20): phase 0 watches food drop from top (idle0), then 3 bites:
+      // odd (1, 3, 5) = open (eat1), even (2, 4, 6) = close (eat0); 1997 holds beat 7 in idle0
+      // (8 beats = 4.0 s total matching Ver.1/2/3 hardware, never opening a 4th bite).
       if ((typeof dm20Jp === 'function' && dm20Jp()) || brickThreeBite()) {
-        return eatAnim.t === 0 ? 'idle0' : ((eatAnim.t % 2 === 1) ? 'eat1' : 'eat0');
+        return (eatAnim.t === 0 || eatAnim.t >= 7) ? 'idle0' : ((eatAnim.t % 2 === 1) ? 'eat1' : 'eat0');
       }
       return (eatAnim.t % 2) ? 'eat1' : 'eat0';
     }
@@ -2155,9 +2159,9 @@
       mx = fx(Math.floor((FW - monW) / 2));
       flip = false;
     } else if (eatAnim.on && is1997Brick()) {
-      // v329 (Ver.1 Qluw_WRVEU4 & 2memh_5LieY): food at far left (x=0, cols 0..7),
-      // Digimon on the right (x=16, cols 16..31) facing left.
-      mx = fx(16);
+      // v329 + v330 (Ver.1 ap9wKbcLuOs / Ver.2 l1qiXQWgyPs / Ver.3 Qluw_WRVEU4):
+      // food at far left (x=0, cols 0..7), Digimon closely beside it at x=10 (cols 10..25) facing left.
+      mx = fx(10);
       flip = false;
     } else if (eatAnim.on) {
       // Official DM20 (hu5ibonk64E 02:43 & FrbezXl-u-g 11:43): Digimon at x=8 facing right toward food at x=24.
@@ -3245,10 +3249,11 @@
   function drawFoodMenu() {
     lcdBg();
     if ((is1997Brick() || dm20Jp()) && kanaApi()) { drawKanaMenu(['エサ', 'プロテイン'], foodSel); return; }
+    var foodV2 = is1997Brick() && (backdropVersion() === 2 || backdropVersion() === 4);
     blitItem(foodSel === 0 ? 'triangle' : 'empty_triangle', fx(1), fy(2), ITEM);
-    blitItem((is1997Brick() && backdropVersion() === 2 && glyph97('meat_v2')) ? 'meat_v2' : 'meat', fx(10), fy(0), ITEM);   // v33: 8-row icons on rows 0-7 / 8-15
+    blitItem((foodV2 && glyph97('meat_v2')) ? 'meat_v2' : 'meat', fx(10), fy(0), ITEM);   // v33: 8-row icons on rows 0-7 / 8-15
     blitItem(foodSel === 1 ? 'triangle' : 'empty_triangle', fx(1), fy(10), ITEM);
-    blitItem((is1997Brick() && backdropVersion() === 2 && glyph97('pill_v2')) ? 'pill_v2' : 'pill', fx(10), fy(8), ITEM);
+    blitItem((foodV2 && glyph97('pill_v2')) ? 'pill_v2' : 'pill', fx(10), fy(8), ITEM);
   }
 
   function is1997Brick() {
@@ -4456,7 +4461,7 @@
     empty_meat_v2: { w: 8, h: 8, pal: ['#00000000', '#7b716bff', '#cec6bdff'], frames: { idle0: ['00000000', '01100000', '01210000', '00121000', '00012100', '00001211', '00000121', '00000110'] }, src: 'dmc-color-v2-529' },
     pill_v2: { w: 8, h: 8, pal: ['#00000000', '#736d42ff', '#efe7bdff', '#e6db9cff', '#ded273ff', '#ceba52ff', '#a5964aff'], frames: { idle0: ['00111100', '01123310', '12313441', '13341441', '11444111', '15111161', '01555610', '00111100'] }, src: 'dmc-color-v2-530' },
     half_pill_v2: { w: 8, h: 8, pal: ['#00000000', '#736d42ff', '#efe7bdff', '#e6db9cff', '#ded273ff', '#ceba52ff', '#a5964aff'], frames: { idle0: ['00000000', '01100000', '12310000', '13341000', '11444100', '15111110', '01555610', '00111100'] }, src: 'dmc-color-v2-531' },
-    small_pill_v2: { w: 8, h: 8, pal: ['#00000000', '#736d42ff', '#efe7bdff', '#e6db9cff', '#ded273ff', '#ceba52ff', '#a5964aff'], frames: { idle0: ['00000000', '00000000', '00000000', '00000000', '00111000', '01456100', '01556100', '00111000'] }, src: 'dmc-color-v2-532-remnant-v329' },
+    small_pill_v2: { w: 8, h: 8, pal: ['#00000000', '#736d42ff', '#efe7bdff', '#e6db9cff', '#ded273ff', '#ceba52ff', '#a5964aff'], frames: { idle0: ['00000000', '00000000', '00000000', '00000000', '01110000', '14561000', '15561000', '01110000'] }, src: 'dmc-color-v2-532-remnant-v330' },
     train_v2: { w: 8, h: 16, pal: ['#00000000', '#000000ff', '#a50019ff', '#c50429ff', '#8c0019ff', '#e60429ff', '#d6556bff', '#f79aadff'], frames: { idle0: ['00001000', '00223320', '04235532', '04236772', '04235672', '04235562', '04235572', '04235562', '04235562', '04235532', '04235532', '04235532', '04235532', '04223322', '00422240', '00000000'] }, src: 'dmc-color-v2-568' },
     train_v2_broken: { w: 8, h: 16, pal: ['#00000000', '#000000ff', '#a50019ff', '#c50429ff', '#8c0019ff', '#e60429ff', '#d6556bff', '#f79aadff'], frames: { idle0: ['00001000', '00223320', '04235532', '04236772', '04235672', '04235562', '04235572', '00205062', '00000000', '00000000', '00000000', '00000000', '00000000', '00000000', '00000000', '00000000'] }, src: 'dmc-color-v2-569' },
     train_v3: { w: 8, h: 16, pal: ['#00000000', '#312810ff', '#a57d3aff', '#8c6121ff', '#735519ff'], frames: { idle0: ['11111111', '12331231', '14441441', '11111111', '12123331', '14144441', '11111111', '12331231', '14441441', '11111111', '12123331', '14144441', '11111111', '12331231', '14441441', '11111111'] }, src: 'dmc-color-v3-598' },
@@ -7458,7 +7463,9 @@
             maxT = 7;
           }
         } else if (is1997Brick()) {
-          maxT = 7;
+          // v330 (Ver.1 ap9wKbcLuOs / Ver.2 l1qiXQWgyPs / Ver.3 Qluw_WRVEU4):
+          // 8 beats (t=0..7, 4.0 s total): drop -> 3 bites -> final hold beat (bone stays / pill clear).
+          maxT = 8;
         }
         if (eatAnim.t >= maxT) {
           var wantFoodMenu = !!eatAnim.returnToFood;
