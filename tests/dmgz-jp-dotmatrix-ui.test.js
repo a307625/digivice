@@ -41,7 +41,8 @@ console.log('1) Static checks: zero fillText / monospace / dark web panels / str
   eq(UI.STATUS_PAGES, ['age', 'hunger', 'strength', 'gcells', 'dp', 'win'],
     'パラメーター has exact 6 real-hardware pages in order (gcells before dp, no name/bg)');
   eq(UI.GCELL_METER_TICKS, [0, 10, 20, 30], 'Gサイボウ top ticks sit at both corners and above the 5th / 10th bar ([0, 10, 20, 30])');
-  eq(UI.SETTINGS_ITEMS, ['ハイケイ', 'アカルサ', 'オンリョウ'], 'Settings menu exposes ハイケイ / アカルサ / オンリョウ');
+  eq(UI.SETTINGS_ITEMS, ['ハイケイ', 'アカルサ', 'オンリョウ', 'デンゲン'], 'Settings menu exposes 4 items (page 1: ハイケイ/アカルサ/オンリョウ, page 2: デンゲン)');
+  eq(UI.SETTINGS_HOLD_MS, 2000, 'Long-press C threshold is ~2 seconds (2000 ms)');
 }
 
 console.log('2) Isolation: Green Monster Meat is exclusive to Godzilla; shared ITEMS.meat untouched');
@@ -305,16 +306,31 @@ console.log('5) Live runtime render audit across every screen & navigation flow'
   eq([host.view, UI._state().settingsSub, UI._state().settingsSel], ['settings', 'menu', 0],
     'Settings opens at menu item 0 (ハイケイ)');
   renderAndCheck(host, 'settings menu (ハイケイ/アカルサ)', true);
+  // Page 1 shows all 3 rows simultaneously (y = 0, 5.5, 11 -> pixel rows 0, 22, 44)
+  const menuP1Ops = renderAndCheck(host, 'settings menu page 1 (3 rows)', true);
+  ok(menuP1Ops.some((o) => o[0] === 'rect' && o[2] === 0 && o[5] === '#1a1c16'), 'Settings page 1 draws row 1 (ハイケイ) at y=0');
+  ok(menuP1Ops.some((o) => o[0] === 'rect' && o[2] === 22 && o[5] === '#1a1c16'), 'Settings page 1 draws row 2 (アカルサ) at y=22');
+  ok(menuP1Ops.some((o) => o[0] === 'rect' && o[2] === 44 && o[5] === '#1a1c16'), 'Settings page 1 draws row 3 (オンリョウ) at y=44');
+
+  // ハイケイ sub-view: transparent background + right arrow only (no wash, no text on left)
   UI.pressB(host);
   eq(UI._state().settingsSub, 'bg', 'B opens ハイケイ sub-view');
-  renderAndCheck(host, 'settings ハイケイ sub-view', true);
+  const bgOps = renderAndCheck(host, 'settings ハイケイ sub-view (no wash, no text)', false);
+  const bgInkRects = bgOps.filter((o) => o[0] === 'rect' && o[5] === '#1a1c16');
+  ok(bgInkRects.length > 0 && bgInkRects.every((o) => o[1] >= 25 * 4), 'ハイケイ sub-view draws only right arrow (col >= 25), zero text');
   eq(st.dmgz.activeBg, 'gcell', 'initial activeBg is gcell');
   UI.pressA(host);
   eq(st.dmgz.activeBg, 'dmgz_bg_logo', 'A in ハイケイ cycles to dmgz_bg_logo');
   UI.pressB(host);
-  eq(st.dmgz.activeBg, 'dmgz_bg_70th', 'B in ハイケイ cycles to dmgz_bg_70th');
+  eq(UI._state().settingsSub, 'menu', 'B in ハイケイ confirms selection and returns to Settings menu');
+  eq(st.dmgz.activeBg, 'dmgz_bg_logo', 'confirmed activeBg persists');
+  // Re-enter, preview next, cancel with C restores previous bg
+  UI.pressB(host);
+  UI.pressA(host);
+  eq(st.dmgz.activeBg, 'dmgz_bg_70th', 'A cycles preview to dmgz_bg_70th');
   UI.pressC(host);
   eq(UI._state().settingsSub, 'menu', 'C returns from ハイケイ to Settings menu');
+  eq(st.dmgz.activeBg, 'dmgz_bg_logo', 'C cancels preview and restores previous activeBg');
 
   UI.pressA(host); // sel -> 1 (アカルサ)
   UI.pressB(host);
@@ -328,17 +344,36 @@ console.log('5) Live runtime render audit across every screen & navigation flow'
   UI.pressC(host);
 
   UI.pressA(host); // sel -> 2 (オンリョウ)
-  renderAndCheck(host, 'settings menu (アカルサ/オンリョウ)', true);
+  renderAndCheck(host, 'settings menu page 1 (cursor on オンリョウ)', true);
   UI.pressB(host);
   eq(UI._state().settingsSub, 'sound', 'B opens オンリョウ sub-view');
-  eq(host.isSoundOn(), false, 'sound initially off');
+  eq(UI._state().soundLv, 2, 'soundLv defaults to 2 (大)');
+  renderAndCheck(host, 'settings オンリョウ sub-view (大)', true);
+  UI.pressA(host);
+  eq(UI._state().soundLv, 1, 'A cycles オンリョウ 2 (大) -> 1 (中)');
+  eq(host.isSoundOn(), true, 'soundLv 1 (中) keeps host sound on');
+  renderAndCheck(host, 'settings オンリョウ sub-view (中)', true);
+  UI.pressA(host);
+  eq(UI._state().soundLv, 0, 'A cycles オンリョウ 1 (中) -> 0 (オフ)');
+  eq(host.isSoundOn(), false, 'soundLv 0 (オフ) turns host sound off');
+  renderAndCheck(host, 'settings オンリョウ sub-view (オフ)', true);
+  UI.pressA(host);
+  eq(UI._state().soundLv, 2, 'A cycles オンリョウ 0 (オフ) -> 2 (大)');
+  eq(host.isSoundOn(), true, 'soundLv 2 (大) turns host sound on');
   UI.pressB(host);
-  eq(host.isSoundOn(), true, 'B in オンリョウ toggles sound on');
-  renderAndCheck(host, 'settings オンリョウ sub-view', true);
-  UI.pressC(host);
-  eq(UI._state().settingsSub, 'menu', 'C returns from オンリョウ to Settings menu');
-  UI.pressC(host);
-  eq(host.view, 'play', 'C from Settings menu returns to play');
+  eq(UI._state().settingsSub, 'menu', 'B confirms オンリョウ and returns to Settings menu');
+
+  // Page 2: デンゲン (sel -> 3), B blanks LCD after saving, any key wakes back to play
+  UI.pressA(host);
+  eq(UI._state().settingsSel, 3, 'A advances to settingsSel 3 (Page 2: デンゲン)');
+  renderAndCheck(host, 'settings menu page 2 (デンゲン)', true);
+  UI.pressB(host);
+  eq(UI._state().poweredOff, true, 'B on デンゲン sets poweredOff = true');
+  const offOps = renderAndCheck(host, 'powered off black LCD', false);
+  ok(offOps.some((o) => o[0] === 'rect' && o[3] === 128 && o[4] === 64 && o[5] === '#000000'), 'poweredOff fills LCD solid black');
+  UI.pressA(host);
+  eq(UI._state().poweredOff, false, 'any key (A) wakes from poweredOff');
+  eq(host.view, 'play', 'waking from poweredOff returns to play');
   host.setSoundOn(false);
 
   // Food menu & Green Monster Meat feeding animation

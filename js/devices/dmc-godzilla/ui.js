@@ -39,7 +39,8 @@
 
   var SELECTABLE = ['STATUS', 'FEED', 'TRAIN', 'BATTLE', 'FLUSH', 'LIGHT', 'MEDIC'];
   var STATUS_PAGES = ['age', 'hunger', 'strength', 'gcells', 'dp', 'win'];
-  var SETTINGS_ITEMS = ['ハイケイ', 'アカルサ', 'オンリョウ'];
+  var SETTINGS_ITEMS = ['ハイケイ', 'アカルサ', 'オンリョウ', 'デンゲン'];
+  var SETTINGS_HOLD_MS = 2000;
   // Raised 1x1 bumps on row 9 above the top border (row 10): left corner, directly above the
   // 5th bar (col 10) and the 10th bar (col 20), and the right corner. Measured on the real
   // Lv3 close-up (iB6qfXZjFYc ~05:44) and the manual p.11 full-blue illustration.
@@ -64,6 +65,70 @@
     '001100',
     '001000'
   ];
+
+  var ARROW_RIGHT_SM = [
+    '00100',
+    '00110',
+    '11111',
+    '00110',
+    '00100'
+  ];
+
+  // Compact 5-row katakana bitmaps so Settings page 1 displays all 3 rows simultaneously (G3.png)
+  var SETTINGS_ROW_ARTS = {
+    'ハイケイ': [
+      '01010000010001000000010',
+      '01010000100011111000100',
+      '10001001100000100001100',
+      '10001010100000100010100',
+      '10001000100001000000100'
+    ],
+    'アカルサ': [
+      '11111000100001010001010',
+      '00001011111001010011111',
+      '00110000101001010001010',
+      '00100001001001011000010',
+      '01000010010010010000100'
+    ],
+    'オンリョウ': [
+      '001001000010010000000100',
+      '111100101010010111101111',
+      '011000001010010000101001',
+      '101000010000010111100001',
+      '011001100000100111100110'
+    ]
+  };
+
+  // Real-hardware オンリョウ 3-level speaker icon (2=大, 1=中, 0=オフ with diagonal slash per G3.png)
+  var SOUND_ICONS = {
+    2: [
+      '000100010',
+      '001101001',
+      '111100101',
+      '111100101',
+      '111100101',
+      '001101001',
+      '000100010'
+    ],
+    1: [
+      '000100000',
+      '001100000',
+      '111101000',
+      '111100100',
+      '111101000',
+      '001100000',
+      '000100000'
+    ],
+    0: [
+      '100010000',
+      '010110000',
+      '011110000',
+      '011110000',
+      '011111000',
+      '000110100',
+      '000010010'
+    ]
+  };
 
   // Exact real-hardware Japanese menu & status word bitmaps (32x16 dot grid)
   var WORD_ARTS = {
@@ -485,8 +550,11 @@
   var albumIdx = 0;       // 0..33
   var albumCutin = false; // true while B toggled 32x16 Cut-in inside アルバム
   var settingsSub = 'menu'; // 'menu' | 'bg' | 'bright' | 'sound'
-  var settingsSel = 0;      // 0=ハイケイ, 1=アカルサ, 2=オンリョウ
+  var settingsSel = 0;      // 0=ハイケイ, 1=アカルサ, 2=オンリョウ, 3=デンゲン
   var brightnessLv = 5;     // 1..5
+  var soundLv = 2;          // 2=大 (default), 1=中, 0=オフ
+  var poweredOff = false;   // true after デンゲン B (LCD black until any key)
+  var bgBeforeEdit = null;
   var foodSel = 0;        // 0 = エサ, 1 = プロテイン
   var lightSel = 0;       // 0 = おん, 1 = おふ, 2 = コールド
   var questSel = 0;       // 0..9 (ステージ 1..9, F)
@@ -1210,7 +1278,7 @@
       if (!canOpenSettingsFromPlay(lastHost)) return;
       if (suppressClick) ignoreNextCClickUntil = nowMs() + 500;
       openSettings(lastHost);
-    }, 600);
+    }, SETTINGS_HOLD_MS);
   }
 
   function bindLongPressC() {
@@ -1238,29 +1306,31 @@
   }
 
   function drawSettings(host) {
-    var s = host.state;
     var ctx = host.ctx;
     var d = dotScale(host);
-    fillMenuWash(host);
 
-    if (settingsSub === 'menu') {
-      var start = settingsSel === 2 ? 1 : 0;
-      for (var i = 0; i < 2; i++) {
-        var idx = start + i;
-        var y = i === 0 ? 1 : 9;
-        if (idx === settingsSel) drawBits(host, ARROW_RIGHT, 0, y, INK);
-        drawDotText(host, SETTINGS_ITEMS[idx], 7, y, INK);
-      }
+    // ハイケイ sub-screen: shows the COLOR background directly + right black arrow, zero text (G3.png)
+    if (settingsSub === 'bg') {
+      clearGlass(host);
+      drawBits(host, ARROW_RIGHT, 25, 5, INK);
       return;
     }
 
-    if (settingsSub === 'bg') {
-      drawDotText(host, 'ハイケイ', 1, 1, INK);
-      drawBits(host, ARROW_RIGHT, 0, 9, INK);
-      var bgKey = s.dmgz && s.dmgz.activeBg;
-      if (bgKey === 'dmgz_bg_logo') drawDotText(host, 'ロゴ', 7, 9, INK);
-      else if (bgKey === 'dmgz_bg_70th') drawDotText(host, '70TH', 7, 9, INK);
-      else drawBits(host, WORD_ARTS['Gサイボウ_MENU'], 7, 9, INK);
+    fillMenuWash(host);
+
+    if (settingsSub === 'menu') {
+      // Page 1 (sel 0..2): 3 rows simultaneously (ハイケイ / アカルサ / オンリョウ)
+      if (settingsSel < 3) {
+        var ys = [0, 5.5, 11];
+        for (var i = 0; i < 3; i++) {
+          if (i === settingsSel) drawBits(host, ARROW_RIGHT_SM, 0, ys[i], INK);
+          drawBits(host, SETTINGS_ROW_ARTS[SETTINGS_ITEMS[i]], 6, ys[i], INK);
+        }
+      } else {
+        // Page 2 (sel 3): デンゲン
+        drawBits(host, ARROW_RIGHT, 0, 1, INK);
+        drawDotText(host, 'デンゲン', 7, 1, INK);
+      }
       return;
     }
 
@@ -1278,11 +1348,10 @@
       return;
     }
 
-    // settingsSub === 'sound'
+    // settingsSub === 'sound': オンリョウ header + 3-level speaker icon (2=大, 1=中, 0=オフ), no text
     drawDotText(host, 'オンリョウ', 1, 1, INK);
-    drawBits(host, ARROW_RIGHT, 0, 9, INK);
-    var sndOn = !!(host.isSoundOn && host.isSoundOn());
-    drawDotText(host, sndOn ? 'オン' : 'オフ', 7, 9, INK);
+    var icon = SOUND_ICONS[soundLv] || SOUND_ICONS[2];
+    drawBits(host, icon, 12, 9, INK);
   }
 
   // ---- Food Menu (real hardware: エサ / プロテイン) ----
@@ -1888,6 +1957,11 @@
     lastHost = host;
     lastActiveAt = nowMs();
     bindLongPressC();
+    if (poweredOff && host.ctx) {
+      host.ctx.fillStyle = '#000000';
+      host.ctx.fillRect(0, 0, host.LCD_W, host.LCD_H);
+      return;
+    }
     var v = host.view || 'play';
     if (v === 'evo') drawEvo(host);
     else if (v === 'dying') drawDying(host);
@@ -1907,10 +1981,21 @@
   }
 
   // ---- Input Handlers (A / B / C / Chords) ----
+  function wakeFromPowerOff(host) {
+    poweredOff = false;
+    settingsSub = 'menu';
+    settingsSel = 0;
+    if (host.setSel) host.setSel(-1);
+    if (host.setView) host.setView('play');
+    beep(host, 1200, 45);
+    return true;
+  }
+
   function pressA(host) {
     var s = host.state, v = host.view || 'play', Eng = E();
     cancelCHold();
     if (!s) return true;
+    if (poweredOff) return wakeFromPowerOff(host);
     if (v === 'evo' || v === 'dying') return true;
     if (v === 'train' && train.on) return handleTrainPress(host, 'A');
     if (v === 'battle' && battle.on) return handleBattlePress(host, 'A');
@@ -1932,7 +2017,9 @@
       } else if (settingsSub === 'bright') {
         brightnessLv = (brightnessLv % 5) + 1;
       } else if (settingsSub === 'sound') {
-        if (host.setSoundOn && host.isSoundOn) host.setSoundOn(!host.isSoundOn());
+        // 2 (大) -> 1 (中) -> 0 (オフ) -> 2 (大)
+        soundLv = (soundLv + 2) % 3;
+        if (host.setSoundOn) host.setSoundOn(soundLv > 0);
       }
       return true;
     }
@@ -1966,6 +2053,7 @@
     var s = host.state, v = host.view || 'play', Eng = E();
     cancelCHold();
     if (!s) return true;
+    if (poweredOff) return wakeFromPowerOff(host);
     if (v === 'evo' || v === 'dying') return true;
     if (v === 'train' && train.on) return handleTrainPress(host, 'B');
     if (v === 'battle' && battle.on) return handleBattlePress(host, 'B');
@@ -1989,14 +2077,29 @@
     }
     if (v === 'settings') {
       if (settingsSub === 'menu') {
-        settingsSub = settingsSel === 0 ? 'bg' : (settingsSel === 1 ? 'bright' : 'sound');
+        if (settingsSel === 0) {
+          bgBeforeEdit = (s.dmgz && s.dmgz.activeBg) || 'gcell';
+          settingsSub = 'bg';
+        } else if (settingsSel === 1) {
+          settingsSub = 'bright';
+        } else if (settingsSel === 2) {
+          settingsSub = 'sound';
+        } else {
+          // デンゲン: save then blank LCD until any key wakes it (PWA substitute for hardware power-off)
+          host.persist();
+          poweredOff = true;
+          settingsSub = 'menu';
+          settingsSel = 0;
+        }
       } else if (settingsSub === 'bg') {
-        if (Eng) Eng.cycleActiveBg(s);
+        bgBeforeEdit = null;
         host.persist();
+        settingsSub = 'menu';
       } else if (settingsSub === 'bright') {
         brightnessLv = (brightnessLv % 5) + 1;
       } else if (settingsSub === 'sound') {
-        if (host.setSoundOn && host.isSoundOn) host.setSoundOn(!host.isSoundOn());
+        if (host.setSoundOn) host.setSoundOn(soundLv > 0);
+        settingsSub = 'menu';
       }
       return true;
     }
@@ -2098,6 +2201,7 @@
     }
     ignoreNextCClickUntil = 0;
     if (!s) return true;
+    if (poweredOff) return wakeFromPowerOff(host);
     if (v === 'evo' || v === 'dying') return true;
     if (v === 'train' && train.on) return handleTrainPress(host, 'C');
     if (v === 'battle' && battle.on) return true;
@@ -2114,6 +2218,10 @@
     }
     if (v === 'settings') {
       if (settingsSub !== 'menu') {
+        if (settingsSub === 'bg' && bgBeforeEdit !== null && s.dmgz) {
+          s.dmgz.activeBg = bgBeforeEdit;
+          bgBeforeEdit = null;
+        }
         settingsSub = 'menu';
         return true;
       }
@@ -2192,6 +2300,9 @@
     settingsSub = 'menu';
     settingsSel = 0;
     brightnessLv = 5;
+    soundLv = 2;
+    poweredOff = false;
+    bgBeforeEdit = null;
     foodSel = 0;
     lightSel = 0;
     questSel = 0;
@@ -2235,6 +2346,8 @@
     SELECTABLE: SELECTABLE,
     STATUS_PAGES: STATUS_PAGES,
     SETTINGS_ITEMS: SETTINGS_ITEMS,
+    SETTINGS_HOLD_MS: SETTINGS_HOLD_MS,
+    SOUND_ICONS: SOUND_ICONS,
     GCELL_METER_TICKS: GCELL_METER_TICKS,
     GCELL_COLORS: GCELL_COLORS,
     GREEN_MEAT_PAL: GREEN_MEAT_PAL,
@@ -2268,6 +2381,8 @@
         settingsSub: settingsSub,
         settingsSel: settingsSel,
         brightnessLv: brightnessLv,
+        soundLv: soundLv,
+        poweredOff: poweredOff,
         foodSel: foodSel,
         lightSel: lightSel,
         questSel: questSel,
