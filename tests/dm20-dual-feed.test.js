@@ -157,18 +157,20 @@ console.log('2) Runtime eatFoodSprite() cadence: DM20 dual (maxT=10, same stage 
     ['pill', 24, 0], ['half_pill', 24, 8], null
   ], 'DM20 single protein (3 beats t=0..2): drop pill y=0 -> half_pill y=8 on t=1 -> null on t=2 (no small_pill)');
 
-  // 1997 Ver.1-5 feeding: drop y=0 -> y=8 at far-left x=0, meat keeps bone at t=6, protein 3 stages -> gone at t=6
+  // 1997 Ver.1-5 feeding (8 beats t=0..7 = 4.0 s): drop y=0 -> y=8 at far-left x=0;
+  // symmetric 4-stage progression: meat -> half_meat -> small_meat -> empty_meat (stays t=6..7);
+  // protein: pill -> half_pill -> small_pill -> null (gone t=6..7).
   const make1997EatFood = (ver) => {
     const fn = new Function('eatAnim', 'dm20Jp', 'brickThreeBite', 'is1997Brick', 'backdropVersion', 'glyph97',
       fnCode + '\nreturn eatFoodSprite;');
     return fn({ on: false, t: 0, kind: 'meat', refused: false }, () => false, () => true, () => true, () => ver,
-      (name) => (name === 'small_pill_v2' || name === 'meat_v2' || name === 'half_meat_v2' || name === 'empty_meat_v2' || name === 'pill_v2' || name === 'half_pill_v2'));
+      (name) => (name === 'small_pill_v2' || name === 'meat_v2' || name === 'half_meat_v2' || name === 'small_meat_v2' || name === 'empty_meat_v2' || name === 'pill_v2' || name === 'half_pill_v2'));
   };
   const eat97 = make1997EatFood(1);
   eq([0, 1, 2, 3, 4, 5, 6, 7].map((t) => { const r = eat97({ on: true, t, kind: 'meat', refused: false }); return r ? [r.food, r.xDots, r.yDots] : null; }), [
     ['meat', 0, 0], ['meat', 0, 8], ['half_meat', 0, 8], ['half_meat', 0, 8],
-    ['empty_meat', 0, 8], ['empty_meat', 0, 8], ['empty_meat', 0, 8], ['empty_meat', 0, 8]
-  ], '1997 Ver.1 meat: far-left x=0, drop y=0 -> 8, bare bone remains across t=6..7 (4.0 s total)');
+    ['small_meat', 0, 8], ['small_meat', 0, 8], ['empty_meat', 0, 8], ['empty_meat', 0, 8]
+  ], '1997 Ver.1 meat: far-left x=0, 4 stages (meat -> half_meat -> small_meat -> empty_meat at t=6..7)');
   eq([0, 1, 2, 3, 4, 5, 6, 7].map((t) => { const r = eat97({ on: true, t, kind: 'protein', refused: false }); return r ? [r.food, r.xDots, r.yDots] : null; }), [
     ['pill', 0, 0], ['pill', 0, 8], ['half_pill', 0, 8], ['half_pill', 0, 8],
     ['small_pill', 0, 8], ['small_pill', 0, 8], null, null
@@ -176,9 +178,9 @@ console.log('2) Runtime eatFoodSprite() cadence: DM20 dual (maxT=10, same stage 
   // Ver.2 & Ver.4 share _v2 drumstick meat + round scored tablet pill; Ver.1/3/5 share standard meat + capsule pill.
   for (const ver of [2, 4]) {
     const eatV2 = make1997EatFood(ver);
-    eq([0, 2, 4, 7].map((t) => eatV2({ on: true, t, kind: 'meat', refused: false }).food),
-      ['meat_v2', 'half_meat_v2', 'empty_meat_v2', 'empty_meat_v2'],
-      '1997 Ver.' + ver + ' meat uses _v2 drumstick sprites through t=7');
+    eq([0, 1, 2, 3, 4, 5, 6, 7].map((t) => eatV2({ on: true, t, kind: 'meat', refused: false }).food),
+      ['meat_v2', 'meat_v2', 'half_meat_v2', 'half_meat_v2', 'small_meat_v2', 'small_meat_v2', 'empty_meat_v2', 'empty_meat_v2'],
+      '1997 Ver.' + ver + ' meat uses all 4 _v2 drumstick stages through t=7');
     eq([0, 2, 4, 6, 7].map((t) => { const r = eatV2({ on: true, t, kind: 'protein', refused: false }); return r ? r.food : null; }),
       ['pill_v2', 'half_pill_v2', 'small_pill_v2', null, null],
       '1997 Ver.' + ver + ' protein uses _v2 round tablet sprites -> gone at t=6..7');
@@ -186,7 +188,28 @@ console.log('2) Runtime eatFoodSprite() cadence: DM20 dual (maxT=10, same stage 
   for (const ver of [3, 5]) {
     const eatStd = make1997EatFood(ver);
     eq(eatStd({ on: true, t: 0, kind: 'meat', refused: false }).food, 'meat', '1997 Ver.' + ver + ' meat uses standard bone-in meat');
+    eq(eatStd({ on: true, t: 4, kind: 'meat', refused: false }).food, 'small_meat', '1997 Ver.' + ver + ' meat uses standard small_meat at t=4..5');
     eq(eatStd({ on: true, t: 4, kind: 'protein', refused: false }).food, 'small_pill', '1997 Ver.' + ver + ' protein uses standard capsule remnant');
+  }
+  ok(!!Items.ITEMS.small_meat && Items.ITEMS.small_meat.w === 8 && Items.ITEMS.small_meat.h === 8,
+    'VpetItems.ITEMS.small_meat 8x8 remnant sprite exists');
+  {
+    const smCounts = ['meat', 'half_meat', 'small_meat', 'empty_meat'].map((k) => countInk(Items.ITEMS[k]));
+    ok(smCounts[0] > smCounts[1] && smCounts[1] > smCounts[2] && smCounts[2] > smCounts[3],
+      '1997 Ver.1/3/5 meat shrinks strictly across 4 stages (' + smCounts.join(' > ') + ')');
+    const isSub = (a, b) => a.frames.idle0.every((row, r) => [...row].every((ch, c) => ch === '0' || b.frames.idle0[r][c] !== '0'));
+    ok(isSub(Items.ITEMS.empty_meat, Items.ITEMS.small_meat) && isSub(Items.ITEMS.small_meat, Items.ITEMS.half_meat),
+      '1997 Ver.1/3/5 small_meat silhouette lies strictly between empty_meat and half_meat');
+    const gStart = uiSrc.indexOf('var GLYPHS97 = {');
+    const gEnd = uiSrc.indexOf('function registerGlyphs97()');
+    const g97 = (new Function(uiSrc.slice(gStart, gEnd) + '\nreturn GLYPHS97;'))();
+    const v2Counts = ['meat_v2', 'half_meat_v2', 'small_meat_v2', 'empty_meat_v2'].map((k) => countInk(g97[k]));
+    ok(v2Counts[0] > v2Counts[1] && v2Counts[1] > v2Counts[2] && v2Counts[2] > v2Counts[3],
+      '1997 Ver.2/4 drumstick shrinks strictly across 4 stages (' + v2Counts.join(' > ') + ')');
+    ok(isSub(g97.empty_meat_v2, g97.small_meat_v2) && isSub(g97.small_meat_v2, g97.half_meat_v2),
+      '1997 Ver.2/4 small_meat_v2 silhouette lies strictly between empty_meat_v2 and half_meat_v2');
+    ok(g97.small_meat_v2.frames.idle0.every((r) => r.length === 8 && [...r].every((ch) => parseInt(ch, 36) < g97.small_meat_v2.pal.length)),
+      '1997 Ver.2/4 small_meat_v2 has valid 8x8 palette indices');
   }
   ok(!!Items.ITEMS.small_pill && Items.ITEMS.small_pill.w === 8 && Items.ITEMS.small_pill.h === 8,
     'VpetItems.ITEMS.small_pill 8x8 remnant sprite exists');

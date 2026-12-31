@@ -1046,12 +1046,16 @@
         else if (phase <= 5) piece = 'small_pill';
       } else if (phase <= 1) piece = 'meat';
       else if (phase <= 3) piece = 'half_meat';
+      else if (phase <= 5) piece = 'small_meat';
       else piece = 'empty_meat';
       if (!piece) return null;
-      // v329 + v330 (Ver.1 ap9wKbcLuOs, Ver.2 l1qiXQWgyPs, Ver.3 Qluw_WRVEU4, nhoko 16-i.html):
+      // v329 + v330 + v332 (Ver.1 ap9wKbcLuOs, Ver.2 l1qiXQWgyPs, Ver.3 Qluw_WRVEU4, nhoko 16-i.html):
       // food drops at far-left x=0 (y=0 -> 8), Digimon stands closely beside it at x=10 (facing left);
+      // 4-stage symmetric progression across 8 beats (t=0..7):
+      //   meat:    t=0..1 meat -> t=2..3 half_meat -> t=4..5 small_meat -> t=6..7 empty_meat
+      //   protein: t=0..1 pill -> t=2..3 half_pill -> t=4..5 small_pill -> t=6..7 null
       // Ver.2 & Ver.4 share drumstick meat (_v2) and round scored tablet protein (_v2);
-      // Ver.1, Ver.3 & Ver.5 use standard bone-in meat and capsule protein. DM20 keeps food at x=24.
+      // Ver.1, Ver.3 & Ver.5 use standard bone-in meat and capsule protein.
       if (is1997Brick()) {
         var bv = backdropVersion();
         if ((bv === 2 || bv === 4) && glyph97(piece + '_v2')) piece = piece + '_v2';
@@ -4460,6 +4464,7 @@
     skull97_v2_light: { w: 8, h: 8, pal: ['#00000000', '#cecaefff', '#c5c2deff', '#7b7dc5ff', '#9492c5ff', '#9c9eb5ff', '#f7f7ffff', '#525573ff'], frames: { idle0: ['00000000', '01022304', '02566134', '05611113', '02771773', '04111143', '00133330', '00400040'] }, src: 'dmc-color-v2-544' },
     meat_v2: { w: 8, h: 8, pal: ['#00000000', '#b54908ff', '#944510ff', '#bd5510ff', '#e69a6bff', '#ad4d10ff', '#733910ff', '#cec6bdff', '#7b716bff'], frames: { idle0: ['01110000', '12341000', '25334100', '62533500', '06254200', '00666788', '00000878', '00000880'] }, src: 'dmc-color-v2-526' },
     half_meat_v2: { w: 8, h: 8, pal: ['#00000000', '#b54908ff', '#e69a6bff', '#944510ff', '#ad4d10ff', '#bd5510ff', '#733910ff', '#cec6bdff', '#7b716bff'], frames: { idle0: ['01000000', '12100000', '34510000', '63455400', '06342300', '00666788', '00000878', '00000880'] }, src: 'dmc-color-v2-527' },
+    small_meat_v2: { w: 8, h: 8, pal: ['#00000000', '#b54908ff', '#e69a6bff', '#944510ff', '#ad4d10ff', '#bd5510ff', '#733910ff', '#cec6bdff', '#7b716bff'], frames: { idle0: ['00000000', '08800000', '08780000', '01578000', '06347800', '00666788', '00000878', '00000880'] }, src: 'dmc-color-v2-528-remnant-v332' },
     empty_meat_v2: { w: 8, h: 8, pal: ['#00000000', '#7b716bff', '#cec6bdff'], frames: { idle0: ['00000000', '01100000', '01210000', '00121000', '00012100', '00001211', '00000121', '00000110'] }, src: 'dmc-color-v2-529' },
     pill_v2: { w: 8, h: 8, pal: ['#00000000', '#736d42ff', '#efe7bdff', '#e6db9cff', '#ded273ff', '#ceba52ff', '#a5964aff'], frames: { idle0: ['00111100', '01123310', '12313441', '13341441', '11444111', '15111161', '01555610', '00111100'] }, src: 'dmc-color-v2-530' },
     half_pill_v2: { w: 8, h: 8, pal: ['#00000000', '#736d42ff', '#efe7bdff', '#e6db9cff', '#ded273ff', '#ceba52ff', '#a5964aff'], frames: { idle0: ['00000000', '01100000', '12310000', '13341000', '11444100', '15111110', '01555610', '00111100'] }, src: 'dmc-color-v2-531' },

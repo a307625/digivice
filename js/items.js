@@ -201,6 +201,21 @@
         '0044444400'
       ] }
     };
+    ITEMS.small_meat = {
+      w: 8, h: 8,
+      pal: ITEMS.meat.pal,
+      frames: { idle0: [
+        '11000000',
+        '12100000',
+        '01210000',
+        '03421000',
+        '08672100',
+        '00861210',
+        '00000121',
+        '00000011'
+      ] },
+      src: 'dmc-v1-528-remnant-v332'
+    };
     ITEMS.small_pill = {
       w: 8, h: 8,
       pal: ITEMS.half_pill.pal,
