@@ -40,7 +40,7 @@ console.log('1) Static checks: zero fillText / monospace / dark web panels / str
   ok(!/function drawNameMarquee\b/.test(src), 'drawNameMarquee removed from Status/Album per JP real hardware');
   eq(UI.STATUS_PAGES, ['age', 'hunger', 'strength', 'gcells', 'dp', 'win'],
     'パラメーター has exact 6 real-hardware pages in order (gcells before dp, no name/bg)');
-  eq(UI.GCELL_METER_TICKS, [0, 11, 21, 30], 'Gサイボウ top ticks align every 5 bars ([0, 11, 21, 30])');
+  eq(UI.GCELL_METER_TICKS, [0, 10, 20, 30], 'Gサイボウ top ticks sit at both corners and above the 5th / 10th bar ([0, 10, 20, 30])');
   eq(UI.SETTINGS_ITEMS, ['ハイケイ', 'アカルサ', 'オンリョウ'], 'Settings menu exposes ハイケイ / アカルサ / オンリョウ');
 }
 
@@ -78,26 +78,44 @@ console.log('4) Gサイボウ 4-stage rolling 14-bar meter math & color boundari
   const R = UI.GCELL_COLORS.red;
   const rep = (c, n) => Array(n).fill(c);
 
-  // Lv1 (0..111): 0..13 Blue bars (8 pts/bar)
-  eq(UI.gCellMeterSlots(0), { tier: 1, count: 0, bars: [] }, '0 G-Cells -> Lv1, 0 bars');
-  eq(UI.gCellMeterSlots(8), { tier: 1, count: 1, bars: rep(B, 1) }, '8 G-Cells -> Lv1, 1 Blue');
-  eq(UI.gCellMeterSlots(104), { tier: 1, count: 13, bars: rep(B, 13) }, '104 G-Cells -> Lv1, 13 Blue');
-  eq(UI.gCellMeterSlots(111), { tier: 1, count: 13, bars: rep(B, 13) }, '111 G-Cells -> Lv1, 13 Blue');
-
-  // Lv2 (112..231): Left 4 fixed Blue + Right 0..9 Yellow (12 pts/bar)
-  eq(UI.gCellMeterSlots(112), { tier: 2, count: 4, bars: rep(B, 4) }, '112 G-Cells -> Lv2, 4 Blue + 0 Yellow');
-  eq(UI.gCellMeterSlots(124), { tier: 2, count: 5, bars: rep(B, 4).concat(rep(Y, 1)) }, '124 G-Cells -> Lv2, 4 Blue + 1 Yellow');
-  eq(UI.gCellMeterSlots(220), { tier: 2, count: 13, bars: rep(B, 4).concat(rep(Y, 9)) }, '220 G-Cells -> Lv2, 4 Blue + 9 Yellow');
-
-  // Lv3 (232..351): Left 4 fixed Yellow + Right 0..9 Red (12 pts/bar)
-  eq(UI.gCellMeterSlots(232), { tier: 3, count: 4, bars: rep(Y, 4) }, '232 G-Cells -> Lv3, 4 Yellow + 0 Red');
-  eq(UI.gCellMeterSlots(244), { tier: 3, count: 5, bars: rep(Y, 4).concat(rep(R, 1)) }, '244 G-Cells -> Lv3, 4 Yellow + 1 Red');
-  eq(UI.gCellMeterSlots(340), { tier: 3, count: 13, bars: rep(Y, 4).concat(rep(R, 9)) }, '340 G-Cells -> Lv3, 4 Yellow + 9 Red');
-
-  // Lv4 (352..472): Left 4 fixed Red + Right 0..10 Red (12 pts/bar; 14 full at 472)
-  eq(UI.gCellMeterSlots(352), { tier: 4, count: 4, bars: rep(R, 4) }, '352 G-Cells -> Lv4, 4 Red + 0 Red');
-  eq(UI.gCellMeterSlots(364), { tier: 4, count: 5, bars: rep(R, 5) }, '364 G-Cells -> Lv4, 4 Red + 1 Red');
-  eq(UI.gCellMeterSlots(472), { tier: 4, count: 14, bars: rep(R, 14) }, '472 G-Cells (MAX) -> Lv4, 14 Red');
+  // Boundary rule (Bandai manual p.11 満タン -> メーターの続き): at 112 / 232 / 352 the meter shows the
+  // previous level FULL (14 bars). It stays full until the first cell of the next level is earned
+  // (+12 pts), then the continuation starts at 4 carried bars + 1. `tier` (level for backgrounds /
+  // evolution, same as data.gCellsTier) still switches exactly at 112 / 232 / 352.
+  const cases = [
+    [0, 1, 1, []],
+    [8, 1, 1, rep(B, 1)],
+    [104, 1, 1, rep(B, 13)],
+    [111, 1, 1, rep(B, 13)],
+    [112, 2, 1, rep(B, 14)],                       // Lv1 満タン: 14 Blue
+    [124, 2, 2, rep(B, 4).concat(rep(Y, 1))],      // continuation starts: 4 Blue + 1 Yellow
+    [231, 2, 2, rep(B, 4).concat(rep(Y, 9))],
+    [232, 3, 2, rep(B, 4).concat(rep(Y, 10))],     // Lv2 満タン: 4 Blue + 10 Yellow
+    [244, 3, 3, rep(Y, 4).concat(rep(R, 1))],      // continuation: 4 Yellow + 1 Red
+    [351, 3, 3, rep(Y, 4).concat(rep(R, 9))],
+    [352, 4, 3, rep(Y, 4).concat(rep(R, 10))],     // Lv3 満タン: 4 Yellow + 10 Red
+    [364, 4, 4, rep(R, 5)],                        // continuation: 4 Red + 1 Red
+    [471, 4, 4, rep(R, 13)],
+    [472, 4, 4, rep(R, 14)]                        // MAX: 14 Red
+  ];
+  for (const [pts, tier, page, bars] of cases) {
+    eq(UI.gCellMeterSlots(pts), { tier, page, count: bars.length, bars },
+      pts + ' G-Cells -> tier ' + tier + ', meter page ' + page + ', ' + bars.length + ' bars');
+    eq(UI.gCellMeterSlots(pts).tier, D.gCellsTier(pts), pts + ' G-Cells meter tier matches data.gCellsTier (level logic unchanged)');
+  }
+  // Real Lv3 close-up (iB6qfXZjFYc ~05:44) shows 4 Yellow + 8 Red
+  eq(UI.gCellMeterSlots(330).bars, rep(Y, 4).concat(rep(R, 8)), '330 G-Cells reproduces real Lv3 frame (4 Yellow + 8 Red)');
+  // nhoko 黄の９ = 4 Blue + 9 Yellow
+  eq(UI.gCellMeterSlots(220).bars, rep(B, 4).concat(rep(Y, 9)), '220 G-Cells reproduces nhoko 黄の９ (4 Blue + 9 Yellow)');
+  // Meter never shrinks while G-Cells rise
+  let prevTotal = -1, monotonic = true;
+  for (let p = 0; p <= 472; p++) {
+    const sl = UI.gCellMeterSlots(p);
+    const total = sl.page === 1 ? sl.count : 14 + (sl.page - 2) * 10 + (sl.count - 4);
+    if (total < prevTotal) monotonic = false;
+    prevTotal = total;
+  }
+  ok(monotonic, 'G-Cell meter fill never goes backwards across 0..472');
   eq(UI.gCellMeterBars(472), 14, 'gCellMeterBars(472) === 14');
 }
 
@@ -193,7 +211,10 @@ console.log('5) Live runtime render audit across every screen & navigation flow'
     if (UI.STATUS_PAGES[p] === 'gcells') {
       const tickCols = ops.filter((o) => o[0] === 'rect' && o[2] === 9 * 4 && o[3] === 4 && o[4] === 4 && o[5] === '#1a1c16')
         .map((o) => o[1] / 4);
-      eq(tickCols, [0, 11, 21, 30], 'Gサイボウ draws every-5-bars ticks at cols [0, 11, 21, 30] on row 9');
+      eq(tickCols, [0, 10, 20, 30], 'Gサイボウ draws raised ticks at cols [0, 10, 20, 30] on row 9');
+      const barCols = ops.filter((o) => o[0] === 'rect' && o[2] === 12 * 4 && o[3] === 4 && o[4] === 8).map((o) => o[1] / 4);
+      ok(barCols[4] === 10, 'middle tick col 10 sits directly above the 5th bar');
+      ok(tickCols.every((c) => c === 0 || c === 30 || c === 2 + 4 * 2 || c === 2 + 9 * 2), 'middle ticks align with bar 5 (col 10) and bar 10 (col 20)');
       const barOps = ops.filter((o) => o[0] === 'rect' && o[2] === 12 * 4 && o[3] === 4 && o[4] === 8);
       eq(barOps.map((o) => o[5]), [
         UI.GCELL_COLORS.yellow, UI.GCELL_COLORS.yellow, UI.GCELL_COLORS.yellow, UI.GCELL_COLORS.yellow,

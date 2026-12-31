@@ -40,7 +40,10 @@
   var SELECTABLE = ['STATUS', 'FEED', 'TRAIN', 'BATTLE', 'FLUSH', 'LIGHT', 'MEDIC'];
   var STATUS_PAGES = ['age', 'hunger', 'strength', 'gcells', 'dp', 'win'];
   var SETTINGS_ITEMS = ['ハイケイ', 'アカルサ', 'オンリョウ'];
-  var GCELL_METER_TICKS = [0, 11, 21, 30];
+  // Raised 1x1 bumps on row 9 above the top border (row 10): left corner, directly above the
+  // 5th bar (col 10) and the 10th bar (col 20), and the right corner. Measured on the real
+  // Lv3 close-up (iB6qfXZjFYc ~05:44) and the manual p.11 full-blue illustration.
+  var GCELL_METER_TICKS = [0, 10, 20, 30];
   var GCELL_COLORS = {
     blue: '#2488f8',
     yellow: '#e8c418',
@@ -1044,36 +1047,38 @@
     }
   }
 
-  // Real-hardware 4-stage rolling 14-bar G-Cell meter (44 continuous cells across 4 tiers):
-  //   Lv1 (  0..111): 0..13 Blue bars (8 pts per bar)
-  //   Lv2 (112..231): Left 4 fixed Blue + Right 0..9 Yellow bars (12 pts per bar)
-  //   Lv3 (232..351): Left 4 fixed Yellow + Right 0..9 Red bars (12 pts per bar)
-  //   Lv4 (352..472): Left 4 fixed Red + Right 0..10 Red bars (12 pts per bar; 14 full at 472)
+  // Real-hardware rolling 14-bar G-Cell meter (Bandai manual p.11 + nhoko + Humulos):
+  //   Page 1 (  0..123): floor(pts / 8) Blue bars, capped at 14 (8 pts per bar).
+  //   Page 2 (124..243): 4 Blue + floor((pts - 112) / 12) Yellow (12 pts per bar, 1..10).
+  //   Page 3 (244..363): 4 Yellow + floor((pts - 232) / 12) Red (1..10).
+  //   Page 4 (364..472): 4 Red + floor((pts - 352) / 12) Red (1..10; 14 Red at 472).
+  // Boundary rule (manual p.11 満タン -> メーターの続き): at 112 / 232 / 352 the meter shows the
+  // previous level FULL (14 Blue / 4 Blue + 10 Yellow / 4 Yellow + 10 Red). It stays full until
+  // the first cell of the next level is earned (+12 pts), then the continuation appears starting
+  // at 4 + 1. Only the drawing rolls over late; the returned tier keeps the level thresholds used by
+  // data.gCellsTier (backgrounds / evolution), which are unchanged.
   function gCellMeterSlots(pts) {
     var n = Math.max(0, Math.min(472, Math.round(Number(pts) || 0)));
     var bars = [];
-    var tier, i, extra;
-    if (n < 112) {
-      tier = 1;
-      extra = Math.floor(n / 8);
+    var tier = n < 112 ? 1 : (n < 232 ? 2 : (n < 352 ? 3 : 4));
+    var page, i, extra, lead, tail;
+    if (n < 124) {
+      page = 1;
+      extra = Math.min(14, Math.floor(n / 8));
       for (i = 0; i < extra; i++) bars.push(GCELL_COLORS.blue);
-    } else if (n < 232) {
-      tier = 2;
-      for (i = 0; i < 4; i++) bars.push(GCELL_COLORS.blue);
-      extra = Math.min(10, Math.floor((n - 112) / 12));
-      for (i = 0; i < extra; i++) bars.push(GCELL_COLORS.yellow);
-    } else if (n < 352) {
-      tier = 3;
-      for (i = 0; i < 4; i++) bars.push(GCELL_COLORS.yellow);
-      extra = Math.min(10, Math.floor((n - 232) / 12));
-      for (i = 0; i < extra; i++) bars.push(GCELL_COLORS.red);
     } else {
-      tier = 4;
-      for (i = 0; i < 4; i++) bars.push(GCELL_COLORS.red);
-      extra = Math.min(10, Math.floor((n - 352) / 12));
-      for (i = 0; i < extra; i++) bars.push(GCELL_COLORS.red);
+      if (n < 244) {
+        page = 2; lead = GCELL_COLORS.blue; tail = GCELL_COLORS.yellow; extra = Math.floor((n - 112) / 12);
+      } else if (n < 364) {
+        page = 3; lead = GCELL_COLORS.yellow; tail = GCELL_COLORS.red; extra = Math.floor((n - 232) / 12);
+      } else {
+        page = 4; lead = GCELL_COLORS.red; tail = GCELL_COLORS.red; extra = Math.floor((n - 352) / 12);
+      }
+      extra = Math.max(1, Math.min(10, extra));
+      for (i = 0; i < 4; i++) bars.push(lead);
+      for (i = 0; i < extra; i++) bars.push(tail);
     }
-    return { tier: tier, count: bars.length, bars: bars };
+    return { tier: tier, page: page, count: bars.length, bars: bars };
   }
 
   function gCellMeterBars(pts) {
