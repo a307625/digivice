@@ -45,6 +45,9 @@
       pendingTraited: false,
       proteinOverdoses: 0,
       proteinFed: 0,
+      meatOverfeedCount: 0,
+      hungerOverfeedBuffer: 0,
+      hungerOverfeedActive: false,
       injuriesInForm: 0,
       healDoses: 0,
       injuredSince: null,
@@ -215,6 +218,9 @@
       state.injured = false;
       gz.proteinOverdoses = 0;
       gz.proteinFed = 0;
+      gz.meatOverfeedCount = 0;
+      gz.hungerOverfeedBuffer = 0;
+      gz.hungerOverfeedActive = false;
       gz.injuriesInForm = 0;
       gz.healDoses = 0;
       gz.injuredSince = null;
@@ -491,9 +497,17 @@
     // Care decay (paused while sleeping)
     if (!state.sleeping) {
       var lossSec = (m.lossMin || 48) * 60;
-      gz.hungerAccum = (gz.hungerAccum || 0) + dt;
+      // Overfeed delays only the next hunger drop; buffer pauses during sleep like normal care decay
+      var hungerDt = dt;
+      if ((gz.hungerOverfeedBuffer || 0) > 0) {
+        var used = Math.min(gz.hungerOverfeedBuffer, hungerDt);
+        gz.hungerOverfeedBuffer -= used;
+        hungerDt -= used;
+      }
+      gz.hungerAccum = (gz.hungerAccum || 0) + hungerDt;
       while (gz.hungerAccum >= lossSec) {
         gz.hungerAccum -= lossSec;
+        gz.hungerOverfeedActive = false;
         if (state.hunger > 0) state.hunger--;
       }
       gz.strengthAccum = (gz.strengthAccum || 0) + dt;
@@ -642,8 +656,18 @@
       state.dmgz.emptySince = null;
       return { ok: true, kind: 'protein', gDelta: D ? D.GCELL.DELTA.protein : -4 };
     }
-    // Meat
-    if (state.hunger >= 4) return { ok: false, refused: true, reason: 'full' };
+    // Meat: up to 10 overfeeds after 4 full hunger hearts (Humulos; Eric's decision)
+    if (state.hunger >= 4) {
+      if ((state.dmgz.meatOverfeedCount || 0) >= 10) return { ok: false, refused: true, reason: 'full' };
+      state.dmgz.meatOverfeedCount = (state.dmgz.meatOverfeedCount || 0) + 1;
+      state.weight = Math.min(99, (state.weight || 0) + 1);
+      // One 60-minute bonus before the next hunger drop; repeated overfeeds do not stack
+      if (!state.dmgz.hungerOverfeedActive) {
+        state.dmgz.hungerOverfeedActive = true;
+        state.dmgz.hungerOverfeedBuffer = 3600;
+      }
+      return { ok: true, kind: 'meat', gDelta: 0, overfeed: true };
+    }
     state.hunger = Math.min(4, (state.hunger || 0) + 1);
     state.weight = Math.min(99, (state.weight || 0) + 1);
     state.dmgz.callHungerAt = null;

@@ -4,7 +4,7 @@
  *  - Eat animation is 7 beats (0..6); beat 6 last bite removes the meat (no bone); beat 7 returns to the food menu
  *  - Protein: every 4 fed -> DP +1 and Protein Overdose +1 (max 7); counter resets on evolution
  *  - Battle injury: 1/16 on a win; on a loss 1/16 + overdose/16, max 1/2 (Humulos)
- *  - Meat: full hunger (4 hearts) refuses (Bandai manual p.12) — overfeed left unchanged pending Eric (manual vs Humulos conflict)
+ *  - Meat overfeed (v347, Eric's decision): 10 extra meats at full hunger, +1g each, one 60-min buffer before next hunger drop
  */
 'use strict';
 
@@ -142,15 +142,98 @@ console.log('3) Battle injury chance');
   eq(injured(false, 7, 0.51), [false, false], 'loss, 7 overdoses: capped at 1/2');
 }
 
-console.log('4) Meat at full hunger');
-{
+console.log('4) Meat overfeed: 10 additional meats at full hunger');
+function freshMeat() {
   const st = E.defaultState('dmgz_egg_black');
   E.enterForm(st, 'dmgz_godzilla_1954', false);
+  st.clockOffset = 8 * 3600 - ((st.gameTime || 0) % 86400);
+  st.evoDueAt = Infinity;
+  st.lastReal = st.lastReal || 1700000000000;
+  return st;
+}
+function advance(st, minutes) {
+  for (let i = 0; i < minutes; i++) {
+    // Keep the monster awake at 10:00 so care decay always runs
+    st.clockOffset = 10 * 3600 - ((st.gameTime || 0) % 86400);
+    st.poop = 0;
+    st.strength = 4;
+    E.tick(st, st.lastReal + 60000, { rng: () => 0.99 });
+  }
+}
+{
+  const st = freshMeat();
   st.hunger = 3;
   const r1 = E.feed(st, 'meat');
-  eq([r1.ok, st.hunger], [true, 4], 'meat fills hunger to 4');
-  const r2 = E.feed(st, 'meat');
-  ok(r2.refused === true, 'meat at 4 hearts is refused (Bandai manual p.12; overfeed pending decision)');
+  eq([r1.ok, st.hunger, st.dmgz.meatOverfeedCount], [true, 4, 0], 'meat fills hunger to 4 without counting as overfeed');
+  eq(st.dmgz.hungerOverfeedBuffer, 0, 'normal meat adds no overfeed buffer');
+
+  UI.resetUi();
+  const host = makeHost(st);
+  host.setView('food');
+  UI.pressB(host);
+  ok(UI._state().eatFx.on && UI._state().eatFx.kind === 'meat' && host.view === 'play', 'overfeeding starts the normal meat eat animation');
+  eq(st.dmgz.meatOverfeedCount, 1, 'first overfeed counted');
+  st.hunger = 4;
+  let okCount = 1;
+  for (let i = 2; i <= 10; i++) {
+    const w = st.weight;
+    const r = E.feed(st, 'meat');
+    if (r.ok && !r.refused && st.weight === w + 1 && st.hunger === 4) okCount++;
+  }
+  eq(okCount, 10, '10 overfeeds accepted, each weight +1, hunger stays 4');
+  eq(st.dmgz.hungerOverfeedBuffer, 3600, 'overfeeding gives one 3600 s buffer (not stacked per meat)');
+
+  const w = st.weight;
+  const r11 = E.feed(st, 'meat');
+  eq([r11.ok, r11.refused, st.weight, st.dmgz.meatOverfeedCount], [false, true, w, 10], '11th overfeed is refused and changes nothing');
+  UI.resetUi();
+  host.setView('food');
+  UI.pressB(host);
+  ok(!UI._state().eatFx.on, 'refused 11th overfeed does not start the eat animation');
+
+  st.weight = 98;
+  E.enterForm(st, 'dmgz_godzilla_1994', false);
+  eq([st.dmgz.meatOverfeedCount, st.dmgz.hungerOverfeedBuffer, st.dmgz.hungerOverfeedActive], [0, 0, false], 'evolution resets overfeed count and hunger timer buffer');
+  st.hunger = 4;
+  ok(E.feed(st, 'meat').ok, 'after evolution overfeeding is possible again');
+  ok(E.feed(st, 'meat').ok, 'second overfeed after evolution accepted');
+  const r99 = st.weight;
+  E.feed(st, 'meat');
+  eq([r99, st.weight], [99, 99], 'overfeed weight cap remains 99');
+}
+{
+  const st = freshMeat();
+  st.hunger = 4;
+  E.feed(st, 'meat'); E.feed(st, 'meat');
+  advance(st, 5);
+  const loaded = E.migrateState(JSON.parse(JSON.stringify(st)));
+  eq([loaded.dmgz.meatOverfeedCount, loaded.dmgz.hungerOverfeedBuffer, loaded.dmgz.hungerOverfeedActive], [2, 3300, true], 'overfeed count and remaining buffer persist through save/load');
+  const old = JSON.parse(JSON.stringify(st));
+  delete old.dmgz.meatOverfeedCount; delete old.dmgz.hungerOverfeedBuffer; delete old.dmgz.hungerOverfeedActive;
+  const migrated = E.migrateState(old);
+  eq([migrated.dmgz.meatOverfeedCount, migrated.dmgz.hungerOverfeedBuffer, migrated.dmgz.hungerOverfeedActive], [0, 0, false], 'old saves without overfeed fields default to zero');
+}
+{
+  const base = freshMeat(); base.hunger = 4;
+  const over = freshMeat(); over.hunger = 4;
+  for (let i = 0; i < 3; i++) E.feed(over, 'meat');
+  const D = require(path.join(ROOT, 'js/devices/dmc-godzilla/data.js'));
+  const loss = D.monster('dmgz_godzilla_1954').lossMin;
+  advance(base, loss - 1); advance(over, loss - 1);
+  eq([base.hunger, over.hunger], [4, 4], 'neither drops before the normal loss cycle');
+  advance(base, 1); advance(over, 1);
+  eq([base.hunger, over.hunger], [3, 4], 'normal monster loses a heart on time; overfed monster does not');
+  // Buffer expired after 60 min; another overfeed before the same drop must not add another hour
+  E.feed(over, 'meat');
+  eq(over.dmgz.hungerOverfeedBuffer, 0, 'further overfeed in the same cycle does not grant a second buffer');
+  advance(base, 59); advance(over, 59);
+  eq(over.hunger, 4, 'overfed monster still full 1 minute before normal cycle + 60 min');
+  advance(base, 1); advance(over, 1);
+  eq(over.hunger, 3, 'overfed monster loses a heart after normal cycle + 60 min');
+  eq(over.dmgz.hungerAccum, 0, 'following hunger cycle starts normally');
+  advance(over, loss);
+  eq(over.hunger, 2, 'the next hunger drop after the buffered one uses the normal cycle');
+  eq(over.dmgz.meatOverfeedCount, 4, 'overfeed count persists after a hunger drop until evolution');
 }
 
 console.log('\nGodzilla feeding test: ' + passed + ' passed, ' + failed + ' failed');
