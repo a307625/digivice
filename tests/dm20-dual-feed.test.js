@@ -36,16 +36,16 @@ function countInk(sp) {
   return n;
 }
 
-console.log('1) Giant dual-feeding item sprites (14x16 meat w/ 10-row body, 10x16 pill w/ curved right highlight)');
+console.log('1) Giant dual-feeding item sprites (12x16 meat w/ 10-row body, 10x16 pill w/ curved right highlight)');
 {
   const meatNames = ['dual_meat', 'dual_meat_1', 'dual_meat_2', 'dual_meat_bone'];
   for (const nm of meatNames) {
     const sp = Items.ITEMS[nm];
     ok(!!sp, nm + ' exists in VpetItems.ITEMS');
-    eq(sp.w, 14, nm + ' width is 14 dots');
+    eq(sp.w, 12, nm + ' width is 12 dots');
     eq(sp.h, 16, nm + ' height is 16 dots (full height)');
     eq(sp.frames.idle0.length, 16, nm + ' has 16 rows');
-    ok(sp.frames.idle0.every((r) => r.length === 14), nm + ' every row is 14 chars');
+    ok(sp.frames.idle0.every((r) => r.length === 12), nm + ' every row is 12 chars');
     ok(sp.frames.idle0.every((r) => [...r].every((ch) => parseInt(ch, 36) < sp.pal.length)),
       nm + ' all palette indices valid');
     ok(/[^0]/.test(sp.frames.idle0[0]) && /[^0]/.test(sp.frames.idle0[15]),
@@ -105,18 +105,18 @@ console.log('2) Runtime eatFoodSprite() 4-bite cadence (bite 1 intact, bites 2-4
     dualMeatSeq.push(r ? [r.food, r.xDots, r.yDots] : null);
   }
   eq(dualMeatSeq, [
-    ['dual_meat', 9, -9],
-    ['dual_meat', 9, -5],
-    ['dual_meat', 9, 0],
-    ['dual_meat', 9, 0],
-    ['dual_meat', 9, 0],
-    ['dual_meat_1', 9, 0],
-    ['dual_meat_1', 9, 0],
-    ['dual_meat_2', 9, 0],
-    ['dual_meat_2', 9, 0],
-    ['dual_meat_bone', 9, 0],
-    ['dual_meat_bone', 9, 0]
-  ], 'DM20 dual meat drop-in (-9,-5,0) at x=9, 4 bites (bite 1 stays intact), bare bone persists');
+    ['dual_meat', 10, -9],
+    ['dual_meat', 10, -5],
+    ['dual_meat', 10, 0],
+    ['dual_meat', 10, 0],
+    ['dual_meat', 10, 0],
+    ['dual_meat_1', 10, 0],
+    ['dual_meat_1', 10, 0],
+    ['dual_meat_2', 10, 0],
+    ['dual_meat_2', 10, 0],
+    ['dual_meat_bone', 10, 0],
+    ['dual_meat_bone', 10, 0]
+  ], 'DM20 dual meat drop-in (-9,-5,0) at x=10 (12x16), 4 bites (bite 1 stays intact), bare bone persists');
 
   const dualPillSeq = [];
   for (let t = 0; t <= 9; t++) {
@@ -136,13 +136,45 @@ console.log('2) Runtime eatFoodSprite() 4-bite cadence (bite 1 intact, bites 2-4
     null
   ], 'DM20 dual protein drop-in (-9,-5,0) at x=11 and 4-bite sequence (bite 1 stays intact)');
 
-  // Single DM20 feeding unchanged (8x8 at x=24, y=0 -> 8)
-  const solo0 = eatFoodSprite({ on: true, t: 0, kind: 'meat', refused: false, pets: [0] });
-  const solo1 = eatFoodSprite({ on: true, t: 1, kind: 'meat', refused: false, pets: [0] });
-  const soloP = eatFoodSprite({ on: true, t: 2, kind: 'protein', refused: false });
-  eq([solo0.food, solo0.xDots, solo0.yDots], ['meat', 24, 0], 'DM20 single meat drop-in unchanged');
-  eq([solo1.food, solo1.xDots, solo1.yDots], ['meat', 24, 8], 'DM20 single meat bite 1 unchanged');
-  eq([soloP.food, soloP.xDots, soloP.yDots], ['half_pill', 24, 8], 'DM20 single protein unchanged');
+  // Single DM20 feeding (8x8 at x=24, y=0 -> 8): meat keeps bare bone at t=6, protein has 3rd-stage small_pill at t=4..5 -> gone at t=6
+  const soloMeatSeq = [0, 1, 2, 3, 4, 5, 6].map((t) => {
+    const r = eatFoodSprite({ on: true, t, kind: 'meat', refused: false, pets: [0] });
+    return r ? [r.food, r.xDots, r.yDots] : null;
+  });
+  eq(soloMeatSeq, [
+    ['meat', 24, 0], ['meat', 24, 8], ['half_meat', 24, 8], ['half_meat', 24, 8],
+    ['empty_meat', 24, 8], ['empty_meat', 24, 8], ['empty_meat', 24, 8]
+  ], 'DM20 single meat: drop y=0 -> 3 bites at y=8 -> bare bone stays at t=6');
+  const soloPillSeq = [0, 1, 2, 3, 4, 5, 6].map((t) => {
+    const r = eatFoodSprite({ on: true, t, kind: 'protein', refused: false });
+    return r ? [r.food, r.xDots, r.yDots] : null;
+  });
+  eq(soloPillSeq, [
+    ['pill', 24, 0], ['pill', 24, 8], ['half_pill', 24, 8], ['half_pill', 24, 8],
+    ['small_pill', 24, 8], ['small_pill', 24, 8], null
+  ], 'DM20 single protein: drop y=0 -> 3 stages (pill -> half_pill -> small_pill) -> gone at t=6');
+
+  // 1997 Ver.1-5 feeding: drop y=0 -> y=8 at far-left x=0, meat keeps bone at t=6, protein 3 stages -> gone at t=6
+  const make1997EatFood = (ver) => {
+    const fn = new Function('eatAnim', 'dm20Jp', 'brickThreeBite', 'is1997Brick', 'backdropVersion', 'glyph97',
+      fnCode + '\nreturn eatFoodSprite;');
+    return fn({ on: false, t: 0, kind: 'meat', refused: false }, () => false, () => true, () => true, () => ver,
+      (name) => (name === 'small_pill_v2' || name === 'meat_v2' || name === 'half_meat_v2' || name === 'empty_meat_v2' || name === 'pill_v2' || name === 'half_pill_v2'));
+  };
+  const eat97 = make1997EatFood(1);
+  eq([0, 1, 2, 3, 4, 5, 6].map((t) => { const r = eat97({ on: true, t, kind: 'meat', refused: false }); return r ? [r.food, r.xDots, r.yDots] : null; }), [
+    ['meat', 0, 0], ['meat', 0, 8], ['half_meat', 0, 8], ['half_meat', 0, 8],
+    ['empty_meat', 0, 8], ['empty_meat', 0, 8], ['empty_meat', 0, 8]
+  ], '1997 Ver.1 meat: far-left x=0, drop y=0 -> 8, bare bone remains at t=6');
+  eq([0, 1, 2, 3, 4, 5, 6].map((t) => { const r = eat97({ on: true, t, kind: 'protein', refused: false }); return r ? [r.food, r.xDots, r.yDots] : null; }), [
+    ['pill', 0, 0], ['pill', 0, 8], ['half_pill', 0, 8], ['half_pill', 0, 8],
+    ['small_pill', 0, 8], ['small_pill', 0, 8], null
+  ], '1997 Ver.1 protein: far-left x=0, drop y=0 -> 8, 3 stages -> gone at t=6');
+  const eat97v2 = make1997EatFood(2);
+  eq(eat97v2({ on: true, t: 4, kind: 'protein', refused: false }), { food: 'small_pill_v2', xDots: 0, yDots: 8 },
+    '1997 Ver.2 protein uses small_pill_v2 at t=4..5');
+  ok(!!Items.ITEMS.small_pill && Items.ITEMS.small_pill.w === 8 && Items.ITEMS.small_pill.h === 8,
+    'VpetItems.ITEMS.small_pill 8x8 remnant sprite exists');
 }
 
 console.log('3) Runtime drawDm20Dual() layout (10 cols per pet), LCD clip during drop-in, and chewing sync');
@@ -192,14 +224,14 @@ console.log('3) Runtime drawDm20Dual() layout (10 cols per pet), LCD clip during
     return ops;
   }
 
-  // Drop-in t=0 (meat): pets at -6 and 22 (10 cols each!), dual_meat at (9, -9) INSIDE LCD clip
+  // Drop-in t=0 (meat): pets at -6 and 22 (10 cols each!), dual_meat at (10, -9) INSIDE LCD clip
   const dropOps = runDualEat({ on: true, t: 0, kind: 'meat', refused: false, pets: [0, 1] });
   eq(dropOps.filter((o) => o.k === 'mon').map((m) => [m.id, m.c, m.fr, m.flip, m.clipped]),
     [['gabumon', -6, 'idle0', true, true], ['agumon', 22, 'idle0', false, true]],
     'Dual eat drop-in t=0: pets stand at x=-6 (0..9) and x=22 (22..31) exposing 10 cols each');
   eq(dropOps.filter((o) => o.k === 'item').map((it) => [it.n, it.c, it.r, it.clipped]),
-    [['dual_meat', 9, -9, true]],
-    'Dual eat drop-in t=0: 14x16 giant meat drawn at (9, -9) INSIDE LCD clip');
+    [['dual_meat', 10, -9, true]],
+    'Dual eat drop-in t=0: 12x16 giant meat drawn at (10, -9) INSIDE LCD clip');
 
   // Bite 1 close t=3 (meat): pets close mouths (eat0) AND giant meat stays FULL intact!
   const meatBite1Close = runDualEat({ on: true, t: 3, kind: 'meat', refused: false, pets: [0, 1] });
@@ -208,12 +240,12 @@ console.log('3) Runtime drawDm20Dual() layout (10 cols per pet), LCD clip during
   eq(meatBite1Close.filter((o) => o.k === 'item').map((it) => it.n), ['dual_meat'],
     'Dual meat bite 1 close t=3: giant meat remains FULL intact');
 
-  // Final meat beat t=10: bare bone STILL visible at (9, 0) while pets rest in idle0 (no 5th bite!)
+  // Final meat beat t=10: bare bone STILL visible at (10, 0) while pets rest in idle0 (no 5th bite!)
   const boneOps = runDualEat({ on: true, t: 10, kind: 'meat', refused: false, pets: [0, 1] });
   eq(boneOps.filter((o) => o.k === 'mon').map((m) => m.fr), ['idle0', 'idle0'],
     'Dual meat final hold beat t=10: pets rest in idle0 (never chomp the bare bone)');
   eq(boneOps.filter((o) => o.k === 'item').map((it) => [it.n, it.c, it.r]),
-    [['dual_meat_bone', 9, 0]],
+    [['dual_meat_bone', 10, 0]],
     'Dual meat final beat t=10: bare bone remains on screen (never eaten)');
 
   // Bite 1 open t=2 & close t=3 (protein): pill stays FULL intact through Bite 1

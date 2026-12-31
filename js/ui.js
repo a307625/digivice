@@ -984,21 +984,19 @@
     return true;
   }
 
-  // 1997 Ver.1–5 and the 20th brick share this LCD eat. Three bites at
-  // 2 Hz. Even frame: mouth open on the piece still there. Odd frame:
-  // mouth closes and that bite removes one piece.
-  // Meat (official meat / half_meat / empty_meat): whole, then half,
-  // then the bone, then the third close eats the bone.
-  // Vitamin: official art is only pill and half_pill. The first close
-  // leaves the half. The second close is still that half, because there
-  // is no smaller official pill. The third close eats the half.
+  // 1997 Ver.1–5 and the 20th brick single-pet feed share this 7-beat (t=0..6)
+  // 2 Hz eat sequence:
+  //   t=0: whole food drops in at top (y=0) while Digimon watches (idle0)
+  //   t=1..6: 3 bites (odd t=1,3,5 open eat1; even t=2,4,6 close eat0) at y=8
+  //   Meat: full (0..1) -> half_meat (2..3) -> empty_meat bone (4..6, bone stays at t=6)
+  //   Protein: pill (0..1) -> half_pill (2..3) -> small_pill remnant (4..5) -> gone (6)
   // Pendulum and Pen20 keep the older table below.
   function eatFoodSprite(anim) {
     anim = anim || eatAnim;
     if (!anim || !anim.on || anim.refused) return null;
     var phase = anim.t;
     var kind = anim.kind;
-    // v306 + v323 + v325 + v328: Real DM20 hardware feeding:
+    // v306 + v323 + v325 + v328 + v329: Real DM20 hardware feeding:
     // - Dual feeding (both pets eat simultaneously, 10 cols exposed on left 0..9 and
     //   10 cols on right 22..31; drops y=-9 -> -5 -> 0, then 4 bites total):
     //   * Bite 1 (t=2 open eat1, t=3 close eat0): food stays FULL intact!
@@ -1006,13 +1004,10 @@
     //   * Bite 3 (t=6 open, t=7 close): shrinks to Stage 3 (dual_meat_2 / dual_pill_2).
     //   * Bite 4 (t=8 open, t=9 close): meat becomes bare bone (dual_meat_bone, held
     //     on t=10 in idle0, never eaten); protein disappears (null).
-    //   * Giant Meat: 14x16 at x=9 (cols 9..22); Giant Protein: 10x16 at x=11 (cols 11..20).
-    // - Single feeding (8x8 at x=24):
-    //   phase 0: whole food drops in at top (y=0) while Digimon watches (idle0)
-    //   phase 1: food lands at y=8, bite 1 open (eat1)
-    //   phase 2-3: bite 1 close (eat0) -> half, bite 2 open (eat1)
-    //   phase 4-5: bite 2 close (eat0) -> bone (meat) / half_pill (protein), bite 3 open (eat1)
-    //   phase 6: bite 3 close (eat0) -> food gone
+    //   * Giant Meat: 12x16 at x=10 (cols 10..21); Giant Protein: 10x16 at x=11 (cols 11..20).
+    // - Single feeding (8x8 at x=24, verified on hu5ibonk64E 02:43 & FrbezXl-u-g 11:43):
+    //   t=0 drop (y=0, idle0), t=1..6 three bites at y=8; meat keeps bone at t=6,
+    //   protein shrinks pill -> half_pill -> small_pill -> gone at t=6.
     if (typeof dm20Jp === 'function' && dm20Jp()) {
       if (anim.pets && anim.pets.length >= 2) {
         var dualDropY = (phase === 0) ? -9 : (phase === 1 ? -5 : 0);
@@ -1028,34 +1023,36 @@
         else if (phase <= 6) dualPiece = 'dual_meat_1';
         else if (phase <= 8) dualPiece = 'dual_meat_2';
         else dualPiece = 'dual_meat_bone';
-        return { food: dualPiece, xDots: 9, yDots: dualDropY };
+        return { food: dualPiece, xDots: 10, yDots: dualDropY };
       }
       var dmPiece = null;
       if (kind === 'protein') {
         if (phase <= 1) dmPiece = 'pill';
-        else if (phase <= 5) dmPiece = 'half_pill';
+        else if (phase <= 3) dmPiece = 'half_pill';
+        else if (phase <= 5) dmPiece = 'small_pill';
       } else if (phase <= 1) dmPiece = 'meat';
       else if (phase <= 3) dmPiece = 'half_meat';
-      else if (phase <= 5) dmPiece = 'empty_meat';
+      else dmPiece = 'empty_meat';
       if (!dmPiece) return null;
       return { food: dmPiece, xDots: 24, yDots: (phase === 0) ? 0 : 8 };
     }
     if (brickThreeBite()) {
       var piece = null;
       if (kind === 'protein') {
-        if (phase <= 0) piece = 'pill';
-        else if (phase <= 4) piece = 'half_pill';
-      } else if (phase <= 0) piece = 'meat';
-      else if (phase <= 2) piece = 'half_meat';
-      else if (phase <= 4) piece = 'empty_meat';
+        if (phase <= 1) piece = 'pill';
+        else if (phase <= 3) piece = 'half_pill';
+        else if (phase <= 5) piece = 'small_pill';
+      } else if (phase <= 1) piece = 'meat';
+      else if (phase <= 3) piece = 'half_meat';
+      else piece = 'empty_meat';
       if (!piece) return null;
-      // v36: Bandai Ver.1 manual mock-up: the food sits on the left and
-      // the Digimon on the right faces it. DM20 keeps food at x=24.
+      // v329 (Ver.1 Qluw_WRVEU4 & 2memh_5LieY): food drops at far-left x=0 (y=0 -> 8),
+      // Digimon stands on the right (x=16, cols 16..31) facing left; DM20 keeps food at x=24.
       if (is1997Brick()) {
         if (backdropVersion() === 2 && glyph97(piece + '_v2')) piece = piece + '_v2';
-        return { food: piece, xDots: 3, yDots: 8 };
+        return { food: piece, xDots: 0, yDots: (phase === 0) ? 0 : 8 };
       }
-      return { food: piece, xDots: 24, yDots: 8 };
+      return { food: piece, xDots: 24, yDots: (phase === 0) ? 0 : 8 };
     }
     var food = 'meat';
     if (kind === 'protein') {
@@ -1123,10 +1120,11 @@
       poseFx = { name: null, until: 0, extra: null };
     }
     if (eatAnim.on && !eatAnim.refused) {
-      // DM20: phase 0 watches food drop from top (idle0), then odd=open (eat1), even=close (eat0).
-      if (typeof dm20Jp === 'function' && dm20Jp()) return eatAnim.t === 0 ? 'idle0' : ((eatAnim.t % 2 === 1) ? 'eat1' : 'eat0');
-      // Brick (1997): even frame is the chomp, so the first frame is already bite 1.
-      if (brickThreeBite()) return (eatAnim.t % 2 === 0) ? 'eat1' : 'eat0';
+      // v329 (1997 & DM20): phase 0 watches food drop from top (idle0), then 3 bites:
+      // odd (1, 3, 5) = open (eat1), even (2, 4, 6) = close (eat0).
+      if ((typeof dm20Jp === 'function' && dm20Jp()) || brickThreeBite()) {
+        return eatAnim.t === 0 ? 'idle0' : ((eatAnim.t % 2 === 1) ? 'eat1' : 'eat0');
+      }
       return (eatAnim.t % 2) ? 'eat1' : 'eat0';
     }
     if (state.injured) {
@@ -2157,11 +2155,12 @@
       mx = fx(Math.floor((FW - monW) / 2));
       flip = false;
     } else if (eatAnim.on && is1997Brick()) {
-      // v36: Bandai Ver.1 manual: food left (x=3), Digimon right facing it.
-      mx = fx(14);
+      // v329 (Ver.1 Qluw_WRVEU4 & 2memh_5LieY): food at far left (x=0, cols 0..7),
+      // Digimon on the right (x=16, cols 16..31) facing left.
+      mx = fx(16);
       flip = false;
     } else if (eatAnim.on) {
-      // Official: Digimon at 32-8-16=8, facing the food at x=24
+      // Official DM20 (hu5ibonk64E 02:43 & FrbezXl-u-g 11:43): Digimon at x=8 facing right toward food at x=24.
       mx = fx(8);
       flip = true;
     } else if (poseFx.name === 'refuse') {
@@ -4457,6 +4456,7 @@
     empty_meat_v2: { w: 8, h: 8, pal: ['#00000000', '#7b716bff', '#cec6bdff'], frames: { idle0: ['00000000', '01100000', '01210000', '00121000', '00012100', '00001211', '00000121', '00000110'] }, src: 'dmc-color-v2-529' },
     pill_v2: { w: 8, h: 8, pal: ['#00000000', '#736d42ff', '#efe7bdff', '#e6db9cff', '#ded273ff', '#ceba52ff', '#a5964aff'], frames: { idle0: ['00111100', '01123310', '12313441', '13341441', '11444111', '15111161', '01555610', '00111100'] }, src: 'dmc-color-v2-530' },
     half_pill_v2: { w: 8, h: 8, pal: ['#00000000', '#736d42ff', '#efe7bdff', '#e6db9cff', '#ded273ff', '#ceba52ff', '#a5964aff'], frames: { idle0: ['00000000', '01100000', '12310000', '13341000', '11444100', '15111110', '01555610', '00111100'] }, src: 'dmc-color-v2-531' },
+    small_pill_v2: { w: 8, h: 8, pal: ['#00000000', '#736d42ff', '#efe7bdff', '#e6db9cff', '#ded273ff', '#ceba52ff', '#a5964aff'], frames: { idle0: ['00000000', '00000000', '00000000', '00000000', '00111000', '01456100', '01556100', '00111000'] }, src: 'dmc-color-v2-532-remnant-v329' },
     train_v2: { w: 8, h: 16, pal: ['#00000000', '#000000ff', '#a50019ff', '#c50429ff', '#8c0019ff', '#e60429ff', '#d6556bff', '#f79aadff'], frames: { idle0: ['00001000', '00223320', '04235532', '04236772', '04235672', '04235562', '04235572', '04235562', '04235562', '04235532', '04235532', '04235532', '04235532', '04223322', '00422240', '00000000'] }, src: 'dmc-color-v2-568' },
     train_v2_broken: { w: 8, h: 16, pal: ['#00000000', '#000000ff', '#a50019ff', '#c50429ff', '#8c0019ff', '#e60429ff', '#d6556bff', '#f79aadff'], frames: { idle0: ['00001000', '00223320', '04235532', '04236772', '04235672', '04235562', '04235572', '00205062', '00000000', '00000000', '00000000', '00000000', '00000000', '00000000', '00000000', '00000000'] }, src: 'dmc-color-v2-569' },
     train_v3: { w: 8, h: 16, pal: ['#00000000', '#312810ff', '#a57d3aff', '#8c6121ff', '#735519ff'], frames: { idle0: ['11111111', '12331231', '14441441', '11111111', '12123331', '14144441', '11111111', '12331231', '14441441', '11111111', '12123331', '14144441', '11111111', '12331231', '14441441', '11111111'] }, src: 'dmc-color-v3-598' },
@@ -7457,6 +7457,8 @@
           } else {
             maxT = 7;
           }
+        } else if (is1997Brick()) {
+          maxT = 7;
         }
         if (eatAnim.t >= maxT) {
           var wantFoodMenu = !!eatAnim.returnToFood;
