@@ -518,6 +518,31 @@
     '110011',
     '010010'
   ];
+  // Blue gloom/depression mark (Bandai manual p.13 トレーニング失敗！)
+  var GLOOM_ICON = [
+    '0000110',
+    '0001111',
+    '0001111',
+    '0100110',
+    '1110000',
+    '0100000'
+  ];
+  // Collapsed/broken M.O.G.E.R.A. sprite (real-device video 02:42 & Bandai manual p.13)
+  var MOGERA_DEFEATED_PAL = [null, '#14181e', '#dce4ec', '#7894b8', '#f0d838'];
+  var MOGERA_DEFEATED = [
+    '0001100000000000',
+    '0012210000000000',
+    '0121231000000000',
+    '0132221001111000',
+    '1244231012212100',
+    '1344321123313210',
+    '1212331233313321',
+    '1323121233313321',
+    '1231231223313321',
+    '1323321233313321',
+    '1223221233313321',
+    '1111111111111111'
+  ];
   var SLEEP_Z_BIG = [
     '11111',
     '00010',
@@ -1017,6 +1042,9 @@
     } else if (pActive && poseFx.badge === 'angry') {
       var ab = Math.floor((nowMs() - poseFx.startedAt) / host.ANIM_MS);
       drawBits(host, ANGRY_ICON, 25, 1, ab % 2 === 1 ? '#e02020' : '#f08820');
+    } else if (pActive && poseFx.badge === 'gloom') {
+      var gb = Math.floor((nowMs() - poseFx.startedAt) / host.ANIM_MS);
+      drawBits(host, GLOOM_ICON, 24, 1, gb % 2 === 1 ? '#2040a8' : '#182870');
     }
 
     // Sleep Z when lights are still on (2Hz pixel Z/z)
@@ -1460,7 +1488,7 @@
     } else if (train.phase === 'p1_fail' && el >= 1500) {
       train.on = false;
       host.setView('play');
-      setPose('angry', 2000, 'angry');
+      setPose('hurt', 2000, 'gloom');
     } else if (train.phase === 'p2_intro' && el >= 1000) {
       train.phase = 'p2_ready';
       train.phaseAt = nowMs();
@@ -1468,7 +1496,7 @@
       train.phase = 'p2_mash';
       train.phaseAt = nowMs();
       train.mash = 0;
-    } else if (train.phase === 'p2_mash' && el >= 3500) {
+    } else if (train.phase === 'p2_mash' && el >= 4000) {
       var segs = Math.min(4, Math.floor(train.mash / 3));
       train.p2Won = segs >= 4;
       var r2 = Eng.applyTrainPhase2(host.state, train.p2Won);
@@ -1476,7 +1504,7 @@
       train.phase = 'p2_fire';
       train.phaseAt = nowMs();
       host.persist();
-    } else if (train.phase === 'p2_fire' && el >= 1100) {
+    } else if (train.phase === 'p2_fire' && el >= 1450) {
       train.phase = 'p2_result';
       train.phaseAt = nowMs();
     } else if (train.phase === 'p2_result' && el >= 1400) {
@@ -1535,95 +1563,124 @@
     var s = host.state, Eng = E();
     var m = Eng ? Eng.currentMon(s) : null;
     var shot = (m && m.shot) || 'atomic';
-    var ctx = host.ctx, d = dotScale(host);
     var el = nowMs() - train.phaseAt;
     var beat = host.animTick() % 2;
     clearGlass(host);
 
     if (train.phase === 'p1_intro') {
-      // Monster enters on right over COLOR background, no dark panel
-      var introX = Math.max(16, 26 - Math.floor((el / 600) * 10));
+      // Monster enters on far right over COLOR background
+      var introX = Math.max(22, 30 - Math.floor((el / 600) * 8));
       drawMon(host, s.mon, introX, 0, beat ? 'idle1' : 'idle0', false);
       return;
     }
     if (train.phase === 'p1_wave') {
+      // Real hardware: Anti-G weapon on left, monster on far right, zero progress dots
       var target = train.waves[train.wave];
-      var wx = Math.min(10, 2 + Math.floor((el / 1800) * 8));
+      var wx = Math.min(10, Math.floor((el / 1800) * 10));
       var wy = target === 0 ? 1 : 8;
       var wId = target === 0 ? 'dmgz_antig_high' : 'dmgz_antig_low';
       drawMon(host, wId, wx, wy, 'idle0', false);
-      drawMon(host, s.mon, 16, 0, 'idle1', false);
-      for (var i = 0; i < 5; i++) {
-        ctx.fillStyle = i < train.wave ? '#28e068' : (i === train.wave ? '#f8d818' : INK);
-        ctx.fillRect(host.fx(2 + i * 2), host.fy(target === 0 ? 14 : 1), d, d);
-      }
+      drawMon(host, s.mon, 22, 0, 'idle1', false);
       return;
     }
     if (train.phase === 'p1_hit') {
       var sy = train.shotHeight === 0 ? 0 : 7;
-      var sx = Math.max(3, 12 - Math.floor((el / 320) * 9));
-      drawMon(host, s.mon, 16, 0, 'attack', false);
+      var sx = Math.max(4, 15 - Math.floor((el / 280) * 11));
+      drawMon(host, s.mon, 22, 0, 'attack', false);
       if (el <= 240) {
         drawShot(host, shot, sx, sy, false);
       } else {
-        drawPalSprite(host, HIT_STAR, HIT_STAR_PAL, 3, sy);
+        drawPalSprite(host, HIT_STAR, HIT_STAR_PAL, 4, sy);
       }
       return;
     }
     if (train.phase === 'p1_fail') {
-      // Shot passes wrong lane -> angry/fail directly over COLOR background
-      if (el < 550) {
-        var missY = train.shotHeight === 0 ? 0 : 8;
+      // Real hardware (manual p.13): missed shot across wrong lane -> hurt monster + blue gloom mark
+      if (el < 600) {
         var tgtY = (train.waves[train.wave] || 0) === 0 ? 1 : 8;
+        var missY = train.shotHeight === 0 ? 0 : 7;
         var tgtId = (train.waves[train.wave] || 0) === 0 ? 'dmgz_antig_high' : 'dmgz_antig_low';
-        drawMon(host, tgtId, 4, tgtY, 'idle0', false);
-        drawMon(host, s.mon, 16, 0, 'attack', false);
-        drawShot(host, shot, Math.max(0, 12 - Math.floor((el / 550) * 12)), missY, false);
+        drawMon(host, tgtId, 2, tgtY, 'idle0', false);
+        drawMon(host, s.mon, 22, 0, 'attack', false);
+        drawShot(host, shot, Math.max(0, 15 - Math.floor((el / 550) * 15)), missY, false);
       } else {
-        drawMon(host, s.mon, 8, 0, beat ? 'angry' : 'hurt', false);
-        drawBits(host, ANGRY_ICON, 25, 1, beat ? '#e02020' : INK);
+        drawMon(host, s.mon, 8, 0, 'hurt', false);
+        drawBits(host, GLOOM_ICON, 24, 1, beat ? '#2040a8' : '#182870');
       }
       return;
     }
     if (train.phase === 'p2_intro') {
-      // M.O.G.E.R.A. appears directly on COLOR background
-      drawMon(host, 'dmgz_mogera', 2, 0, beat ? 'idle1' : 'idle0', true);
+      // Real hardware: M.O.G.E.R.A. appears alone on left facing right (sprite already faces right)
+      drawMon(host, 'dmgz_mogera', 2, 0, beat ? 'idle1' : 'idle0', false);
       return;
     }
     if (train.phase === 'p2_ready') {
-      // Real hardware: large red pixel '!' on left, monster on right
-      drawBits(host, RED_BANG, 3, 2, '#e82020');
-      drawMon(host, s.mon, 16, 0, 'attack', false);
+      // Real hardware: red pixel '!' at far left (x=2), monster on right (x=18)
+      drawBits(host, RED_BANG, 2, 1, '#e82020');
+      drawMon(host, s.mon, 18, 0, 'attack', false);
       return;
     }
     if (train.phase === 'p2_mash') {
-      // Real hardware: 4 stacked black stepped-trapezoid units on left (y=13,9,5,1), monster on right
+      // Real hardware (video 02:38 & manual p.13): red '!' stays on far left while 1..4 black
+      // stepped-trapezoid units stack to its right at x=10 (y=13,9,5,1), monster on right (x=18)
       var segs = Math.min(4, Math.floor(train.mash / 3));
       var rowsY = [13, 9, 5, 1];
+      if (segs < 4) drawBits(host, RED_BANG, 2, 1, '#e82020');
       for (var sg = 0; sg < segs; sg++) {
-        drawBits(host, CHARGE_UNIT, 4, rowsY[sg], INK);
+        drawBits(host, CHARGE_UNIT, 10, rowsY[sg], INK);
       }
-      drawMon(host, s.mon, 16, 0, (train.mash % 2) ? 'attack' : 'idle1', false);
+      drawMon(host, s.mon, 18, 0, (train.mash % 2) ? 'attack' : 'idle1', false);
       return;
     }
     if (train.phase === 'p2_fire') {
-      var bx = Math.max(4, 14 - Math.floor((el / 750) * 11));
-      drawMon(host, 'dmgz_mogera', 1, 0, el > 550 ? 'hurt' : 'idle0', true);
-      drawMon(host, s.mon, 16, 0, 'attack', false);
-      if (el <= 650) {
-        drawShot(host, shot, bx, 4, false);
+      // Real hardware two-cut fire sequence:
+      // 1) Brief 4-bar full flash on win (video 02:39, no '!')
+      // 2) Monster alone on right firing double shot (win) or single shot (lose) leftward (manual p.13)
+      // 3) Cut to M.O.G.E.R.A. alone on left facing right as shot(s) enter from right edge (video 02:41)
+      if (train.p2Won && el < 250) {
+        var fRows = [13, 9, 5, 1];
+        for (var fg = 0; fg < 4; fg++) {
+          drawBits(host, CHARGE_UNIT, 10, fRows[fg], INK);
+        }
+        drawMon(host, s.mon, 18, 0, 'attack', false);
+        return;
+      }
+      var cutSplit = train.p2Won ? 800 : 550;
+      if (el < cutSplit) {
+        var t1 = train.p2Won ? (el - 250) / 550 : el / 550;
+        var sx1 = Math.max(0, 12 - Math.floor(t1 * 14));
+        drawMon(host, s.mon, 16, 0, 'attack', false);
+        if (train.p2Won) {
+          drawShot(host, shot, sx1, 0, false);
+          drawShot(host, shot, sx1, 8, false);
+        } else {
+          drawShot(host, shot, sx1, 4, false);
+        }
       } else {
-        drawPalSprite(host, HIT_STAR, HIT_STAR_PAL, 4, 3);
+        var t2 = (el - cutSplit) / (1450 - cutSplit);
+        var sx2 = Math.max(6, 28 - Math.floor(t2 * 22));
+        var impact = train.p2Won && el >= 1150;
+        drawMon(host, 'dmgz_mogera', 2, 0, impact ? 'hurt' : 'idle0', false);
+        if (!impact) {
+          if (train.p2Won) {
+            drawShot(host, shot, sx2, 0, false);
+            drawShot(host, shot, sx2, 8, false);
+          } else {
+            drawShot(host, shot, sx2, 4, false);
+          }
+        } else {
+          drawPalSprite(host, HIT_STAR, HIT_STAR_PAL, 6, 3);
+        }
       }
       return;
     }
     if (train.phase === 'p2_result') {
       if (train.p2Won) {
-        if (!beat) drawMon(host, 'dmgz_mogera', 8, 2, 'hurt', true);
-        if (beat) drawPalSprite(host, HIT_STAR, HIT_STAR_PAL, 11, 3);
+        // Real hardware (video 02:42 & manual p.13): collapsed/split M.O.G.E.R.A. on ground
+        drawPalSprite(host, MOGERA_DEFEATED, MOGERA_DEFEATED_PAL, 2, 4);
       } else {
-        drawMon(host, 'dmgz_mogera', 2, 0, beat ? 'idle1' : 'idle0', true);
-        drawMon(host, s.mon, 16, 0, 'idle0', false);
+        // Real hardware (nhoko): M.O.G.E.R.A. stands intact, no counterattack
+        drawMon(host, 'dmgz_mogera', 2, 0, beat ? 'idle1' : 'idle0', false);
       }
     }
   }

@@ -49,6 +49,17 @@ function makeHost(state) {
 
 console.log('1) Two-Phase Training (Anti-G Weapons Phase 1 + M.O.G.E.R.A. Phase 2)');
 {
+  // Stage I (幼年期I, Botamon) CAN train (real-device video 02:22-02:44 & Humulos manual)
+  const stBaby = E.defaultState('dmgz_egg_black');
+  eq(E.canTrain(stBaby), false, 'egg cannot train');
+  E.enterForm(stBaby, 'dmgz_botamon', false);
+  eq(E.canTrain(stBaby), true, 'Stage I (Botamon) can train on real hardware');
+  stBaby.injured = true;
+  eq(E.canTrain(stBaby), false, 'injured monster cannot train');
+  stBaby.injured = false;
+  stBaby.dmgz.coldMode = true;
+  eq(E.canTrain(stBaby), false, 'coldMode monster cannot train');
+
   const st = E.defaultState('dmgz_egg_black');
   E.enterForm(st, 'dmgz_agumon', false);
   st.strength = 1;
@@ -95,6 +106,31 @@ console.log('1) Two-Phase Training (Anti-G Weapons Phase 1 + M.O.G.E.R.A. Phase 
   ok(tr.p2Won, 'full 4 segments marked as Phase 2 win');
   eq(st.dmgz.gCells, gBeforeP2 + 4, 'UI Phase 2 win credited +4 G-Cells');
   eq(st.strength, 4, 'UI Phase 2 win credited +1 Strength');
+
+  // C cancel during Phase 1 or Phase 2 mash returns to play with zero stat changes
+  const stCancel = E.defaultState('dmgz_egg_black');
+  E.enterForm(stCancel, 'dmgz_botamon', false);
+  stCancel.strength = 1; stCancel.weight = 10; E.addGCells(stCancel, 10);
+  const hCancel = makeHost(stCancel);
+  UI.startTraining(hCancel);
+  UI._state().train.phase = 'p1_wave';
+  UI.pressC(hCancel);
+  eq(hCancel.view, 'play', 'C cancels Phase 1 back to play');
+  eq([stCancel.strength, stCancel.dmgz.gCells, stCancel.weight], [1, 10, 10], 'C cancel awards no stat changes');
+
+  // Phase 2 mash window is 4000ms (manual p.13 約4秒間): at 3600ms still mashing, at 4000ms resolves
+  UI.startTraining(hCancel);
+  const tr4 = UI._state().train;
+  tr4.phase = 'p2_mash';
+  tr4.mash = 6; // 2 segments (< 4 -> Phase 2 lose: +1 Str, +2 G)
+  tr4.phaseAt -= 3600;
+  UI.tickMinigame(hCancel);
+  eq(tr4.phase, 'p2_mash', 'Phase 2 mash stays open past 3500ms (4000ms window)');
+  tr4.phaseAt -= 450;
+  UI.tickMinigame(hCancel);
+  eq(tr4.phase, 'p2_fire', 'Phase 2 mash finishes at 4000ms');
+  eq(tr4.p2Won, false, '2 segments is Phase 2 lose');
+  eq([stCancel.strength, stCancel.dmgz.gCells], [2, 12], 'Phase 2 lose grants +1 Str and +2 G-Cells');
 }
 
 console.log('2) Quest Mode (10 Areas, hitRate attribute triangle, G-Cells +6/-4, Area 1/4/7/F unlocks)');

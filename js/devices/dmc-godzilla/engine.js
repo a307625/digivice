@@ -692,7 +692,7 @@
   }
 
   function canTrain(state) {
-    if (!state || state.dead || state.injured || state.stage === 'egg' || state.stage === 'I' || state.dmgz.coldMode) {
+    if (!state || state.dead || state.injured || state.stage === 'egg' || state.dmgz.coldMode) {
       return false;
     }
     return true;
