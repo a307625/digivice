@@ -44,6 +44,7 @@
       pendingFragment: false,
       pendingTraited: false,
       proteinOverdoses: 0,
+      proteinFed: 0,
       injuriesInForm: 0,
       healDoses: 0,
       injuredSince: null,
@@ -213,6 +214,7 @@
       state.battles = 0;
       state.injured = false;
       gz.proteinOverdoses = 0;
+      gz.proteinFed = 0;
       gz.injuriesInForm = 0;
       gz.healDoses = 0;
       gz.injuredSince = null;
@@ -625,10 +627,15 @@
     if (state.injured) return { ok: false, refused: true, reason: 'injured' };
     wakeTemporarilyIfSleeping(state);
     if (kind === 'protein') {
-      if (state.strength >= 4) state.dmgz.proteinOverdoses = (state.dmgz.proteinOverdoses || 0) + 1;
+      // Bandai manual p.12 + Humulos: every 4 Protein -> Energy (DP) +1; Humulos: every 4 Protein -> 1 Protein Overdose (max 7),
+      // counted regardless of current strength. Counter resets on evolution.
+      state.dmgz.proteinFed = (state.dmgz.proteinFed || 0) + 1;
+      if (state.dmgz.proteinFed % 4 === 0) {
+        if (state.dpMax > 0) state.dp = Math.min(state.dpMax, (state.dp || 0) + 1);
+        state.dmgz.proteinOverdoses = Math.min(7, (state.dmgz.proteinOverdoses || 0) + 1);
+      }
       state.strength = Math.min(4, (state.strength || 0) + 1);
       state.weight = Math.min(99, (state.weight || 0) + 2);
-      if (state.dpMax > 0) state.dp = Math.min(state.dpMax, (state.dp || 0) + 1);
       if (D) addGCells(state, D.GCELL.DELTA.protein);
       state.dmgz.callStrengthAt = null;
       state.dmgz.callStrengthMissed = false;
@@ -799,7 +806,8 @@
       state.last15 = (state.last15 || []).concat([won]).slice(-15);
       addGCells(state, gDelta);
       if (isEnc) state.dmgz.encounter = null;
-      var injChance = won ? 0.10 : 0.40;
+      // Humulos Heal: 1/16 chance of injury after any battle; on a loss +1/16 per Protein Overdose, max 1/2
+      var injChance = won ? (1 / 16) : Math.min(0.5, (1 + (state.dmgz.proteinOverdoses || 0)) / 16);
       if (rng() < injChance) {
         injuredNow = true;
         triggerInjury(state);

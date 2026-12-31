@@ -969,10 +969,12 @@
         else if (eBeat <= 5) pillKey = 'small_pill';
         if (pillKey) host.blitItem(pillKey, host.fx(0), host.fy(foodY), host.ITEM);
       } else {
-        var meatStage = eBeat <= 1 ? 'full' : (eBeat <= 3 ? 'half' : (eBeat <= 5 ? 'small' : 'bone'));
-        drawGreenMeat(host, meatStage, 0, foodY);
+        // Real device (video 02:03.5-02:11): beat 6 last bite -> meat vanishes completely, no leftover bone (same as protein)
+        var meatStage = eBeat <= 1 ? 'full' : (eBeat <= 3 ? 'half' : (eBeat <= 5 ? 'small' : null));
+        if (meatStage) drawGreenMeat(host, meatStage, 0, foodY);
       }
-      if (eBeat >= 8) {
+      // 7 beats (0..6, 3.5 s); beat 7 returns straight to the food menu, no extra idle beat
+      if (eBeat >= 7) {
         eatFx.on = false;
         host.setView('food');
         host.setSel(SELECTABLE.indexOf('FEED'));
