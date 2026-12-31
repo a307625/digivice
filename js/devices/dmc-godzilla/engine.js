@@ -1,0 +1,894 @@
+/**
+ * Digital Monster COLOR Godzilla 70th Edition — standalone rules engine.
+ * Completely independent from js/engine.js, dm1997, and dm20.
+ * Implements:
+ *  - Official evolution timers (8s -> 10m -> 12h -> 24h -> 36h -> 48h -> 48h)
+ *  - 4-tier G-Cells meter (0..472, persists across evolution) & exact +/- deltas
+ *  - 15% G-Cell Fragment death drop on 7 eligible species + Fragment reincarnation
+ *  - Complete 34-character evolution tree (with Area 7 unlock, G-Cell tiers, Fragment gates)
+ *  - Two-phase training (Phase 1 Anti-G Weapons 5 hits; Phase 2 M.O.G.E.R.A. mash)
+ *  - 10 Quest Areas (Area 1-9 + Area F) + unlocks
+ *  - Scheduled Random Encounters (8 Time Groups x 8 Opponent Groups)
+ * Strictly ES5 classic script.
+ */
+(function (root) {
+  'use strict';
+
+  function dataMod() {
+    if (root.DmgzData) return root.DmgzData;
+    if (typeof module !== 'undefined' && module.exports && typeof require === 'function') {
+      try { return require('./data.js'); } catch (e) { return null; }
+    }
+    return null;
+  }
+
+  var MAX_CATCHUP_SEC = 7 * 86400;
+  var SIM_STEP_SEC = 60;
+  var WAKE_HOUR = 8;
+  var CALL_CARE_TIMEOUT = 600;       // 10 min
+  var CALL_SLEEP_TIMEOUT = 3600;     // 60 min
+  var WAKE_CARE_SEC = 600;           // 10 min temporary wake for care
+  var INJURED_DEATH_SEC = 6 * 3600;  // 6 consecutive hours injured
+  var EMPTY_DEATH_SEC = 12 * 3600;   // 12 consecutive hours empty hunger/strength
+  var ENCOUNTER_EXPIRE_SEC = 600;    // 10 min encounter call window
+
+  function clamp(n, a, b) { return n < a ? a : n > b ? b : n; }
+  function mod86400(x) { return ((x % 86400) + 86400) % 86400; }
+
+  function defaultDmgzBucket() {
+    return {
+      gCells: 0,
+      gTier: 1,
+      fromFragment: false,
+      traited: false,
+      pendingFragment: false,
+      pendingTraited: false,
+      proteinOverdoses: 0,
+      injuriesInForm: 0,
+      healDoses: 0,
+      injuredSince: null,
+      emptySince: null,
+      hungerAccum: 0,
+      strengthAccum: 0,
+      poopAccum: 0,
+      callHungerAt: null,
+      callStrengthAt: null,
+      callLightsAt: null,
+      callHungerMissed: false,
+      callStrengthMissed: false,
+      callLightsMissed: false,
+      area7Cleared: false,
+      questCleared: {},
+      unlockedBgs: {},
+      activeBg: 'gcell',
+      album: {},
+      encIdx: 0,
+      encLastSlotKey: '',
+      encounter: null,
+      coldMode: false,
+      evoPendingDeathCheck: false,
+      lastEvoAt: 0
+    };
+  }
+
+  function defaultState(eggKind, opts) {
+    opts = opts || {};
+    var D = dataMod();
+    var sh = D ? D.shellByEgg(eggKind) : { id: 'dmc-gz-black', eggKind: 'dmgz_egg_black' };
+    var now = opts.now || Date.now();
+    var d = new Date(now);
+    var secOfDay = d.getHours() * 3600 + d.getMinutes() * 60 + d.getSeconds();
+    var gz = defaultDmgzBucket();
+    if (opts.fromFragment) gz.fromFragment = true;
+    if (opts.traited) gz.traited = true;
+
+    return {
+      family: 'dmc-godzilla',
+      deviceFamily: 'dmc-godzilla',
+      deviceId: sh.id,
+      eggKind: sh.eggKind,
+      version: 'gz70',
+      mon: gz.fromFragment ? 'dmgz_frag' : 'dmgz_egg',
+      stage: 'egg',
+      age: 0,
+      weight: 5,
+      hunger: 0,
+      strength: 0,
+      dp: 0,
+      dpMax: 0,
+      poop: 0,
+      lights: true,
+      sleeping: false,
+      injured: false,
+      dead: false,
+      careMistakes: 0,
+      train: 0,
+      battles: 0,
+      wins: 0,
+      losses: 0,
+      last15: [],
+      clockOffset: secOfDay,
+      clockSyncOffset: secOfDay,
+      clockAnchor: { value: secOfDay, at: now },
+      clockInitialized: true,
+      gameTime: 0,
+      lastReal: now,
+      speed: 1,
+      speedMigrated: true,
+      stageEnteredGame: 0,
+      evoDueAt: D ? D.STAGE_HOURS.egg : (8 / 3600),
+      lastDayIdx: Math.floor(secOfDay / 86400),
+      wakeUntilGame: 0,
+      soundMuted: false,
+      dmgz: gz
+    };
+  }
+
+  function migrateState(state) {
+    if (!state || typeof state !== 'object') return defaultState('dmgz_egg_black');
+    var D = dataMod();
+    state.family = 'dmc-godzilla';
+    state.deviceFamily = 'dmc-godzilla';
+    if (!state.deviceId) {
+      var sh = D ? D.shellByEgg(state.eggKind) : { id: 'dmc-gz-black', eggKind: 'dmgz_egg_black' };
+      state.deviceId = sh.id;
+      state.eggKind = sh.eggKind;
+    }
+    if (!state.dmgz || typeof state.dmgz !== 'object') state.dmgz = defaultDmgzBucket();
+    var def = defaultDmgzBucket();
+    for (var k in def) {
+      if (typeof state.dmgz[k] === 'undefined') state.dmgz[k] = def[k];
+    }
+    if (!Array.isArray(state.last15)) state.last15 = [];
+    if (D) {
+      state.dmgz.gCells = D.clampGCells(state.dmgz.gCells);
+      state.dmgz.gTier = D.gCellsTier(state.dmgz.gCells);
+    }
+    return state;
+  }
+
+  function clockSeconds(state) {
+    return mod86400((state.clockOffset || 0) + (state.gameTime || 0));
+  }
+
+  function addGCells(state, delta) {
+    var D = dataMod();
+    if (!state || !state.dmgz || !D) return 0;
+    state.dmgz.gCells = D.clampGCells((state.dmgz.gCells || 0) + (delta || 0));
+    state.dmgz.gTier = D.gCellsTier(state.dmgz.gCells);
+    return state.dmgz.gCells;
+  }
+
+  function winRatio(state) {
+    if (!state) return 0;
+    var list = Array.isArray(state.last15) ? state.last15 : [];
+    if (list.length > 0) {
+      var w = 0;
+      for (var i = 0; i < list.length; i++) if (list[i]) w++;
+      return Math.round((w * 100) / list.length);
+    }
+    var tot = (state.wins || 0) + (state.losses || 0);
+    return tot > 0 ? Math.round(((state.wins || 0) * 100) / tot) : 0;
+  }
+
+  function recordCareMistake(state) {
+    var D = dataMod();
+    state.careMistakes = (state.careMistakes || 0) + 1;
+    if (D) addGCells(state, D.GCELL.DELTA.careMistake);
+  }
+
+  function currentMon(state) {
+    var D = dataMod();
+    if (!D || !state) return null;
+    return D.monster(state.mon);
+  }
+
+  function isSleepWindow(state, mon) {
+    if (!mon || mon.sleepHour == null) return false;
+    var h = Math.floor(clockSeconds(state) / 3600);
+    if (mon.sleepHour === 0) return h >= 0 && h < WAKE_HOUR;
+    return h >= mon.sleepHour || h < WAKE_HOUR;
+  }
+
+  function enterForm(state, monId, preserveStats) {
+    var D = dataMod();
+    var m = D ? D.monster(monId) : null;
+    if (!m) return false;
+    var gz = state.dmgz;
+    state.mon = m.id;
+    state.stage = m.stage;
+    state.dpMax = m.energy || 0;
+    state.dp = state.dpMax;
+    state.weight = Math.max(state.weight || 0, m.minWt || 5);
+    state.stageEnteredGame = state.gameTime || 0;
+    var hrs = D.STAGE_HOURS[m.stage];
+    state.evoDueAt = hrs == null ? Infinity : (state.gameTime || 0) / 3600 + hrs;
+    gz.album[m.id] = true;
+    gz.lastEvoAt = state.gameTime || 0;
+
+    if (!preserveStats) {
+      // Humulos manual: reset per-form counters on evolution; G-Cells & Win Ratio PERSIST!
+      state.careMistakes = 0;
+      state.train = 0;
+      state.battles = 0;
+      state.injured = false;
+      gz.proteinOverdoses = 0;
+      gz.injuriesInForm = 0;
+      gz.healDoses = 0;
+      gz.injuredSince = null;
+      gz.emptySince = null;
+      gz.hungerAccum = 0;
+      gz.strengthAccum = 0;
+      gz.poopAccum = 0;
+      gz.callHungerAt = null;
+      gz.callStrengthAt = null;
+      gz.callLightsAt = null;
+      gz.callHungerMissed = false;
+      gz.callStrengthMissed = false;
+      gz.callLightsMissed = false;
+      gz.evoPendingDeathCheck = false;
+    }
+    if (m.stage === 'I') {
+      state.hunger = 2;
+      state.strength = 2;
+      state.weight = m.minWt;
+    }
+    return true;
+  }
+
+  function triggerInjury(state) {
+    if (!state || state.dead || state.stage === 'egg') return false;
+    var gz = state.dmgz;
+    state.injured = true;
+    gz.injuriesInForm = (gz.injuriesInForm || 0) + 1;
+    if (gz.injuredSince == null) gz.injuredSince = state.gameTime || 0;
+    if (gz.injuriesInForm >= 15) {
+      triggerDeath(state, Math.random);
+      return true;
+    }
+    return true;
+  }
+
+  function triggerDeath(state, rng) {
+    var D = dataMod();
+    rng = typeof rng === 'function' ? rng : Math.random;
+    var gz = state.dmgz;
+    var m = currentMon(state);
+    state.dead = true;
+    state.sleeping = false;
+    state.injured = false;
+    gz.encounter = null;
+    gz.pendingFragment = false;
+    gz.pendingTraited = false;
+    if (m && D) {
+      var r = rng();
+      if (m.dropFragment) {
+        if (r < D.FRAGMENT_RATE) gz.pendingFragment = true;
+        else if (r < D.FRAGMENT_RATE + D.FRAGMENT_RATE) gz.pendingTraited = true;
+      } else if (m.stage === 'V' || m.stage === 'VI' || m.stage === 'VI+') {
+        if (r < D.TRAITED_RATE) gz.pendingTraited = true;
+      }
+    }
+    return {
+      dead: true,
+      pendingFragment: !!gz.pendingFragment,
+      pendingTraited: !!gz.pendingTraited
+    };
+  }
+
+  function hatchNext(state, newEggKind) {
+    var D = dataMod();
+    migrateState(state);
+    var gz = state.dmgz;
+    var keepAlbum = gz.album || {};
+    var keepQuest = gz.questCleared || {};
+    var keepBgs = gz.unlockedBgs || {};
+    var keepArea7 = !!gz.area7Cleared;
+    var keepBg = gz.activeBg || 'gcell';
+    var useFrag = !!gz.pendingFragment;
+    var useTrait = !useFrag && !!gz.pendingTraited;
+    var sh = D ? D.shellByEgg(newEggKind || state.eggKind) : { id: state.deviceId, eggKind: state.eggKind };
+
+    var fresh = defaultState(sh.eggKind, {
+      now: Date.now(),
+      fromFragment: useFrag,
+      traited: useTrait
+    });
+    // Preserve device clock and permanent progression (album, quests, unlocked BGs).
+    fresh.clockOffset = state.clockOffset;
+    fresh.clockSyncOffset = state.clockSyncOffset;
+    fresh.clockAnchor = state.clockAnchor;
+    fresh.soundMuted = !!state.soundMuted;
+    fresh.speed = state.speed || 1;
+    fresh.dmgz.album = keepAlbum;
+    fresh.dmgz.questCleared = keepQuest;
+    fresh.dmgz.unlockedBgs = keepBgs;
+    fresh.dmgz.area7Cleared = keepArea7;
+    fresh.dmgz.activeBg = keepBg;
+
+    // Copy onto existing state object in-place for callers holding reference
+    var k;
+    for (k in state) delete state[k];
+    for (k in fresh) state[k] = fresh[k];
+    return state;
+  }
+
+  function inRange(val, rngPair) {
+    if (!rngPair) return true;
+    if (rngPair[0] != null && val < rngPair[0]) return false;
+    if (rngPair[1] != null && val > rngPair[1]) return false;
+    return true;
+  }
+
+  function winRatioEvoChance(wr) {
+    if (wr >= 80) return 1.0;
+    if (wr >= 60) return 0.5;
+    if (wr >= 40) return 0.25;
+    return 0.0;
+  }
+
+  function matchEvoRule(state, rule) {
+    var D = dataMod();
+    var gz = state.dmgz;
+    var gc = D.gCellsBreakdown(gz.gCells);
+    if (typeof rule.frag === 'boolean' && (!!gz.fromFragment) !== rule.frag) return false;
+    if (typeof rule.area7 === 'boolean' && (!!gz.area7Cleared) !== rule.area7) return false;
+    if (rule.cm && !inRange(state.careMistakes || 0, rule.cm)) return false;
+    if (rule.blue && !inRange(gc.blue, rule.blue)) return false;
+    if (rule.yellow && !inRange(gc.yellow, rule.yellow)) return false;
+    if (rule.red && !inRange(gc.red, rule.red)) return false;
+    if (rule.battles != null && (state.battles || 0) < rule.battles) return false;
+    return true;
+  }
+
+  function evaluateEvolution(state, rng) {
+    var D = dataMod();
+    rng = typeof rng === 'function' ? rng : Math.random;
+    if (!D || !state || state.dead) return null;
+    if (state.stage === 'egg') return 'dmgz_botamon';
+    var rules = D.EVOLUTIONS[state.mon];
+    if (!rules || !rules.length) return null;
+    for (var i = 0; i < rules.length; i++) {
+      var rule = rules[i];
+      if (!matchEvoRule(state, rule)) continue;
+      if (rule.battles != null) {
+        var wr = winRatio(state);
+        var chance = winRatioEvoChance(wr);
+        if (chance <= 0 || (chance < 1 && rng() >= chance)) return null;
+      }
+      if (rule.split && rule.split.length) {
+        var idx = Math.floor(rng() * rule.split.length);
+        if (idx >= rule.split.length) idx = rule.split.length - 1;
+        return rule.split[idx];
+      }
+      return rule.to;
+    }
+    return null;
+  }
+
+  function advanceEncounterIndex(state) {
+    if (!state || !state.dmgz) return;
+    state.dmgz.encIdx = ((state.dmgz.encIdx || 0) + 1) % 16;
+  }
+
+  function checkScheduledEncounter(state) {
+    var D = dataMod();
+    var gz = state.dmgz;
+    var m = currentMon(state);
+    if (!D || !m || state.dead || state.sleeping || gz.coldMode || gz.encounter) return;
+    if (m.encTime == null || m.encTime < 0 || m.encOpp == null || m.encOpp < 0) return;
+    var times = D.ENCOUNTER_TIMES[m.encTime];
+    var opps = D.ENCOUNTER_OPPONENTS[m.encOpp];
+    if (!times || !opps) return;
+    var sec = clockSeconds(state);
+    var curMin = Math.floor(sec / 60);
+    var dayIdx = Math.floor(((state.clockOffset || 0) + (state.gameTime || 0)) / 86400);
+    var slotKey = dayIdx + ':' + curMin;
+    if (gz.encLastSlotKey === slotKey) return;
+    if (times.indexOf(curMin) < 0) return;
+    gz.encLastSlotKey = slotKey;
+    var foeId = opps[(gz.encIdx || 0) % opps.length];
+    advanceEncounterIndex(state);
+    if (!foeId) return;
+    gz.encounter = {
+      foe: foeId,
+      triggeredAt: state.gameTime || 0,
+      expiresAt: (state.gameTime || 0) + ENCOUNTER_EXPIRE_SEC
+    };
+  }
+
+  function triggerEncounterNow(state, foeId) {
+    var D = dataMod();
+    migrateState(state);
+    var gz = state.dmgz;
+    var m = currentMon(state);
+    if (!D || !m || state.dead || state.stage === 'egg' || state.stage === 'I' || state.stage === 'II') {
+      return { ok: false, reason: 'stage' };
+    }
+    var foe = foeId;
+    if (!foe) {
+      var opps = (m.encOpp >= 0 && D.ENCOUNTER_OPPONENTS[m.encOpp]) || D.ENCOUNTER_OPPONENTS[0];
+      for (var tries = 0; tries < opps.length; tries++) {
+        var cand = opps[(gz.encIdx || 0) % opps.length];
+        advanceEncounterIndex(state);
+        if (cand) { foe = cand; break; }
+      }
+      if (!foe) foe = 'dmgz_godzilla_1954';
+    }
+    gz.encounter = {
+      foe: foe,
+      triggeredAt: state.gameTime || 0,
+      expiresAt: (state.gameTime || 0) + ENCOUNTER_EXPIRE_SEC
+    };
+    return { ok: true, encounter: gz.encounter };
+  }
+
+  function declineEncounter(state) {
+    if (!state || !state.dmgz || !state.dmgz.encounter) return { ok: false };
+    state.dmgz.encounter = null;
+    return { ok: true };
+  }
+
+  function simStep(state, dt, rng) {
+    var D = dataMod();
+    var gz = state.dmgz;
+    if (state.dead || gz.coldMode) return;
+
+    var prevDay = Math.floor(((state.clockOffset || 0) + (state.gameTime || 0)) / 86400);
+    state.gameTime = (state.gameTime || 0) + dt;
+    var curDay = Math.floor(((state.clockOffset || 0) + (state.gameTime || 0)) / 86400);
+    if (state.stage !== 'egg' && curDay > prevDay) {
+      state.age = (state.age || 0) + (curDay - prevDay);
+    }
+
+    // Expire unattended Random Encounter
+    if (gz.encounter && state.gameTime >= gz.encounter.expiresAt) {
+      gz.encounter = null;
+    }
+
+    // Egg hatching (8 seconds)
+    if (state.stage === 'egg') {
+      if (state.gameTime / 3600 >= (state.evoDueAt || 0)) {
+        enterForm(state, 'dmgz_botamon', false);
+      }
+      return;
+    }
+
+    var m = currentMon(state);
+    if (!m) return;
+
+    // Sleep & wake schedule
+    var shouldSleep = isSleepWindow(state, m);
+    if (shouldSleep && (state.wakeUntilGame || 0) > state.gameTime) {
+      shouldSleep = false;
+    }
+    if (shouldSleep) {
+      if (!state.sleeping) {
+        state.sleeping = true;
+        if (state.lights) {
+          gz.callLightsAt = state.gameTime;
+          gz.callLightsMissed = false;
+        }
+      }
+      if (state.lights && gz.callLightsAt != null && !gz.callLightsMissed &&
+          (state.gameTime - gz.callLightsAt) >= CALL_SLEEP_TIMEOUT) {
+        gz.callLightsMissed = true;
+        recordCareMistake(state);
+      }
+    } else {
+      if (state.sleeping) {
+        state.sleeping = false;
+        state.lights = true;
+        gz.callLightsAt = null;
+        gz.callLightsMissed = false;
+        // Morning wake refills Energy (DP)
+        state.dp = state.dpMax || 0;
+      }
+    }
+
+    // Care decay (paused while sleeping)
+    if (!state.sleeping) {
+      var lossSec = (m.lossMin || 48) * 60;
+      gz.hungerAccum = (gz.hungerAccum || 0) + dt;
+      while (gz.hungerAccum >= lossSec) {
+        gz.hungerAccum -= lossSec;
+        if (state.hunger > 0) state.hunger--;
+      }
+      gz.strengthAccum = (gz.strengthAccum || 0) + dt;
+      while (gz.strengthAccum >= lossSec) {
+        gz.strengthAccum -= lossSec;
+        if (state.strength > 0) state.strength--;
+      }
+      var poopSec = D.POOP_SEC[m.stage];
+      if (poopSec) {
+        gz.poopAccum = (gz.poopAccum || 0) + dt;
+        while (gz.poopAccum >= poopSec) {
+          gz.poopAccum -= poopSec;
+          if ((state.poop || 0) < 8) {
+            state.poop = (state.poop || 0) + 1;
+            if (state.poop >= 8) {
+              triggerInjury(state);
+              if (state.dead) return;
+            }
+          }
+        }
+      }
+
+      // Hunger & Strength empty calls (10 min CM timeout)
+      if (state.hunger <= 0) {
+        if (gz.callHungerAt == null) { gz.callHungerAt = state.gameTime; gz.callHungerMissed = false; }
+        else if (!gz.callHungerMissed && (state.gameTime - gz.callHungerAt) >= CALL_CARE_TIMEOUT) {
+          gz.callHungerMissed = true;
+          recordCareMistake(state);
+        }
+      } else {
+        gz.callHungerAt = null;
+        gz.callHungerMissed = false;
+      }
+
+      if (state.strength <= 0 && m.stage !== 'I') {
+        if (gz.callStrengthAt == null) { gz.callStrengthAt = state.gameTime; gz.callStrengthMissed = false; }
+        else if (!gz.callStrengthMissed && (state.gameTime - gz.callStrengthAt) >= CALL_CARE_TIMEOUT) {
+          gz.callStrengthMissed = true;
+          recordCareMistake(state);
+        }
+      } else {
+        gz.callStrengthAt = null;
+        gz.callStrengthMissed = false;
+      }
+
+      // 12 consecutive hours empty hunger/strength -> death
+      if (state.hunger <= 0 || (state.strength <= 0 && m.stage !== 'I')) {
+        if (gz.emptySince == null) gz.emptySince = state.gameTime;
+        else if ((state.gameTime - gz.emptySince) >= EMPTY_DEATH_SEC) {
+          triggerDeath(state, rng);
+          return;
+        }
+      } else {
+        gz.emptySince = null;
+      }
+    }
+
+    // 6 consecutive hours injured -> death
+    if (state.injured) {
+      if (gz.injuredSince == null) gz.injuredSince = state.gameTime;
+      else if ((state.gameTime - gz.injuredSince) >= INJURED_DEATH_SEC) {
+        triggerDeath(state, rng);
+        return;
+      }
+    } else {
+      gz.injuredSince = null;
+    }
+
+    // Scheduled Random Encounter check
+    checkScheduledEncounter(state);
+
+    // Evolution timer check (ticks even during sleep per Humulos manual)
+    var curHours = state.gameTime / 3600;
+    if (state.evoDueAt != null && isFinite(state.evoDueAt) && curHours >= state.evoDueAt) {
+      var nextId = evaluateEvolution(state, rng);
+      if (nextId) {
+        enterForm(state, nextId, false);
+        return;
+      }
+      // Stage IV / V / VI missed evolution: 5+ CMs after timer -> death; otherwise re-check every 12h
+      if ((m.stage === 'IV' || m.stage === 'V' || m.stage === 'VI') && (state.careMistakes || 0) >= 5) {
+        triggerDeath(state, rng);
+        return;
+      }
+      state.evoDueAt = curHours + 12;
+    }
+    // Stage VI+ age/CM death check after 48h in form with 5+ CMs
+    if (m.stage === 'VI+' && (state.gameTime - (state.stageEnteredGame || 0)) >= 48 * 3600 && (state.careMistakes || 0) >= 5) {
+      triggerDeath(state, rng);
+    }
+  }
+
+  function tick(state, realNow, opts) {
+    opts = opts || {};
+    migrateState(state);
+    realNow = realNow != null ? realNow : Date.now();
+    var rng = typeof opts.rng === 'function' ? opts.rng : Math.random;
+    var last = typeof state.lastReal === 'number' ? state.lastReal : realNow;
+    var elapsedReal = Math.max(0, (realNow - last) / 1000);
+    state.lastReal = realNow;
+    var spd = clamp(Number(state.speed) || 1, 1, 600);
+    var simDt = Math.min(elapsedReal * spd, MAX_CATCHUP_SEC);
+    if (simDt <= 0) return { ok: true, dt: 0 };
+
+    // Use fine 1-second steps during egg stage (8s hatch), 60-second steps afterward
+    var rem = simDt;
+    while (rem > 0 && !state.dead && !state.dmgz.coldMode) {
+      var step = (state.stage === 'egg') ? Math.min(rem, 1) : Math.min(rem, SIM_STEP_SEC);
+      simStep(state, step, rng);
+      rem -= step;
+    }
+    return { ok: true, dt: simDt };
+  }
+
+  function wakeTemporarilyIfSleeping(state) {
+    if (state.sleeping) {
+      state.sleeping = false;
+      state.lights = true;
+      state.wakeUntilGame = (state.gameTime || 0) + WAKE_CARE_SEC;
+    }
+  }
+
+  function feed(state, kind) {
+    var D = dataMod();
+    migrateState(state);
+    if (state.dead || state.stage === 'egg' || state.dmgz.coldMode) return { ok: false, refused: true };
+    if (state.injured) return { ok: false, refused: true, reason: 'injured' };
+    wakeTemporarilyIfSleeping(state);
+    if (kind === 'protein') {
+      if (state.strength >= 4) state.dmgz.proteinOverdoses = (state.dmgz.proteinOverdoses || 0) + 1;
+      state.strength = Math.min(4, (state.strength || 0) + 1);
+      state.weight = Math.min(99, (state.weight || 0) + 2);
+      if (state.dpMax > 0) state.dp = Math.min(state.dpMax, (state.dp || 0) + 1);
+      if (D) addGCells(state, D.GCELL.DELTA.protein);
+      state.dmgz.callStrengthAt = null;
+      state.dmgz.callStrengthMissed = false;
+      state.dmgz.emptySince = null;
+      return { ok: true, kind: 'protein', gDelta: D ? D.GCELL.DELTA.protein : -4 };
+    }
+    // Meat
+    if (state.hunger >= 4) return { ok: false, refused: true, reason: 'full' };
+    state.hunger = Math.min(4, (state.hunger || 0) + 1);
+    state.weight = Math.min(99, (state.weight || 0) + 1);
+    state.dmgz.callHungerAt = null;
+    state.dmgz.callHungerMissed = false;
+    if (state.strength > 0 || state.stage === 'I') state.dmgz.emptySince = null;
+    return { ok: true, kind: 'meat', gDelta: 0 };
+  }
+
+  function flush(state) {
+    migrateState(state);
+    if (state.dead || state.stage === 'egg' || state.dmgz.coldMode) return { ok: false };
+    var had = (state.poop || 0) > 0;
+    state.poop = 0;
+    return { ok: true, hadPoop: had, asleep: !!state.sleeping };
+  }
+
+  function setLights(state, on) {
+    migrateState(state);
+    if (state.dead || state.stage === 'egg') return { ok: false };
+    state.lights = !!on;
+    if (!state.lights) {
+      state.dmgz.callLightsAt = null;
+      state.dmgz.callLightsMissed = false;
+    }
+    return { ok: true, lights: state.lights };
+  }
+
+  function setColdMode(state, on) {
+    migrateState(state);
+    if (state.dead || state.stage === 'egg') return { ok: false };
+    state.dmgz.coldMode = !!on;
+    if (on) {
+      state.dmgz.encIdx = 0;
+      state.dmgz.encounter = null;
+    }
+    return { ok: true, coldMode: state.dmgz.coldMode };
+  }
+
+  function heal(state) {
+    migrateState(state);
+    if (state.dead || state.stage === 'egg' || state.dmgz.coldMode) return { ok: false };
+    if (!state.injured) return { ok: false, noop: true };
+    var m = currentMon(state);
+    var need = (m && m.heal) ? m.heal : 1;
+    state.dmgz.healDoses = (state.dmgz.healDoses || 0) + 1;
+    if (state.dmgz.healDoses >= need) {
+      state.injured = false;
+      state.dmgz.healDoses = 0;
+      state.dmgz.injuredSince = null;
+      return { ok: true, cured: true, needMore: false };
+    }
+    return { ok: true, cured: false, needMore: true };
+  }
+
+  function canTrain(state) {
+    if (!state || state.dead || state.injured || state.stage === 'egg' || state.stage === 'I' || state.dmgz.coldMode) {
+      return false;
+    }
+    return true;
+  }
+
+  function canBattle(state) {
+    if (!state || state.dead || state.injured || state.dmgz.coldMode) return false;
+    return state.stage !== 'egg' && state.stage !== 'I' && state.stage !== 'II';
+  }
+
+  function applyTrainPhase1Fail(state) {
+    var D = dataMod();
+    migrateState(state);
+    if (!canTrain(state)) return { ok: false };
+    wakeTemporarilyIfSleeping(state);
+    var m = currentMon(state);
+    var minWt = (m && m.minWt) || 5;
+    state.weight = Math.max(minWt, (state.weight || minWt) - 1);
+    advanceEncounterIndex(state);
+    var gDelta = D ? D.GCELL.DELTA.train1Fail : -2;
+    addGCells(state, gDelta);
+    return { ok: true, phase: 1, won: false, strGain: 0, gDelta: gDelta };
+  }
+
+  function applyTrainPhase2(state, won) {
+    var D = dataMod();
+    migrateState(state);
+    if (!canTrain(state)) return { ok: false };
+    wakeTemporarilyIfSleeping(state);
+    var m = currentMon(state);
+    var minWt = (m && m.minWt) || 5;
+    state.weight = Math.max(minWt, (state.weight || minWt) - 1);
+    state.strength = Math.min(4, (state.strength || 0) + 1);
+    state.train = (state.train || 0) + 1;
+    state.dmgz.callStrengthAt = null;
+    state.dmgz.callStrengthMissed = false;
+    if (state.hunger > 0) state.dmgz.emptySince = null;
+    advanceEncounterIndex(state);
+    var gDelta = D ? (won ? D.GCELL.DELTA.train2Win : D.GCELL.DELTA.train2Lose) : (won ? 4 : 2);
+    addGCells(state, gDelta);
+    return { ok: true, phase: 2, won: !!won, strGain: 1, gDelta: gDelta };
+  }
+
+  function effectivePower(state) {
+    var D = dataMod();
+    var m = currentMon(state);
+    if (!m || !D) return 10;
+    var p = m.power || 10;
+    var b = D.POWER_BONUS[m.stage];
+    if (b) {
+      if ((state.strength || 0) >= 4) p += b[0];
+      if (state.dmgz && (state.dmgz.traited || state.dmgz.fromFragment)) p += b[1];
+    }
+    return p;
+  }
+
+  function attrAdvantage(a, b) {
+    if (!a || !b || a === 'Free' || b === 'Free' || a === b) return 0;
+    if ((a === 'Vaccine' && b === 'Virus') || (a === 'Virus' && b === 'Data') || (a === 'Data' && b === 'Vaccine')) return 5;
+    return -5;
+  }
+
+  function hitRate(pPow, pAttr, ePow, eAttr) {
+    var base = Math.round((pPow * 100) / Math.max(1, pPow + ePow));
+    return clamp(base + attrAdvantage(pAttr, eAttr), 5, 95);
+  }
+
+  function resolveBattle(state, enemy, opts) {
+    var D = dataMod();
+    opts = opts || {};
+    migrateState(state);
+    var rng = typeof opts.rng === 'function' ? opts.rng : Math.random;
+    var m = currentMon(state);
+    if (!m || !D) return { ok: false };
+    var foeMon = D.monster(enemy.mon) || m;
+    var chargeLevel = clamp(opts.chargeLevel || 0, 0, 4);
+    var chargeBoost = [0, 4, 8, 13, 18][chargeLevel];
+    var pPow = effectivePower(state) + chargeBoost;
+    var ePow = enemy.power || foeMon.power || 20;
+    var eAttr = enemy.attr || foeMon.attr || 'Free';
+    var pct = hitRate(pPow, m.attr, ePow, eAttr);
+
+    var pHp = 3, eHp = 3;
+    var rounds = [];
+    for (var r = 0; r < 5 && pHp > 0 && eHp > 0; r++) {
+      var pHit = (rng() * 100) < pct;
+      if (pHit) eHp--;
+      else pHp--;
+      rounds.push({ round: r + 1, playerHit: pHit, pHp: pHp, eHp: eHp });
+    }
+    var won = eHp <= 0 || pHp > eHp;
+    var isEnc = !!opts.isEncounter;
+    var gDelta = isEnc
+      ? (won ? D.GCELL.DELTA.encounterWin : D.GCELL.DELTA.encounterLose)
+      : (won ? D.GCELL.DELTA.battleWin : D.GCELL.DELTA.battleLose);
+
+    var injuredNow = false;
+    if (opts.commit !== false) {
+      wakeTemporarilyIfSleeping(state);
+      if (state.dp > 0) state.dp = Math.max(0, state.dp - 1);
+      state.battles = (state.battles || 0) + 1;
+      if (won) state.wins = (state.wins || 0) + 1;
+      else state.losses = (state.losses || 0) + 1;
+      state.last15 = (state.last15 || []).concat([won]).slice(-15);
+      addGCells(state, gDelta);
+      if (isEnc) state.dmgz.encounter = null;
+      var injChance = won ? 0.10 : 0.40;
+      if (rng() < injChance) {
+        injuredNow = true;
+        triggerInjury(state);
+      }
+    }
+    return {
+      ok: true,
+      won: won,
+      rounds: rounds,
+      playerHp: pHp,
+      enemyHp: eHp,
+      hitPct: pct,
+      gDelta: gDelta,
+      injured: injuredNow,
+      foe: foeMon.id
+    };
+  }
+
+  function completeQuestArea(state, areaId) {
+    var D = dataMod();
+    migrateState(state);
+    var gz = state.dmgz;
+    var area = null;
+    if (D) {
+      for (var i = 0; i < D.QUEST_AREAS.length; i++) {
+        if (D.QUEST_AREAS[i].id === areaId) { area = D.QUEST_AREAS[i]; break; }
+      }
+    }
+    if (!area) return { ok: false };
+    gz.questCleared[area.id] = true;
+    var unlocked = null;
+    if (area.unlock === 'bg_logo') { gz.unlockedBgs.dmgz_bg_logo = true; unlocked = 'dmgz_bg_logo'; }
+    else if (area.unlock === 'gcell_bg2') { gz.unlockedBgs.gcell_bg2 = true; unlocked = 'gcell_bg2'; }
+    else if (area.unlock === 'area7_evo') { gz.area7Cleared = true; unlocked = 'area7_evo'; }
+    else if (area.unlock === 'bg_70th') { gz.unlockedBgs.dmgz_bg_70th = true; unlocked = 'dmgz_bg_70th'; }
+    return { ok: true, areaId: area.id, unlocked: unlocked };
+  }
+
+  function isCallLit(state) {
+    if (!state || state.dead || !state.dmgz || state.dmgz.coldMode) return false;
+    var gz = state.dmgz;
+    if (gz.encounter) return true;
+    if (state.stage === 'egg') return false;
+    if (state.hunger <= 0) return true;
+    if (state.stage !== 'I' && state.strength <= 0) return true;
+    if (state.sleeping && state.lights && gz.callLightsAt != null) return true;
+    return false;
+  }
+
+  function cycleActiveBg(state) {
+    migrateState(state);
+    var gz = state.dmgz;
+    var opts = ['gcell'];
+    if (gz.unlockedBgs.dmgz_bg_logo) opts.push('dmgz_bg_logo');
+    if (gz.unlockedBgs.dmgz_bg_70th) opts.push('dmgz_bg_70th');
+    var idx = opts.indexOf(gz.activeBg || 'gcell');
+    gz.activeBg = opts[(idx + 1) % opts.length];
+    return gz.activeBg;
+  }
+
+  var api = {
+    defaultState: defaultState,
+    migrateState: migrateState,
+    clockSeconds: clockSeconds,
+    tick: tick,
+    addGCells: addGCells,
+    winRatio: winRatio,
+    currentMon: currentMon,
+    enterForm: enterForm,
+    evaluateEvolution: evaluateEvolution,
+    triggerInjury: triggerInjury,
+    triggerDeath: triggerDeath,
+    hatchNext: hatchNext,
+    feed: feed,
+    flush: flush,
+    setLights: setLights,
+    setColdMode: setColdMode,
+    heal: heal,
+    canTrain: canTrain,
+    canBattle: canBattle,
+    applyTrainPhase1Fail: applyTrainPhase1Fail,
+    applyTrainPhase2: applyTrainPhase2,
+    effectivePower: effectivePower,
+    attrAdvantage: attrAdvantage,
+    hitRate: hitRate,
+    resolveBattle: resolveBattle,
+    completeQuestArea: completeQuestArea,
+    triggerEncounterNow: triggerEncounterNow,
+    declineEncounter: declineEncounter,
+    isCallLit: isCallLit,
+    cycleActiveBg: cycleActiveBg
+  };
+
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  root.DmgzEngine = api;
+})(typeof globalThis !== 'undefined' ? globalThis : this);

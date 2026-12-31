@@ -298,6 +298,12 @@ html.booting #stage { visibility: hidden; }
   box-shadow: inset 0 4px 10px rgba(50, 30, 4, 0.7),
               inset 0 0 0 1px rgba(80, 50, 0, 0.3);
 }
+.device[data-model="dmc-godzilla"] .pad:active,
+.device[data-model="dmc-godzilla"] .pad.is-pressed {
+  background: rgba(140, 26, 30, 0.45);
+  box-shadow: inset 0 4px 10px rgba(45, 8, 12, 0.75),
+              inset 0 0 0 1px rgba(60, 180, 255, 0.32);
+}
 /* Pendulum / Pen20 shells are product photos that already have the real
    buttons. Pads stay transparent so those show through; a press only
    darkens and sinks the hit target. */

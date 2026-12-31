@@ -152,8 +152,19 @@
     return !!(p && p.family === 'digivice');
   }
 
+  function isDmgz(state) {
+    var p = profileFor(state);
+    return !!(p && p.family === 'dmc-godzilla');
+  }
+
+  function isDmgzEgg(kind) {
+    var p = profileByEgg(kind);
+    return !!(p && p.family === 'dmc-godzilla');
+  }
+
   function engineFor(state) {
     var p = profileFor(state);
+    if (p && p.family === 'dmc-godzilla' && root.DmgzEngine) return root.DmgzEngine;
     if (p && p.family === 'digivice' && root.DigiviceEngine) return root.DigiviceEngine;
     if (p && p.family === 'pen20' && root.Pen20Engine) return root.Pen20Engine;
     if (p && p.family === 'pendulum' && root.PendulumEngine) return root.PendulumEngine;
@@ -240,6 +251,13 @@
   }
 
   function hatchEgg(prev, version, randomize, special, deviceFamily) {
+    if (isDmgzEgg(special) && root.DmgzEngine) {
+      var sgz = root.DmgzEngine.defaultState(special);
+      sgz.speed = (prev && prev.speedMigrated && prev.speed) ? prev.speed : 1;
+      sgz.speedMigrated = true;
+      if (root.Steps && root.Steps.carryLedger) root.Steps.carryLedger(prev, sgz);
+      return sgz;
+    }
     if (isDigiviceEgg(special) && root.DigiviceEngine) {
       var sdv = root.DigiviceEngine.defaultState(special);
       sdv.speed = (prev && prev.speedMigrated && prev.speed) ? prev.speed : 1;
@@ -268,7 +286,7 @@
      now. Everything else (Pendulum 1.0–5.5 / ZERO, Pen20, 神聖計畫 Digivice,
      …) stays in the code, assets and tests but is hidden. To bring a line
      back, add its family here (one line). */
-  var ENABLED_FAMILIES = ['dm1997', 'dm20'];
+  var ENABLED_FAMILIES = ['dm1997', 'dm20', 'dmc-godzilla'];
 
   function isFamilyEnabled(family) {
     return ENABLED_FAMILIES.indexOf(String(family || 'dm1997')) >= 0;
@@ -281,6 +299,7 @@
     var p = profileByEgg(k);
     if (p && p.family) return p.family;
     if (DM20_EGGS[k]) return 'dm20';
+    if (/^dmgz_/.test(k)) return 'dmc-godzilla';
     if (/^pen_20th/.test(k)) return 'pen20';
     if (/^pen_/.test(k)) return 'pendulum';
     if (/^dv1999/.test(k)) return 'digivice';
@@ -321,6 +340,8 @@
     isPen20Egg: isPen20Egg,
     isDigivice: isDigivice,
     isDigiviceEgg: isDigiviceEgg,
+    isDmgz: isDmgz,
+    isDmgzEgg: isDmgzEgg,
     engineFor: engineFor,
     tick: tick,
     syncClock: syncClock,

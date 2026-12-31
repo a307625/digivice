@@ -530,7 +530,9 @@
     { id: 'egg_pen_20th_sk', dataEgg: 'pen_20th_sk', label: '新超代 銀黑數碼蛋' },
     { id: 'egg_pen_20th_sb', dataEgg: 'pen_20th_sb', label: '新超代 銀藍數碼蛋' },
     { id: 'egg_dv1999_v1', dataEgg: 'dv1999_v1', label: '神聖計畫 Ver.1' },
-    { id: 'egg_dv1999_v2', dataEgg: 'dv1999_v2', label: '神聖計畫 Ver.2' }
+    { id: 'egg_dv1999_v2', dataEgg: 'dv1999_v2', label: '神聖計畫 Ver.2' },
+    { id: 'dmgz_egg_black', dataEgg: 'dmgz_egg_black', label: 'WARGREYMON: "G" EROSION MODE COLOR' },
+    { id: 'dmgz_egg_classic', dataEgg: 'dmgz_egg_classic', label: 'WARGREYMON: "G" EROSION MODE CLASSIC COLOR' }
   ];
 
   var api = {

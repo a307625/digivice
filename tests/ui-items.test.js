@@ -123,7 +123,7 @@ console.log('4b) Colour meat/pill: enclosed interior holes filled, outline and o
 
 
 console.log('5) Egg picker: one flat list, names only, no targets, no random');
-ok(items.EGG_PICKER.length === 30, '30 eggs (15 prior + 11 Pendulum OG + 2 Ver.20th + 2 神聖計畫)');
+ok(items.EGG_PICKER.length === 32, '32 eggs (15 prior + 11 Pendulum OG + 2 Ver.20th + 2 神聖計畫 + 2 哥吉拉 70th)');
 ok(items.EGG_PICKER.every((e) => e.label && e.id && e.dataEgg && e.label.indexOf('→') < 0), 'labels have no arrows');
 ok(items.EGG_PICKER.every((e) => !/斬龍|破壞龍|杜蘭達|阿爾法|拉結爾|戰鬥暴龍|傑斯|阿波羅|狄安娜/.test(e.label)), 'labels have no mega targets');
 ok(items.EGG_PICKER.every((e) => e.dataEgg !== 'random'), 'no random pool');

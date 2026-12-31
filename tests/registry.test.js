@@ -134,7 +134,7 @@ console.log('5) 1997 Engine.tick ignores (delegates) a pendulum save');
 console.log('6) Egg picker is still one flat list with no spoilers (items)');
 {
   const items = require('../js/items.js');
-  ok(items.EGG_PICKER.length === 30, '30 eggs');
+  ok(items.EGG_PICKER.length === 32, '32 eggs');
   ok(items.EGG_PICKER.some((e) => e.dataEgg === 'pen_zero'), 'Pendulum ZERO egg still present');
   ok(items.EGG_PICKER.some((e) => e.dataEgg === 'pen_1_0'), '1.0 egg still present');
   ok(items.EGG_PICKER.some((e) => e.dataEgg === 'pen_1_5'), '1.5 egg present');

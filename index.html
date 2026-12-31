@@ -53,14 +53,19 @@
        Devices.profileFor for the 1997 / DM20 bricks; other lines are set by
        ui.js. Image URLs carry the build (?v=) so an update can't mix files. */
     (function () {
-      var V = window.__ASSET_V = '333';
+      var V = window.__ASSET_V = '334';
       var de = document.documentElement;
       de.classList.add('booting');
       var DM20 = { zuba: 'dm20-zuba', meicoo: 'dm20-zuba', corona: 'dm20-omega', luna: 'dm20-alpha', doru: 'dm20-alpha',
         hack: 'dm20-brown', dra_blue: 'dm20-brown', dra_green: 'dm20-brown', anime_agumon: 'dm20-brown', anime_gabumon: 'dm20-brown' };
-      var s = null, shell = null, ver = 0;
+      var s = null, shell = null, ver = 0, gzBg = null;
       try { s = JSON.parse(localStorage.getItem('digivice-save-v1') || 'null'); } catch (e) { s = null; }
       if (!s || typeof s !== 'object') { shell = 'dm1997-v1'; ver = 1; }
+      else if (s.family === 'dmc-godzilla' || s.deviceFamily === 'dmc-godzilla') {
+        shell = (s.deviceId === 'dmc-gz-classic') ? 'dmc-gz-classic' : 'dmc-gz-black';
+        var gzTier = (s.dmgz && s.dmgz.gTier >= 1 && s.dmgz.gTier <= 4) ? s.dmgz.gTier : 1;
+        gzBg = './assets/user-sprites/backgrounds/dmgz_bg_lv' + gzTier + '_day.png?v=' + V;
+      }
       else if (s.dm20Shell && /^dm20-[a-z]+$/.test(String(s.dm20Shell))) { shell = s.dm20Shell; }
       else if (s.deviceFamily === 'dm20') { shell = 'dm20-zuba'; }
       else if (s.deviceId && /^dm1997-v[1-5]$/.test(s.deviceId)) { ver = +s.deviceId.charAt(8); shell = s.deviceId; }
@@ -72,7 +77,7 @@
         shell = 'dm1997-v' + ver;
       }
       var boot = window.__bootShell = { shell: shell, ver: ver, src: shell ? './icons/shell/' + shell + '.webp?v=' + V : null,
-        bg: ver ? './assets/user-sprites/backgrounds/dm1997_v' + ver + '_day.png?v=' + V : null };
+        bg: gzBg || (ver ? './assets/user-sprites/backgrounds/dm1997_v' + ver + '_day.png?v=' + V : null) };
       function preload(href) {
         if (!href) return;
         var l = document.createElement('link');
@@ -190,7 +195,7 @@
       <div class="row">
         <button type="button" class="btn" id="btn-sound">音效：關</button>
       </div>
-      <p style="margin-top:10px" id="app-version">版本：v333</p>
+      <p style="margin-top:10px" id="app-version">版本：v334</p>
       <div class="row">
         <button type="button" class="btn" id="btn-sw-update">檢查更新</button>
       </div>
@@ -206,6 +211,7 @@
       <div class="row egg-device-bar" id="egg-device-bar">
         <button type="button" class="btn egg-dev-btn primary" data-egg-device="dm1997">1997 初代</button>
         <button type="button" class="btn egg-dev-btn" data-egg-device="dm20">DM20 20週年</button>
+        <button type="button" class="btn egg-dev-btn" data-egg-device="dmc-godzilla">哥吉拉 70th</button>
       </div>
       <p id="egg-picker-desc">點一顆蛋開始育成。</p>
       <div class="row egg-grid" id="egg-row"></div>
@@ -356,6 +362,11 @@
   <script src="./js/devices/digivice/engine.js"></script>
   <script src="./js/devices/digivice/profiles.js"></script>
   <script src="./js/devices/digivice/ui.js"></script>
+  <script src="./js/devices/dmc-godzilla/data.js"></script>
+  <script src="./js/devices/dmc-godzilla/sprites.js"></script>
+  <script src="./js/devices/dmc-godzilla/engine.js"></script>
+  <script src="./js/devices/dmc-godzilla/profiles.js"></script>
+  <script src="./js/devices/dmc-godzilla/ui.js"></script>
   <script src="./js/devices/dm20/ui.js"></script>
   <script src="./js/engine.js"></script>
   <script src="./js/ui.js"></script>

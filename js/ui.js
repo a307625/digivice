@@ -218,6 +218,11 @@
     return !!(d && d.family === 'digivice');
   }
 
+  function isDmgz() {
+    var d = currentDevice();
+    return !!(d && d.family === 'dmc-godzilla');
+  }
+
   function engine() {
     if (window.Devices && window.Devices.engineFor) return window.Devices.engineFor(state);
     return window.Engine;
@@ -365,7 +370,7 @@
   }
   function renderIconArt(L) {
     var dev = currentDevice();
-    var gdir = (dev && dev.family === 'dm20' && L && L.glyphDir) ? L.glyphDir : null;
+    var gdir = (dev && (dev.family === 'dm20' || dev.family === 'dmc-godzilla') && L && L.glyphDir) ? L.glyphDir : null;
     if (gdir) {
       var gnames = {};
       (L.names_top || []).concat(L.names_bot || []).forEach(function (n) { gnames[n] = true; });
@@ -1148,6 +1153,7 @@
   }
 
   function isCalling() {
+    if (typeof isDmgz === 'function' && isDmgz() && window.DmgzUI && window.DmgzUI.isCallLit) return window.DmgzUI.isCallLit(state);
     var E = engine();
     if (E && E.isCallLit) return E.isCallLit(state);
     if (!state || state.dead) return false;
@@ -1272,7 +1278,7 @@
      is the v185 one (shell px 140-632 x 244-712, SCREEN97_BOX). */
   function colorGlass() {
     var d = currentDevice();
-    return !!(d && (d.family === 'dm1997' || d.family === 'dm20'));
+    return !!(d && (d.family === 'dm1997' || d.family === 'dm20' || d.family === 'dmc-godzilla'));
   }
 
   // Edge colour of each backdrop row (left = col 0, right = col 31). The
@@ -1648,7 +1654,8 @@
     var box = $('screen97');
     if (!box || screen97Busy) return;
     if (!colorGlass() || !lcdFit) { box.hidden = true; lastScreen97Key = ''; return; }
-    var isDm20Glass = !is1997Brick();
+    var isDmgzGlass = (typeof isDmgz === 'function' && isDmgz());
+    var isDm20Glass = !is1997Brick() && !isDmgzGlass;
     if (lcdFitStale()) {
       screen97Busy = true;
       try { sizeLcd(); } finally { screen97Busy = false; }
@@ -1664,11 +1671,15 @@
     var bt = Math.round((d.top + d.height * SCREEN97_BOX.top / 100) * dpr);
     var bw = Math.round(d.width * SCREEN97_BOX.width / 100 * dpr);
     var bh = Math.round(d.height * SCREEN97_BOX.height / 100 * dpr);
-    var ver = isDm20Glass ? 'dm20-' + (dm20EggKindForBg() || 'none') : backdropVersion();
+    var dmgzBg = (isDmgzGlass && typeof window !== 'undefined' && window.DmgzUI && window.DmgzUI.backdropFor)
+      ? window.DmgzUI.backdropFor(state) : null;
+    var ver = isDmgzGlass ? ('dmgz-' + (dmgzBg ? dmgzBg.key : 'lv1'))
+      : (isDm20Glass ? 'dm20-' + (dm20EggKindForBg() || 'none') : backdropVersion());
     var up;
-    if (isDm20Glass) { var dim = dm20BgImage(); up = dim ? { img: dim } : null; }
+    if (isDmgzGlass) { up = (dmgzBg && dmgzBg.img) ? { img: dmgzBg.img } : null; }
+    else if (isDm20Glass) { var dim = dm20BgImage(); up = dim ? { img: dim } : null; }
     else up = bg97Image(ver);
-    var key = [ver, up ? 'img:' + (isDm20Glass ? '' : bg97TimeOfDay()) : 'card', bl, bt, bw, bh, cr.left, cr.top, cr.width, cr.height, dpr].join(':');
+    var key = [ver, up ? 'img:' + ((isDm20Glass || isDmgzGlass) ? '' : bg97TimeOfDay()) : 'card', bl, bt, bw, bh, cr.left, cr.top, cr.width, cr.height, dpr].join(':');
     if (key === lastScreen97Key && !box.hidden) return;
     lastScreen97Key = key;
     box.style.left = (bl / dpr - d.left) + 'px';
@@ -5237,6 +5248,12 @@
     }
     if (view === 'linkWait') { drawLinkWait(); updateIcons(); return; }
     if (view === 'linkCopyWait') { drawDm20CopyWait(); updateIcons(); return; }
+    if (typeof isDmgz === 'function' && isDmgz() && window.DmgzUI) {
+      updateScreen97();
+      window.DmgzUI.draw(penHost());
+      updateIcons();
+      return;
+    }
     if (isDigivice() && window.Dv1999UI) {
       window.Dv1999UI.draw(penHost());
       updateIcons();
@@ -6931,6 +6948,7 @@
   }
 
   function maybeNewEggCombo() {
+    if (typeof isDmgz === 'function' && isDmgz()) return false;
     // v223 DM20 Phase 2B: A+B on "? EGG" / the right-hand grave picks the 2nd egg.
     if (keyA && keyB && dm20EggSlotShown()) {
       openSecondEggPicker();
@@ -7163,6 +7181,9 @@
       clockSetAdjust('h');
       return;
     }
+    if (typeof isDmgz === 'function' && isDmgz() && window.DmgzUI) {
+      if (window.DmgzUI.pressA(penHost())) return;
+    }
     if (isDigivice() && window.Dv1999UI) {
       if (window.Dv1999UI.pressA(penHost())) return;
     }
@@ -7195,6 +7216,9 @@
       if (getClockHold().shouldIgnoreClick()) return;
       clockSetAdjust('m');
       return;
+    }
+    if (typeof isDmgz === 'function' && isDmgz() && window.DmgzUI) {
+      if (window.DmgzUI.pressB(penHost())) return;
     }
     if (isDigivice() && window.Dv1999UI) {
       if (window.Dv1999UI.pressB(penHost())) return;
@@ -7246,6 +7270,9 @@
       view = (is1997Brick() || famClock === 'dm20') ? 'clock' : 'play';
       sel = -1;
       return;
+    }
+    if (typeof isDmgz === 'function' && isDmgz() && window.DmgzUI) {
+      if (window.DmgzUI.pressC(penHost())) return;
     }
     if (isDigivice() && window.Dv1999UI) {
       if (window.Dv1999UI.pressC(penHost())) return;
@@ -7600,6 +7627,10 @@
         startDyingFx(r.petDiedMon || (state.slots && state.slots[1] && state.slots[1].mon), true);
       }
       if (Date.now() - lastSave > 2500) persist();
+    }
+    if (typeof isDmgz === 'function' && isDmgz() && window.DmgzUI) {
+      window.DmgzUI.tickMinigame(penHost());
+      return;
     }
     if (isDigivice() && window.Dv1999UI && window.Dv1999UI.afterTick) {
       window.Dv1999UI.afterTick(penHost());
@@ -7956,7 +7987,7 @@
     if (!row || !items()) return;
     if (!keepDevice) {
       var curFam = (state && typeof currentDevice === 'function' && currentDevice()) ? currentDevice().family : '';
-      eggPickerDevice = (curFam === 'dm20') ? 'dm20' : 'dm1997';
+      eggPickerDevice = (curFam === 'dm20') ? 'dm20' : ((curFam === 'dmc-godzilla') ? 'dmc-godzilla' : 'dm1997');
     }
     var devBar = $('egg-device-bar');
     if (devBar) {
@@ -7966,7 +7997,7 @@
         devBar.querySelectorAll('[data-egg-device]').forEach(function (b) {
           b.addEventListener('click', function () {
             var dev = b.getAttribute('data-egg-device');
-            if (dev !== 'dm1997' && dev !== 'dm20') return;
+            if (dev !== 'dm1997' && dev !== 'dm20' && dev !== 'dmc-godzilla') return;
             eggPickerDevice = dev;
             fillEggGrid(true);
           });
@@ -7980,13 +8011,20 @@
     var desc = $('egg-picker-desc');
     if (desc) {
       if (secondEggMode) desc.textContent = '點一顆蛋作為第二隻數碼蛋。';
+      else if (eggPickerDevice === 'dmc-godzilla') desc.textContent = 'Digital Monster COLOR ゴジラ 70th Edition：獨立彩機（34 隻角色、G 細胞活性值、兩段訓練與怪獸襲來）。';
       else if (eggPickerDevice === 'dm20') desc.textContent = 'DM20 20週年機型：可選 Ver.1–5 或 20週年特殊蛋（10 圖示、可雙隻育成）。';
       else desc.textContent = '1997 初代機型：經典 Ver.1–5（8 圖示、單隻育成）。';
     }
     row.innerHTML = '';
     var allowedEggs = items().EGG_PICKER.filter(function (egg) { return eggAllowed(egg.dataEgg); });
-    if (!secondEggMode && eggPickerDevice === 'dm1997') {
+    if (secondEggMode) {
+      allowedEggs = allowedEggs.filter(function (egg) { return !/^dmgz_/.test(String(egg.dataEgg)); });
+    } else if (eggPickerDevice === 'dm1997') {
       allowedEggs = allowedEggs.filter(function (egg) { return /^[1-5]$/.test(String(egg.dataEgg)); });
+    } else if (eggPickerDevice === 'dm20') {
+      allowedEggs = allowedEggs.filter(function (egg) { return !/^dmgz_/.test(String(egg.dataEgg)); });
+    } else if (eggPickerDevice === 'dmc-godzilla') {
+      allowedEggs = allowedEggs.filter(function (egg) { return /^dmgz_/.test(String(egg.dataEgg)); });
     }
     allowedEggs.forEach(function (egg) {
       var btn = document.createElement('button');
@@ -8034,6 +8072,20 @@
         cx.beginPath();
         cx.arc(16, 16, 3, 0, Math.PI * 2);
         cx.fill();
+      } else if (/^dmgz_/.test(String(egg.dataEgg))) {
+        var cxG = c.getContext('2d');
+        cxG.imageSmoothingEnabled = false;
+        var isClassicG = /classic/.test(String(egg.dataEgg));
+        cxG.fillStyle = isClassicG ? '#e4e2d8' : '#22242c';
+        cxG.fillRect(0, 0, 32, 32);
+        cxG.strokeStyle = isClassicG ? '#4a6890' : '#d82830';
+        cxG.lineWidth = 2;
+        cxG.strokeRect(1, 1, 30, 30);
+        if (window.DmgzSprites) {
+          if (!window.DmgzSprites.isLoaded()) window.DmgzSprites.load();
+          var gzEgg = window.DmgzSprites.canvasFor('dmgz_egg', 'idle0', 26, 26, false);
+          if (gzEgg) cxG.drawImage(gzEgg, 3, 3);
+        }
       }
     });
     row.querySelectorAll('[data-egg]').forEach(function (btn) {
@@ -8429,6 +8481,12 @@
       // both keys are still down. A tap on A, then a tap on B or C, is
       // select then confirm/cancel — not the sound toggle.
       var r = maybeNewEggCombo() || maybeClockSetCombo() || maybeMuteCombo();
+      if (!r && typeof isDmgz === 'function' && isDmgz() && window.DmgzUI && window.DmgzUI.maybeChord(penHost(), keyA, keyC)) {
+        r = true;
+      }
+      if (!r && typeof isDmgz === 'function' && isDmgz() && window.DmgzUI && window.DmgzUI.maybeAB && window.DmgzUI.maybeAB(penHost(), keyA, keyB)) {
+        r = true;
+      }
       if (!r && isPen20() && window.Pen20UI && window.Pen20UI.maybeChord(penHost(), keyA, keyC)) {
         r = true;
       }
@@ -8729,6 +8787,9 @@
     if (window.UserSprites && window.UserSprites.load) {
       window.UserSprites.onChange(function () { cache = {}; fillEggGrid(); });
       try { window.UserSprites.load(); } catch (e) {}
+    }
+    if (window.DmgzSprites && window.DmgzSprites.onChange) {
+      window.DmgzSprites.onChange(function () { lastScreen97Key = ''; fillEggGrid(true); });
     }
     if ('serviceWorker' in navigator && !shotMode) {
       // v186 (Eric t239u, mixed old/new images): a new sw.js no longer takes

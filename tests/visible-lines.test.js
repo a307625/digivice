@@ -22,20 +22,21 @@ const ui = fs.readFileSync(path.join(__dirname, '../js/ui.js'), 'utf8');
 const reg = fs.readFileSync(path.join(__dirname, '../js/devices/registry.js'), 'utf8');
 
 console.log('1) One central allow-list');
-eq(D.ENABLED_FAMILIES, ['dm1997', 'dm20'], 'Devices.ENABLED_FAMILIES = 1997 + DM20');
+eq(D.ENABLED_FAMILIES, ['dm1997', 'dm20', 'dmc-godzilla'], 'Devices.ENABLED_FAMILIES = 1997 + DM20 + Godzilla 70th');
 eq((reg.match(/var ENABLED_FAMILIES = /g) || []).length, 1, 'declared once, in js/devices/registry.js');
 
-console.log('2) Picker: only Ver.1–5 and the DM20 eggs');
+console.log('2) Picker: Ver.1–5, DM20 eggs, and Godzilla 70th shells');
 const visible = PICKER.filter((e) => D.isEggEnabled(e.dataEgg)).map((e) => e.dataEgg);
 eq(visible.filter((v) => /^[1-5]$/.test(v)), ['1', '2', '3', '4', '5'], 'all five 1997 versions');
 const dm20 = Object.keys(D.DM20_EGGS);
-eq(visible.filter((v) => !/^[1-5]$/.test(v)).sort(), PICKER.map((e) => e.dataEgg).filter((v) => dm20.indexOf(v) >= 0).sort(), 'every DM20 egg in the picker');
-ok(visible.every((v) => ['dm1997', 'dm20'].indexOf(D.familyOfEgg(v)) >= 0), 'nothing else visible');
+eq(visible.filter((v) => !/^[1-5]$/.test(v) && !/^dmgz_/.test(v)).sort(), PICKER.map((e) => e.dataEgg).filter((v) => dm20.indexOf(v) >= 0).sort(), 'every DM20 egg in the picker');
+eq(visible.filter((v) => /^dmgz_/.test(v)).sort(), ['dmgz_egg_black', 'dmgz_egg_classic'], 'both Godzilla 70th shell cards visible');
+ok(visible.every((v) => ['dm1997', 'dm20', 'dmc-godzilla'].indexOf(D.familyOfEgg(v)) >= 0), 'nothing else visible');
 for (const hid of ['pen_1_0', 'pen_1_5', 'pen_2_0', 'pen_3_5', 'pen_5_5', 'pen_zero', 'pen_20th_sk', 'pen_20th_sb', 'dv1999_v1', 'dv1999_v2']) {
   ok(!D.isEggEnabled(hid), hid + ' hidden');
 }
-eq(PICKER.length, 30, 'hidden eggs are still defined (not deleted): 5 + 10 DM20 + 15 hidden');
-eq(visible.length, 15, '15 visible cards (5 + 10 DM20)');
+eq(PICKER.length, 32, 'hidden eggs are still defined (not deleted): 5 + 10 DM20 + 2 Godzilla + 15 hidden');
+eq(visible.length, 17, '17 visible cards (5 + 10 DM20 + 2 Godzilla)');
 ok(/items\(\)\.EGG_PICKER\.filter\(function \(egg\) \{ return eggAllowed\(egg\.dataEgg\); \}\)/.test(ui), 'fillEggGrid draws only allowed eggs');
 ok(/isDigitamaEggSprite\(egg\.id\)\) snapDm20EggDots\(c\)/.test(ui), 'picker applies the black-wrap snap to Ver.1-5 and every DM20 Digitama');
 ok(/function isDigitamaEggSprite\(id\) \{[\s\S]{0,220}egg_v\[1-5\]/.test(ui), 'isDigitamaEggSprite covers egg_v1..egg_v5 plus DM20 specials');
