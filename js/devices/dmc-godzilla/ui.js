@@ -38,7 +38,14 @@
   }
 
   var SELECTABLE = ['STATUS', 'FEED', 'TRAIN', 'BATTLE', 'FLUSH', 'LIGHT', 'MEDIC'];
-  var STATUS_PAGES = ['age', 'hunger', 'strength', 'dp', 'gcells', 'win', 'name', 'bg'];
+  var STATUS_PAGES = ['age', 'hunger', 'strength', 'gcells', 'dp', 'win'];
+  var SETTINGS_ITEMS = ['ハイケイ', 'アカルサ', 'オンリョウ'];
+  var GCELL_METER_TICKS = [0, 11, 21, 30];
+  var GCELL_COLORS = {
+    blue: '#2488f8',
+    yellow: '#e8c418',
+    red: '#e62424'
+  };
 
   var INK = '#1a1c16';
   var LIGHT_INK = '#f8fafc';
@@ -471,13 +478,23 @@
 
   // Local UI state (never mutates 1997/DM20 variables)
   var statusSub = 'menu'; // 'menu' | 'params' | 'album'
-  var statusPage = 0;     // in 'menu': 0=パラメーター, 1=アルバム; in 'params': 0..7
+  var statusPage = 0;     // in 'menu': 0=パラメーター, 1=アルバム; in 'params': 0..5
   var albumIdx = 0;       // 0..33
-  var nameOpenedAt = 0;
+  var albumCutin = false; // true while B toggled 32x16 Cut-in inside アルバム
+  var settingsSub = 'menu'; // 'menu' | 'bg' | 'bright' | 'sound'
+  var settingsSel = 0;      // 0=ハイケイ, 1=アカルサ, 2=オンリョウ
+  var brightnessLv = 5;     // 1..5
   var foodSel = 0;        // 0 = エサ, 1 = プロテイン
   var lightSel = 0;       // 0 = おん, 1 = おふ, 2 = コールド
   var questSel = 0;       // 0..9 (ステージ 1..9, F)
   var clockSet = { on: false, h: 12, m: 0, field: 0 };
+
+  // Long-press C state for real-hardware Settings menu (strictly isolated to dmc-godzilla)
+  var lastHost = null;
+  var lastActiveAt = 0;
+  var cHoldTimer = null;
+  var ignoreNextCClickUntil = 0;
+  var longPressBound = false;
 
   var walk = { x: 8, dir: -1, lastTick: -1 };
   var eatFx = { on: false, kind: 'meat', t: 0, startedAt: 0 };
@@ -724,35 +741,6 @@
         x += 2;
       }
     }
-  }
-
-  // Inverted black marquee box (cols 16..31, rows 8..15) for Japanese monster names
-  function drawNameMarquee(host, text) {
-    var ctx = host.ctx;
-    var d = dotScale(host);
-    var boxCol = 16, boxRow = 8, boxW = 16, boxH = 8;
-    ctx.fillStyle = INK;
-    ctx.fillRect(host.fx(boxCol), host.fy(boxRow), boxW * d, boxH * d);
-    var s = String(text || '');
-    var tw = dotTextWidth(s, 1);
-    if (tw <= 0) return;
-    var drawCol;
-    if (tw <= boxW - 2) {
-      drawCol = boxCol + Math.floor((boxW - tw) / 2);
-    } else {
-      var elapsed = Math.max(0, nowMs() - nameOpenedAt);
-      var holdMs = 700;
-      var stepMs = 135;
-      var pauseMs = 450;
-      var travel = tw + 4;
-      var cyc = holdMs + travel * stepMs + pauseMs;
-      var p = elapsed % cyc;
-      var off = p < holdMs ? 0 : (p >= holdMs + travel * stepMs ? -1 : Math.floor((p - holdMs) / stepMs));
-      if (off < 0) return;
-      drawCol = (boxCol + 1) - off;
-    }
-    // Draw 7-row glyphs on row 8 (fills rows 8..14 inside 8..15 box cleanly)
-    drawDotText(host, s, drawCol, boxRow, LIGHT_INK, boxCol, boxW, 1);
   }
 
   function drawHeartsRow(host, filled) {
@@ -1056,30 +1044,59 @@
     }
   }
 
-  // Compute exact 4-quarter bar fill (0..14) aligned to Blue (0-112) / Yellow (112-232) / Red (232-472)
-  function gCellMeterBars(pts) {
+  // Real-hardware 4-stage rolling 14-bar G-Cell meter (44 continuous cells across 4 tiers):
+  //   Lv1 (  0..111): 0..13 Blue bars (8 pts per bar)
+  //   Lv2 (112..231): Left 4 fixed Blue + Right 0..9 Yellow bars (12 pts per bar)
+  //   Lv3 (232..351): Left 4 fixed Yellow + Right 0..9 Red bars (12 pts per bar)
+  //   Lv4 (352..472): Left 4 fixed Red + Right 0..10 Red bars (12 pts per bar; 14 full at 472)
+  function gCellMeterSlots(pts) {
     var n = Math.max(0, Math.min(472, Math.round(Number(pts) || 0)));
-    if (n <= 0) return 0;
-    var b = n >= 112 ? 4 : Math.max(1, Math.floor((n / 112) * 4));
-    var y = n > 112 ? (n >= 232 ? 3 : Math.max(1, Math.floor(((n - 112) / 120) * 3))) : 0;
-    var r1 = n > 232 ? (n >= 352 ? 3 : Math.max(1, Math.floor(((n - 232) / 120) * 3))) : 0;
-    var r2 = n > 352 ? (n >= 472 ? 4 : Math.max(1, Math.floor(((n - 352) / 120) * 4))) : 0;
-    return Math.min(14, b + y + r1 + r2);
+    var bars = [];
+    var tier, i, extra;
+    if (n < 112) {
+      tier = 1;
+      extra = Math.floor(n / 8);
+      for (i = 0; i < extra; i++) bars.push(GCELL_COLORS.blue);
+    } else if (n < 232) {
+      tier = 2;
+      for (i = 0; i < 4; i++) bars.push(GCELL_COLORS.blue);
+      extra = Math.min(10, Math.floor((n - 112) / 12));
+      for (i = 0; i < extra; i++) bars.push(GCELL_COLORS.yellow);
+    } else if (n < 352) {
+      tier = 3;
+      for (i = 0; i < 4; i++) bars.push(GCELL_COLORS.yellow);
+      extra = Math.min(10, Math.floor((n - 232) / 12));
+      for (i = 0; i < extra; i++) bars.push(GCELL_COLORS.red);
+    } else {
+      tier = 4;
+      for (i = 0; i < 4; i++) bars.push(GCELL_COLORS.red);
+      extra = Math.min(10, Math.floor((n - 352) / 12));
+      for (i = 0; i < extra; i++) bars.push(GCELL_COLORS.red);
+    }
+    return { tier: tier, count: bars.length, bars: bars };
   }
 
-  function gCellBarColor(idx) {
-    if (idx < 4) return '#2488f8';  // Lv1 Blue
-    if (idx < 7) return '#e8c418';  // Lv2 Yellow
-    return '#e62424';               // Lv3-4 Red
+  function gCellMeterBars(pts) {
+    return gCellMeterSlots(pts).count;
   }
 
-  // ---- Status Menu, Parameters, and Album ----
+  function gCellBarColor(idx, pts) {
+    if (typeof pts === 'number') {
+      var slots = gCellMeterSlots(pts);
+      return slots.bars[idx] || GCELL_COLORS.red;
+    }
+    if (idx < 4) return GCELL_COLORS.blue;
+    if (idx < 7) return GCELL_COLORS.yellow;
+    return GCELL_COLORS.red;
+  }
+
+  // ---- Status Menu, Parameters (6 real-hardware pages), and Album ----
   function drawStatus(host) {
     var s = host.state, Eng = E(), Da = D();
-    fillMenuWash(host);
 
     // 1) Status Sub-Menu: パラメーター / アルバム
     if (statusSub === 'menu') {
+      fillMenuWash(host);
       var selIdx = statusPage % 2;
       drawBits(host, ARROW_RIGHT, 0, selIdx === 0 ? 1 : 9, INK);
       drawDotText(host, 'パラメーター', 7, 1, INK);
@@ -1087,25 +1104,34 @@
       return;
     }
 
-    // 2) Album View (browse all 34 monsters with Japanese nameJp)
+    // 2) Album View (real hardware: centered 16x16 sprite, no name marquee; B toggles 32x16 Cut-in)
     if (statusSub === 'album') {
       var list = Da ? Da.MONSTER_LIST : [];
-      var mon = list[albumIdx % list.length];
+      var mon = list.length ? list[albumIdx % list.length] : null;
       var unlocked = !!(mon && s.dmgz && s.dmgz.album && s.dmgz.album[mon.id]);
-      if (unlocked) {
-        drawMon(host, mon.id, 0, 0, 'idle0', false);
-      } else {
-        drawBits(host, LATIN['?'], 6, 5, INK);
+      if (albumCutin && unlocked) {
+        clearGlass(host);
+        drawCutin(host, mon.id, false);
+        return;
       }
-      var numStr = (albumIdx + 1 < 10 ? '0' : '') + (albumIdx + 1) + '/' + list.length;
-      drawSmallText(host, numStr, 14, 1, INK);
-      drawNameMarquee(host, unlocked ? mon.nameJp : '???');
+      fillMenuWash(host);
+      var curStr = (albumIdx + 1 < 10 ? '0' : '') + (albumIdx + 1);
+      var totStr = (list.length < 10 ? '0' : '') + list.length;
+      drawSmallText(host, curStr, 0, 1, INK);
+      host.ctx.fillStyle = INK;
+      host.ctx.fillRect(host.fx(0), host.fy(7), 7 * dotScale(host), dotScale(host));
+      drawSmallText(host, totStr, 0, 9, INK);
+      if (unlocked) {
+        drawMon(host, mon.id, 8, 0, (host.animTick() % 2) ? 'idle1' : 'idle0', false);
+      } else {
+        drawBits(host, LATIN['?'], 14, 5, INK);
+      }
       return;
     }
 
-    // 3) Parameters Pages
+    // 3) Parameters Pages (exact 6-page order: age -> hunger -> strength -> gcells -> dp -> win)
+    fillMenuWash(host);
     var page = STATUS_PAGES[statusPage % STATUS_PAGES.length];
-    var m = Eng ? Eng.currentMon(s) : null;
 
     if (page === 'age') {
       drawPalSprite(host, PET_ICON, STATUS_ICON_PAL, 0, 0);
@@ -1120,43 +1146,138 @@
     } else if (page === 'strength') {
       drawBits(host, STATUS_LABELS.strength.rows, STATUS_LABELS.strength.x, STATUS_LABELS.strength.y, INK);
       drawHeartsRow(host, s.strength || 0);
+    } else if (page === 'gcells') {
+      drawBits(host, STATUS_LABELS.gcells.rows, STATUS_LABELS.gcells.x, STATUS_LABELS.gcells.y, INK);
+      var gSlots = gCellMeterSlots(s.dmgz ? s.dmgz.gCells : 0);
+      drawBorderedMeter(host, GCELL_METER_TICKS, function (i) { return gSlots.bars[i]; }, gSlots.count);
     } else if (page === 'dp') {
       drawBits(host, STATUS_LABELS.dp.rows, STATUS_LABELS.dp.x, STATUS_LABELS.dp.y, INK);
       var dpMax = s.dpMax || 0;
       var dpBars = dpMax > 0 ? Math.round(((s.dp || 0) / dpMax) * 14) : 0;
       var dpColor = dpBars <= 4 ? '#d64121' : (dpBars <= 9 ? '#e6c820' : '#21d75a');
       drawBorderedMeter(host, [0, 15, 30], dpColor, dpBars);
-    } else if (page === 'gcells') {
-      drawBits(host, STATUS_LABELS.gcells.rows, STATUS_LABELS.gcells.x, STATUS_LABELS.gcells.y, INK);
-      var gBars = gCellMeterBars(s.dmgz ? s.dmgz.gCells : 0);
-      drawBorderedMeter(host, [0, 8, 15, 22, 30], gCellBarColor, gBars);
     } else if (page === 'win') {
       drawBits(host, STATUS_LABELS.win.rows, STATUS_LABELS.win.x, STATUS_LABELS.win.y, INK);
       var wr = Eng ? Eng.winRatio(s) : 0;
       drawNumberRight(host, wr, 22, 8, INK);
       drawBits(host, PERCENT_ART, 24, 8, INK);
-    } else if (page === 'name') {
-      var sprId = s.stage === 'egg' ? (s.dmgz.fromFragment ? 'dmgz_frag' : 'dmgz_egg') : s.mon;
-      drawMon(host, sprId, 0, 0, 'idle0', false);
-      if (s.dmgz && s.dmgz.fromFragment) {
-        drawBits(host, LATIN.G, 26, 1, '#d81818');
-      } else if (m) {
-        var idxStr = '#' + (m.num + 1 < 10 ? '0' : '') + (m.num + 1);
-        drawSmallText(host, idxStr, 19, 1, INK);
-      }
-      var jpName = m ? m.nameJp : (s.dmgz.fromFragment ? 'Gサイボウ' : 'デジタマ');
-      drawNameMarquee(host, jpName);
-    } else if (page === 'bg') {
-      drawDotText(host, 'はいけい', 1, 1, INK);
-      drawBits(host, ARROW_RIGHT, 0, 9, INK);
-      var bgLabel = s.dmgz.activeBg === 'dmgz_bg_logo' ? 'ロゴ'
-        : (s.dmgz.activeBg === 'dmgz_bg_70th' ? '70TH' : 'Gサイボウ');
-      if (bgLabel === 'Gサイボウ') {
-        drawBits(host, WORD_ARTS['Gサイボウ_MENU'], 7, 9, INK);
-      } else {
-        drawDotText(host, bgLabel, 7, 9, INK);
-      }
     }
+  }
+
+  // ---- Long-press C Settings Menu (real hardware: ハイケイ / アカルサ / オンリョウ) ----
+  function cancelCHold() {
+    if (cHoldTimer) {
+      clearTimeout(cHoldTimer);
+      cHoldTimer = null;
+    }
+  }
+
+  function canOpenSettingsFromPlay(host) {
+    if (!host || !host.state || host.state.family !== 'dmc-godzilla') return false;
+    if ((nowMs() - lastActiveAt) > 250) return false;
+    if (typeof document !== 'undefined' && document.getElementById) {
+      var dev = document.getElementById('device');
+      if (dev && dev.getAttribute && dev.getAttribute('data-model') !== 'dmc-godzilla') return false;
+    }
+    var s = host.state;
+    if ((host.view || 'play') !== 'play') return false;
+    if (host.getSel && host.getSel() >= 0) return false;
+    if (s.dead || s.stage === 'egg' || eatFx.on || flushFx.on) return false;
+    if (s.dmgz && s.dmgz.encounter) return false;
+    return true;
+  }
+
+  function openSettings(host) {
+    if (!host || !host.state || host.state.family !== 'dmc-godzilla') return false;
+    settingsSub = 'menu';
+    settingsSel = 0;
+    if (host.setSel) host.setSel(-1);
+    if (host.setView) host.setView('settings');
+    beep(host, 1400, 45);
+    return true;
+  }
+
+  function startCHold(suppressClick) {
+    cancelCHold();
+    if (!canOpenSettingsFromPlay(lastHost)) return;
+    cHoldTimer = setTimeout(function () {
+      cHoldTimer = null;
+      if (!canOpenSettingsFromPlay(lastHost)) return;
+      if (suppressClick) ignoreNextCClickUntil = nowMs() + 500;
+      openSettings(lastHost);
+    }, 600);
+  }
+
+  function bindLongPressC() {
+    if (longPressBound || typeof document === 'undefined') return;
+    longPressBound = true;
+    var btnC = document.getElementById ? document.getElementById('btn-c') : null;
+    if (btnC && btnC.addEventListener) {
+      btnC.addEventListener('pointerdown', function () { startCHold(true); });
+      btnC.addEventListener('pointerup', cancelCHold);
+      btnC.addEventListener('pointercancel', cancelCHold);
+      btnC.addEventListener('pointerleave', cancelCHold);
+    }
+    if (document.addEventListener) {
+      document.addEventListener('keydown', function (e) {
+        if (!e || e.repeat) return;
+        var k = e.key;
+        if (k === 'c' || k === 'C' || k === 'Escape') startCHold(false);
+        else cancelCHold();
+      });
+      document.addEventListener('keyup', function (e) {
+        var k = e && e.key;
+        if (k === 'c' || k === 'C' || k === 'Escape') cancelCHold();
+      });
+    }
+  }
+
+  function drawSettings(host) {
+    var s = host.state;
+    var ctx = host.ctx;
+    var d = dotScale(host);
+    fillMenuWash(host);
+
+    if (settingsSub === 'menu') {
+      var start = settingsSel === 2 ? 1 : 0;
+      for (var i = 0; i < 2; i++) {
+        var idx = start + i;
+        var y = i === 0 ? 1 : 9;
+        if (idx === settingsSel) drawBits(host, ARROW_RIGHT, 0, y, INK);
+        drawDotText(host, SETTINGS_ITEMS[idx], 7, y, INK);
+      }
+      return;
+    }
+
+    if (settingsSub === 'bg') {
+      drawDotText(host, 'ハイケイ', 1, 1, INK);
+      drawBits(host, ARROW_RIGHT, 0, 9, INK);
+      var bgKey = s.dmgz && s.dmgz.activeBg;
+      if (bgKey === 'dmgz_bg_logo') drawDotText(host, 'ロゴ', 7, 9, INK);
+      else if (bgKey === 'dmgz_bg_70th') drawDotText(host, '70TH', 7, 9, INK);
+      else drawBits(host, WORD_ARTS['Gサイボウ_MENU'], 7, 9, INK);
+      return;
+    }
+
+    if (settingsSub === 'bright') {
+      drawDotText(host, 'アカルサ', 1, 1, INK);
+      for (var b = 0; b < 5; b++) {
+        var bx = 3 + b * 5;
+        ctx.fillStyle = INK;
+        ctx.fillRect(host.fx(bx), host.fy(10), 4 * d, 5 * d);
+        if (b >= brightnessLv) {
+          ctx.fillStyle = '#e8eef2';
+          ctx.fillRect(host.fx(bx + 1), host.fy(11), 2 * d, 3 * d);
+        }
+      }
+      return;
+    }
+
+    // settingsSub === 'sound'
+    drawDotText(host, 'オンリョウ', 1, 1, INK);
+    drawBits(host, ARROW_RIGHT, 0, 9, INK);
+    var sndOn = !!(host.isSoundOn && host.isSoundOn());
+    drawDotText(host, sndOn ? 'オン' : 'オフ', 7, 9, INK);
   }
 
   // ---- Food Menu (real hardware: エサ / プロテイン) ----
@@ -1759,6 +1880,9 @@
   // ---- Main Draw Dispatch ----
   function draw(host) {
     if (!host || !host.state) return;
+    lastHost = host;
+    lastActiveAt = nowMs();
+    bindLongPressC();
     var v = host.view || 'play';
     if (v === 'evo') drawEvo(host);
     else if (v === 'dying') drawDying(host);
@@ -1766,15 +1890,21 @@
     else if (v === 'battle' && battle.on) drawBattle(host);
     else if (v === 'clock') drawClock(host);
     else if (v === 'status') drawStatus(host);
+    else if (v === 'settings') drawSettings(host);
     else if (v === 'food') drawFoodMenu(host);
     else if (v === 'lightMenu') drawLightMenu(host);
     else if (v === 'battleMenu') drawQuestMenu(host);
     else drawPlay(host);
+    if (brightnessLv < 5 && host.ctx) {
+      host.ctx.fillStyle = 'rgba(0, 0, 0, ' + ((5 - brightnessLv) * 0.14).toFixed(2) + ')';
+      host.ctx.fillRect(0, 0, host.LCD_W, host.LCD_H);
+    }
   }
 
   // ---- Input Handlers (A / B / C / Chords) ----
   function pressA(host) {
-    var s = host.state, v = host.view || 'play';
+    var s = host.state, v = host.view || 'play', Eng = E();
+    cancelCHold();
     if (!s) return true;
     if (v === 'evo' || v === 'dying') return true;
     if (v === 'train' && train.on) return handleTrainPress(host, 'A');
@@ -1788,16 +1918,28 @@
       }
       return true;
     }
+    if (v === 'settings') {
+      if (settingsSub === 'menu') {
+        settingsSel = (settingsSel + 1) % SETTINGS_ITEMS.length;
+      } else if (settingsSub === 'bg') {
+        if (Eng) Eng.cycleActiveBg(s);
+        host.persist();
+      } else if (settingsSub === 'bright') {
+        brightnessLv = (brightnessLv % 5) + 1;
+      } else if (settingsSub === 'sound') {
+        if (host.setSoundOn && host.isSoundOn) host.setSoundOn(!host.isSoundOn());
+      }
+      return true;
+    }
     if (v === 'status') {
       if (statusSub === 'menu') {
         statusPage = (statusPage + 1) % 2;
       } else if (statusSub === 'album') {
         var len = D() ? D().MONSTER_LIST.length : 34;
         albumIdx = (albumIdx + 1) % len;
-        nameOpenedAt = nowMs();
+        albumCutin = false;
       } else {
         statusPage = (statusPage + 1) % STATUS_PAGES.length;
-        if (STATUS_PAGES[statusPage] === 'name') nameOpenedAt = nowMs();
       }
       return true;
     }
@@ -1817,6 +1959,7 @@
 
   function pressB(host) {
     var s = host.state, v = host.view || 'play', Eng = E();
+    cancelCHold();
     if (!s) return true;
     if (v === 'evo' || v === 'dying') return true;
     if (v === 'train' && train.on) return handleTrainPress(host, 'B');
@@ -1839,6 +1982,19 @@
       }
       return true;
     }
+    if (v === 'settings') {
+      if (settingsSub === 'menu') {
+        settingsSub = settingsSel === 0 ? 'bg' : (settingsSel === 1 ? 'bright' : 'sound');
+      } else if (settingsSub === 'bg') {
+        if (Eng) Eng.cycleActiveBg(s);
+        host.persist();
+      } else if (settingsSub === 'bright') {
+        brightnessLv = (brightnessLv % 5) + 1;
+      } else if (settingsSub === 'sound') {
+        if (host.setSoundOn && host.isSoundOn) host.setSoundOn(!host.isSoundOn());
+      }
+      return true;
+    }
     if (v === 'status') {
       if (statusSub === 'menu') {
         if ((statusPage % 2) === 0) {
@@ -1847,20 +2003,15 @@
         } else {
           statusSub = 'album';
           albumIdx = 0;
-          nameOpenedAt = nowMs();
+          albumCutin = false;
         }
       } else if (statusSub === 'album') {
-        var len = D() ? D().MONSTER_LIST.length : 34;
-        albumIdx = (albumIdx + 1) % len;
-        nameOpenedAt = nowMs();
+        var aList = D() ? D().MONSTER_LIST : [];
+        var aMon = aList.length ? aList[albumIdx % aList.length] : null;
+        var aUnlocked = !!(aMon && s.dmgz && s.dmgz.album && s.dmgz.album[aMon.id]);
+        albumCutin = aUnlocked ? !albumCutin : false;
       } else {
-        if (STATUS_PAGES[statusPage % STATUS_PAGES.length] === 'bg') {
-          Eng.cycleActiveBg(s);
-          host.persist();
-        } else {
-          statusPage = (statusPage + 1) % STATUS_PAGES.length;
-          if (STATUS_PAGES[statusPage] === 'name') nameOpenedAt = nowMs();
-        }
+        statusPage = (statusPage + 1) % STATUS_PAGES.length;
       }
       return true;
     }
@@ -1906,7 +2057,7 @@
     if (icon === 'STATUS') {
       statusSub = 'menu';
       statusPage = 0;
-      nameOpenedAt = nowMs();
+      albumCutin = false;
       host.setView('status');
     } else if (icon === 'FEED') { foodSel = 0; host.setView('food'); }
     else if (icon === 'TRAIN') { startTraining(host); }
@@ -1936,6 +2087,11 @@
 
   function pressC(host) {
     var s = host.state, v = host.view || 'play', Eng = E();
+    if (ignoreNextCClickUntil && nowMs() <= ignoreNextCClickUntil) {
+      ignoreNextCClickUntil = 0;
+      return true;
+    }
+    ignoreNextCClickUntil = 0;
     if (!s) return true;
     if (v === 'evo' || v === 'dying') return true;
     if (v === 'train' && train.on) return handleTrainPress(host, 'C');
@@ -1951,7 +2107,17 @@
       host.persist();
       return true;
     }
+    if (v === 'settings') {
+      if (settingsSub !== 'menu') {
+        settingsSub = 'menu';
+        return true;
+      }
+      host.setView('play');
+      host.setSel(-1);
+      return true;
+    }
     if (v === 'status' && statusSub !== 'menu') {
+      if (statusSub === 'album') albumCutin = false;
       statusPage = statusSub === 'album' ? 1 : 0;
       statusSub = 'menu';
       return true;
@@ -1973,6 +2139,7 @@
 
   function maybeChord(host, keyA, keyC) {
     var s = host.state, v = host.view || 'play', Eng = E();
+    if (keyA || keyC) cancelCHold();
     if (!s || !(keyA && keyC)) return false;
     if (v === 'evo' || v === 'dying') return false;
     if (v === 'clock' && !clockSet.on) {
@@ -2011,10 +2178,15 @@
   }
 
   function resetUi() {
+    cancelCHold();
+    ignoreNextCClickUntil = 0;
     statusSub = 'menu';
     statusPage = 0;
     albumIdx = 0;
-    nameOpenedAt = 0;
+    albumCutin = false;
+    settingsSub = 'menu';
+    settingsSel = 0;
+    brightnessLv = 5;
     foodSel = 0;
     lightSel = 0;
     questSel = 0;
@@ -2032,6 +2204,9 @@
 
   function tickMinigame(host) {
     if (!host || !host.state) return;
+    lastHost = host;
+    lastActiveAt = nowMs();
+    bindLongPressC();
     if (host.view === 'evo' || host.view === 'dying') {
       train.on = false;
       battle.on = false;
@@ -2054,14 +2229,19 @@
   var api = {
     SELECTABLE: SELECTABLE,
     STATUS_PAGES: STATUS_PAGES,
+    SETTINGS_ITEMS: SETTINGS_ITEMS,
+    GCELL_METER_TICKS: GCELL_METER_TICKS,
+    GCELL_COLORS: GCELL_COLORS,
     GREEN_MEAT_PAL: GREEN_MEAT_PAL,
     GREEN_MEAT_FRAMES: GREEN_MEAT_FRAMES,
     EXTRA_GLYPHS: EXTRA_GLYPHS,
     WORD_ARTS: WORD_ARTS,
+    gCellMeterSlots: gCellMeterSlots,
     gCellMeterBars: gCellMeterBars,
     gCellBarColor: gCellBarColor,
     dotTextWidth: dotTextWidth,
     backdropFor: backdropFor,
+    openSettings: openSettings,
     draw: draw,
     pressA: pressA,
     pressB: pressB,
@@ -2079,6 +2259,10 @@
         statusSub: statusSub,
         statusPage: statusPage,
         albumIdx: albumIdx,
+        albumCutin: albumCutin,
+        settingsSub: settingsSub,
+        settingsSel: settingsSel,
+        brightnessLv: brightnessLv,
         foodSel: foodSel,
         lightSel: lightSel,
         questSel: questSel,

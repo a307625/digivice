@@ -1,12 +1,13 @@
 #!/usr/bin/env node
 /**
- * Digital Monster COLOR Godzilla 70th Edition — Japanese Dot-Matrix LCD UI Regression Test (v337):
+ * Digital Monster COLOR Godzilla 70th Edition — Japanese Dot-Matrix LCD UI Regression Test (v340):
  *  - Verifies zero ctx.fillText / monospace / dark-blue web panel usage in js/devices/dmc-godzilla/ui.js
+ *  - Verifies exact 6-page パラメーター order (age -> hunger -> strength -> gcells -> dp -> win; no name/bg)
+ *  - Verifies 4-stage rolling 14-bar Gサイボウ meter (Lv1..Lv4 boundaries + every-5-bars ticks [0,11,21,30])
+ *  - Verifies アルバム real-hardware behavior (no name marquee, A cycles + resets cut-in, B toggles 32x16 Cut-in, C returns)
+ *  - Verifies long-press C Settings menu (ハイケイ / アカルサ / オンリョウ) isolated inside DmgzUI
  *  - Verifies all 34 monster Japanese names (nameJp) render with 100% dot-matrix glyph coverage
  *  - Verifies Green Monster Meat is strictly isolated in DmgzUI without modifying shared VpetItems.ITEMS.meat
- *  - Verifies every LCD screen (Clock SET, Status パラメーター/アルバム, Gサイボウ 3-color segmented meter,
- *    Food エサ/プロテイン, Green Meat eating stages, Lights おん/おふ/コールド & Cold Mode, Quest ステージ 1..F,
- *    Two-Phase Training over COLOR bg w/ red '!' & 4-step gauge, Boss WARNING & Stage CLEAR banners)
  */
 'use strict';
 
@@ -36,6 +37,11 @@ console.log('1) Static checks: zero fillText / monospace / dark web panels / str
   ok(!/rgba\(\s*14\s*,\s*18\s*,\s*28/.test(src), 'dmc-godzilla/ui.js removed dark-blue web panel fill');
   ok(!/\blet\b|\bconst\b|=>|`/.test(src), 'dmc-godzilla/ui.js remains strict ES5');
   ok(!/'PROT -4G'|'MEAT'|'LIGHT ON'|'QUEST'|'G-LV/.test(src), 'old English menu strings removed');
+  ok(!/function drawNameMarquee\b/.test(src), 'drawNameMarquee removed from Status/Album per JP real hardware');
+  eq(UI.STATUS_PAGES, ['age', 'hunger', 'strength', 'gcells', 'dp', 'win'],
+    'パラメーター has exact 6 real-hardware pages in order (gcells before dp, no name/bg)');
+  eq(UI.GCELL_METER_TICKS, [0, 11, 21, 30], 'Gサイボウ top ticks align every 5 bars ([0, 11, 21, 30])');
+  eq(UI.SETTINGS_ITEMS, ['ハイケイ', 'アカルサ', 'オンリョウ'], 'Settings menu exposes ハイケイ / アカルサ / オンリョウ');
 }
 
 console.log('2) Isolation: Green Monster Meat is exclusive to Godzilla; shared ITEMS.meat untouched');
@@ -60,21 +66,39 @@ console.log('3) 100% dot-matrix glyph coverage for all 34 Godzilla nameJp string
       ok(supported, 'glyph "' + ch + '" in ' + m.nameJp + ' is covered by LcdKana or DmgzUI.EXTRA_GLYPHS');
     }
   }
-  for (const label of ['パラメーター', 'アルバム', 'ステージ', 'コールド', 'はいけい', 'ロゴ', 'エサ', 'プロテイン']) {
+  for (const label of ['パラメーター', 'アルバム', 'ステージ', 'コールド', 'はいけい', 'ハイケイ', 'アカルサ', 'オンリョウ', 'オン', 'オフ', 'ロゴ', 'エサ', 'プロテイン']) {
     ok(UI.dotTextWidth(label) > 0, 'Japanese UI label "' + label + '" resolves cleanly');
   }
 }
 
-console.log('4) Gサイボウ 3-color segmented meter math & color zones');
+console.log('4) Gサイボウ 4-stage rolling 14-bar meter math & color boundaries');
 {
-  eq(UI.gCellMeterBars(0), 0, '0 G-Cells -> 0 bars');
-  eq(UI.gCellMeterBars(112), 4, '112 G-Cells (Lv1 cap) -> 4 bars (Q1 full)');
-  eq(UI.gCellMeterBars(232), 7, '232 G-Cells (Lv2 cap) -> 7 bars (Q1+Q2 full)');
-  eq(UI.gCellMeterBars(352), 10, '352 G-Cells (Lv3 cap) -> 10 bars (Q1-Q3 full)');
-  eq(UI.gCellMeterBars(472), 14, '472 G-Cells (MAX) -> 14 bars (all 4 quarters full)');
-  eq(UI.gCellBarColor(0), '#2488f8', 'Q1 bars are Blue');
-  eq(UI.gCellBarColor(4), '#e8c418', 'Q2 bars are Yellow');
-  eq(UI.gCellBarColor(7), '#e62424', 'Q3-Q4 bars are Red');
+  const B = UI.GCELL_COLORS.blue;
+  const Y = UI.GCELL_COLORS.yellow;
+  const R = UI.GCELL_COLORS.red;
+  const rep = (c, n) => Array(n).fill(c);
+
+  // Lv1 (0..111): 0..13 Blue bars (8 pts/bar)
+  eq(UI.gCellMeterSlots(0), { tier: 1, count: 0, bars: [] }, '0 G-Cells -> Lv1, 0 bars');
+  eq(UI.gCellMeterSlots(8), { tier: 1, count: 1, bars: rep(B, 1) }, '8 G-Cells -> Lv1, 1 Blue');
+  eq(UI.gCellMeterSlots(104), { tier: 1, count: 13, bars: rep(B, 13) }, '104 G-Cells -> Lv1, 13 Blue');
+  eq(UI.gCellMeterSlots(111), { tier: 1, count: 13, bars: rep(B, 13) }, '111 G-Cells -> Lv1, 13 Blue');
+
+  // Lv2 (112..231): Left 4 fixed Blue + Right 0..9 Yellow (12 pts/bar)
+  eq(UI.gCellMeterSlots(112), { tier: 2, count: 4, bars: rep(B, 4) }, '112 G-Cells -> Lv2, 4 Blue + 0 Yellow');
+  eq(UI.gCellMeterSlots(124), { tier: 2, count: 5, bars: rep(B, 4).concat(rep(Y, 1)) }, '124 G-Cells -> Lv2, 4 Blue + 1 Yellow');
+  eq(UI.gCellMeterSlots(220), { tier: 2, count: 13, bars: rep(B, 4).concat(rep(Y, 9)) }, '220 G-Cells -> Lv2, 4 Blue + 9 Yellow');
+
+  // Lv3 (232..351): Left 4 fixed Yellow + Right 0..9 Red (12 pts/bar)
+  eq(UI.gCellMeterSlots(232), { tier: 3, count: 4, bars: rep(Y, 4) }, '232 G-Cells -> Lv3, 4 Yellow + 0 Red');
+  eq(UI.gCellMeterSlots(244), { tier: 3, count: 5, bars: rep(Y, 4).concat(rep(R, 1)) }, '244 G-Cells -> Lv3, 4 Yellow + 1 Red');
+  eq(UI.gCellMeterSlots(340), { tier: 3, count: 13, bars: rep(Y, 4).concat(rep(R, 9)) }, '340 G-Cells -> Lv3, 4 Yellow + 9 Red');
+
+  // Lv4 (352..472): Left 4 fixed Red + Right 0..10 Red (12 pts/bar; 14 full at 472)
+  eq(UI.gCellMeterSlots(352), { tier: 4, count: 4, bars: rep(R, 4) }, '352 G-Cells -> Lv4, 4 Red + 0 Red');
+  eq(UI.gCellMeterSlots(364), { tier: 4, count: 5, bars: rep(R, 5) }, '364 G-Cells -> Lv4, 4 Red + 1 Red');
+  eq(UI.gCellMeterSlots(472), { tier: 4, count: 14, bars: rep(R, 14) }, '472 G-Cells (MAX) -> Lv4, 14 Red');
+  eq(UI.gCellMeterBars(472), 14, 'gCellMeterBars(472) === 14');
 }
 
 console.log('5) Live runtime render audit across every screen & navigation flow');
@@ -83,6 +107,7 @@ console.log('5) Live runtime render audit across every screen & navigation flow'
     let view = 'play';
     let sel = -1;
     let tick = 1;
+    let soundOn = false;
     const ops = [];
     const ctx = {
       fillStyle: '#000',
@@ -105,10 +130,24 @@ console.log('5) Live runtime render audit across every screen & navigation flow'
       blitItem(name, x, y) { ops.push(['item', name, x, y]); },
       items: () => Items,
       animTick: () => tick,
-      persist() {}, isSoundOn: () => false, returnToFoodSoon() {}
+      persist() {},
+      isSoundOn: () => soundOn,
+      setSoundOn(v) { soundOn = !!v; },
+      returnToFoodSoon() {}
     };
     return host;
   }
+
+  // Install lightweight DmgzSprites spy to verify 16x16 sprite vs 32x16 Cut-in blits
+  const sprCalls = [];
+  const origSprites = global.DmgzSprites;
+  global.DmgzSprites = {
+    isLoaded: () => true,
+    load() {},
+    blit(ctx, id, frame, x, y) { sprCalls.push(['blit', id, frame, x, y]); return true; },
+    blitCutin(ctx, id, x, y) { sprCalls.push(['cutin', id, x, y]); return true; },
+    blitShot(ctx, name, x, y) { sprCalls.push(['shot', name, x, y]); return true; }
+  };
 
   function renderAndCheck(host, label, expectWash) {
     host.ops.length = 0;
@@ -140,7 +179,7 @@ console.log('5) Live runtime render audit across every screen & navigation flow'
   UI.pressC(host);
   ok(!UI._state().clockSet.on, 'C commits clock SET');
 
-  // Status sub-menu -> パラメーター (all 8 pages) -> C back to sub-menu -> アルバム -> C back -> C play
+  // Status sub-menu -> パラメーター (exact 6 pages) -> C back to sub-menu -> アルバム (A/B Cut-in/C) -> C play
   host.setView('play');
   host.setSel(0);
   UI.pressB(host);
@@ -148,26 +187,138 @@ console.log('5) Live runtime render audit across every screen & navigation flow'
   renderAndCheck(host, 'status sub-menu', true);
   UI.pressB(host);
   eq([UI._state().statusSub, UI._state().statusPage], ['params', 0], 'B on パラメーター enters params page 0 (age)');
+  st.dmgz.gCells = 244; // Lv3: 4 yellow + 1 red
   for (let p = 0; p < UI.STATUS_PAGES.length; p++) {
     const ops = renderAndCheck(host, 'status param ' + UI.STATUS_PAGES[p], true);
     if (UI.STATUS_PAGES[p] === 'gcells') {
-      const colors = new Set(ops.filter((o) => o[0] === 'rect').map((o) => o[5]));
-      ok(colors.has('#2488f8') && colors.has('#e8c418') && colors.has('#e62424'),
-        'Gサイボウ page draws blue, yellow, and red segmented bars');
+      const tickCols = ops.filter((o) => o[0] === 'rect' && o[2] === 9 * 4 && o[3] === 4 && o[4] === 4 && o[5] === '#1a1c16')
+        .map((o) => o[1] / 4);
+      eq(tickCols, [0, 11, 21, 30], 'Gサイボウ draws every-5-bars ticks at cols [0, 11, 21, 30] on row 9');
+      const barOps = ops.filter((o) => o[0] === 'rect' && o[2] === 12 * 4 && o[3] === 4 && o[4] === 8);
+      eq(barOps.map((o) => o[5]), [
+        UI.GCELL_COLORS.yellow, UI.GCELL_COLORS.yellow, UI.GCELL_COLORS.yellow, UI.GCELL_COLORS.yellow,
+        UI.GCELL_COLORS.red
+      ], 'Gサイボウ at 244 pts renders 4 yellow + 1 red bars');
     }
     UI.pressA(host);
   }
+  eq(UI._state().statusPage, 0, '6 A presses cycle cleanly through all 6 パラメーター pages back to page 0');
+
+  // Spot-check Lv2 (124 pts) and Lv4 (472 pts) live draws on gcells page (index 3)
+  UI.pressA(host); UI.pressA(host); UI.pressA(host); // age -> hunger -> strength -> gcells
+  eq(UI.STATUS_PAGES[UI._state().statusPage], 'gcells', 'page index 3 is gcells (before dp)');
+  st.dmgz.gCells = 124;
+  {
+    const opsLv2 = renderAndCheck(host, 'gcells Lv2 (124)', true);
+    const barOps = opsLv2.filter((o) => o[0] === 'rect' && o[2] === 12 * 4 && o[3] === 4 && o[4] === 8);
+    eq(barOps.map((o) => o[5]), [
+      UI.GCELL_COLORS.blue, UI.GCELL_COLORS.blue, UI.GCELL_COLORS.blue, UI.GCELL_COLORS.blue,
+      UI.GCELL_COLORS.yellow
+    ], 'Gサイボウ at 124 pts renders 4 blue + 1 yellow bars');
+  }
+  st.dmgz.gCells = 472;
+  {
+    const opsLv4 = renderAndCheck(host, 'gcells Lv4 (472)', true);
+    const barOps = opsLv4.filter((o) => o[0] === 'rect' && o[2] === 12 * 4 && o[3] === 4 && o[4] === 8);
+    eq(barOps.length, 14, 'Gサイボウ at 472 pts renders full 14 bars');
+    ok(barOps.every((o) => o[5] === UI.GCELL_COLORS.red), 'Gサイボウ at 472 pts renders all 14 bars in Red');
+  }
+
   UI.pressC(host);
   eq(UI._state().statusSub, 'menu', 'C from params returns to パラメーター/アルバム sub-menu');
   UI.pressA(host);
   eq(UI._state().statusPage, 1, 'A moves cursor to アルバム');
   UI.pressB(host);
-  eq(UI._state().statusSub, 'album', 'B opens アルバム view');
-  renderAndCheck(host, 'status album view', true);
+  eq([UI._state().statusSub, UI._state().albumIdx, UI._state().albumCutin], ['album', 0, false],
+    'B opens アルバム at index 0 in 16x16 sprite mode');
+
+  // Index 0 (dmgz_botamon) is NOT unlocked in st.dmgz.album -> B must NOT enter Cut-in, and NO black marquee box
+  const lockedOps = renderAndCheck(host, 'status album locked view', true);
+  ok(!lockedOps.some((o) => o[0] === 'rect' && o[1] === 16 * 4 && o[2] === 8 * 4 && o[3] === 16 * 4 && o[4] === 8 * 4),
+    'アルバム omits inverted black name marquee box');
+  UI.pressB(host);
+  eq(UI._state().albumCutin, false, 'B on locked monster in アルバム does not enter Cut-in');
+
+  // Advance via A to unlocked dmgz_godzilla_1954
+  const gzIdx = D.MONSTER_LIST.findIndex((m) => m.id === 'dmgz_godzilla_1954');
+  for (let step = 0; step < gzIdx; step++) UI.pressA(host);
+  eq([UI._state().albumIdx, UI._state().albumCutin], [gzIdx, false], 'A advances to dmgz_godzilla_1954 with cut-in off');
+  sprCalls.length = 0;
+  renderAndCheck(host, 'status album unlocked sprite', true);
+  ok(sprCalls.some((c) => c[0] === 'blit' && c[1] === 'dmgz_godzilla_1954' && c[3] === 8 * 4 && c[4] === 0),
+    'アルバム draws centered 16x16 sprite at (8, 0)');
+
+  // B toggles 32x16 Cut-in on unlocked monster
+  UI.pressB(host);
+  eq(UI._state().albumCutin, true, 'B on unlocked monster toggles albumCutin = true');
+  sprCalls.length = 0;
+  renderAndCheck(host, 'status album Cut-in view', false);
+  ok(sprCalls.some((c) => c[0] === 'cutin' && c[1] === 'dmgz_godzilla_1954'),
+    'アルバム Cut-in invokes DmgzSprites.blitCutin(dmgz_godzilla_1954)');
+
+  // B again toggles back to 16x16 sprite
+  UI.pressB(host);
+  eq(UI._state().albumCutin, false, 'second B press returns from Cut-in to 16x16 sprite');
+
+  // A while in Cut-in advances monster AND resets albumCutin to false
+  UI.pressB(host);
+  eq(UI._state().albumCutin, true, 're-enter Cut-in before testing A reset');
+  UI.pressA(host);
+  eq([UI._state().albumIdx, UI._state().albumCutin], [(gzIdx + 1) % D.MONSTER_LIST.length, false],
+    'A while in Cut-in advances monster and resets albumCutin = false');
+
+  // C from Cut-in resets albumCutin and returns to パラメーター / アルバム sub-menu
+  st.dmgz.album[D.MONSTER_LIST[UI._state().albumIdx].id] = true;
+  UI.pressB(host);
+  eq(UI._state().albumCutin, true, 'enter Cut-in before testing C exit');
   UI.pressC(host);
-  eq(UI._state().statusSub, 'menu', 'C from album returns to sub-menu');
+  eq([UI._state().statusSub, UI._state().statusPage, UI._state().albumCutin], ['menu', 1, false],
+    'C from album resets albumCutin and returns to sub-menu on アルバム');
   UI.pressC(host);
   eq(host.view, 'play', 'C from sub-menu returns to play');
+
+  // Long-press C Settings menu (ハイケイ / アカルサ / オンリョウ)
+  st.dmgz.unlockedBgs.dmgz_bg_logo = true;
+  st.dmgz.unlockedBgs.dmgz_bg_70th = true;
+  ok(UI.openSettings(host), 'openSettings opens Godzilla Settings menu');
+  eq([host.view, UI._state().settingsSub, UI._state().settingsSel], ['settings', 'menu', 0],
+    'Settings opens at menu item 0 (ハイケイ)');
+  renderAndCheck(host, 'settings menu (ハイケイ/アカルサ)', true);
+  UI.pressB(host);
+  eq(UI._state().settingsSub, 'bg', 'B opens ハイケイ sub-view');
+  renderAndCheck(host, 'settings ハイケイ sub-view', true);
+  eq(st.dmgz.activeBg, 'gcell', 'initial activeBg is gcell');
+  UI.pressA(host);
+  eq(st.dmgz.activeBg, 'dmgz_bg_logo', 'A in ハイケイ cycles to dmgz_bg_logo');
+  UI.pressB(host);
+  eq(st.dmgz.activeBg, 'dmgz_bg_70th', 'B in ハイケイ cycles to dmgz_bg_70th');
+  UI.pressC(host);
+  eq(UI._state().settingsSub, 'menu', 'C returns from ハイケイ to Settings menu');
+
+  UI.pressA(host); // sel -> 1 (アカルサ)
+  UI.pressB(host);
+  eq(UI._state().settingsSub, 'bright', 'B opens アカルサ sub-view');
+  UI.pressA(host);
+  eq(UI._state().brightnessLv, 1, 'A in アカルサ cycles brightness 5 -> 1');
+  renderAndCheck(host, 'settings アカルサ sub-view', true);
+  // Restore brightness to 5 before later exact-color assertions
+  UI.pressA(host); UI.pressA(host); UI.pressA(host); UI.pressA(host);
+  eq(UI._state().brightnessLv, 5, 'brightness restored to 5');
+  UI.pressC(host);
+
+  UI.pressA(host); // sel -> 2 (オンリョウ)
+  renderAndCheck(host, 'settings menu (アカルサ/オンリョウ)', true);
+  UI.pressB(host);
+  eq(UI._state().settingsSub, 'sound', 'B opens オンリョウ sub-view');
+  eq(host.isSoundOn(), false, 'sound initially off');
+  UI.pressB(host);
+  eq(host.isSoundOn(), true, 'B in オンリョウ toggles sound on');
+  renderAndCheck(host, 'settings オンリョウ sub-view', true);
+  UI.pressC(host);
+  eq(UI._state().settingsSub, 'menu', 'C returns from オンリョウ to Settings menu');
+  UI.pressC(host);
+  eq(host.view, 'play', 'C from Settings menu returns to play');
+  host.setSoundOn(false);
 
   // Food menu & Green Monster Meat feeding animation
   host.setView('food');
@@ -226,6 +377,7 @@ console.log('5) Live runtime render audit across every screen & navigation flow'
   const clearOps = renderAndCheck(host, 'battle stage CLEAR', false);
   const clearColors = new Set(clearOps.filter((o) => o[0] === 'rect').map((o) => o[5]));
   ok(clearColors.has('#38a8f8') && clearColors.has('#101418'), 'CLEAR banner draws blue/black borders and cyan CLEAR text');
+  global.DmgzSprites = origSprites;
 }
 
 console.log('\nGodzilla JP dot-matrix UI test: ' + passed + ' passed, ' + failed + ' failed');
