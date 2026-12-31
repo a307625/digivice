@@ -169,7 +169,7 @@
   function syncLcdBox() {
     var d = currentDevice();
     var fam = d && d.family;
-    var fill = fam === 'dm1997' || fam === 'dm20';
+    var fill = fam === 'dm1997' || fam === 'dm20' || fam === 'dmc-godzilla';
     var w = fill ? FW * DOT : 160;
     var h = fill ? FH * DOT : 96;
     var ox = fill ? 0 : 16;
@@ -1698,7 +1698,7 @@
     g.clearRect(0, 0, W, H);
     var src, sw, sh, midY, midH;
     if (up) { src = up.img; sw = src.naturalWidth; sh = src.naturalHeight; midY = sh * BG97_CROP.y; midH = sh * BG97_CROP.h; }
-    else if (isDm20Glass) { src = null; sw = 0; sh = 0; }
+    else if (isDm20Glass || isDmgzGlass) { src = null; sw = 0; sh = 0; }
     else { src = card97Canvas(ver); sw = 32; sh = 16; midY = 0; midH = 16; }
     // dot area (the canvas) in backdrop pixels
     var dx = Math.round(cr.left * dpr) - bl, dy = Math.round(cr.top * dpr) - bt;
@@ -1724,6 +1724,9 @@
       g.drawImage(src, 0, 0, sw, sh, px, py, pw, ph);
     } else if (isDm20Glass) {
       g.fillStyle = PAPER;
+      g.fillRect(0, 0, W, H);
+    } else if (isDmgzGlass) {
+      g.fillStyle = '#141c28';
       g.fillRect(0, 0, W, H);
     } else {
       // no picture file: the card on the dots, its top / bottom rows behind the icons
@@ -5469,6 +5472,10 @@
     }
     view = state.dead ? 'grave' : 'play';
     sel = -1;
+    if (typeof isDmgz === 'function' && isDmgz()) {
+      if (window.DmgzUI && window.DmgzUI.resetUi) window.DmgzUI.resetUi();
+      if (window.DmgzSprites && !window.DmgzSprites.isLoaded()) window.DmgzSprites.load();
+    }
     openFirstClockSetIfNeeded();
     persist();
     fillStepsPanels();
@@ -5487,6 +5494,10 @@
     }
     view = 'play';
     sel = -1;
+    if (typeof isDmgz === 'function' && isDmgz()) {
+      if (window.DmgzUI && window.DmgzUI.resetUi) window.DmgzUI.resetUi();
+      if (window.DmgzSprites && !window.DmgzSprites.isLoaded()) window.DmgzSprites.load();
+    }
     hideAllOverlays();
     openFirstClockSetIfNeeded();
     persist();
@@ -6820,7 +6831,7 @@
   // that face is done; the injury itself was already recorded.
   function battleHoldAlerts() {
     if (view === 'link') return true;
-    if (view === 'battle' && battleFx.active) return true;
+    if (view === 'battle' && (battleFx.active || (typeof isDmgz === 'function' && isDmgz()))) return true;
     return !!(poseFx.name && poseFx.extra === 'battle' && performance.now() < poseFx.until);
   }
 
@@ -7528,7 +7539,7 @@
         if (evoFx.t > (evoIsHatch() ? HATCH_END_T : 8)) view = 'play';
       }
       if (view === 'link' && window.LinkRoom) window.LinkRoom.animTick();
-      if (view === 'battle' && !is1997Brick()) {
+      if (view === 'battle' && !is1997Brick() && !(typeof isDmgz === 'function' && isDmgz())) {
         battleFx.t++;
         var battleEnd = 8;
         if (currentDevice().family === 'dm20' && battleFx.log) {
@@ -7630,30 +7641,30 @@
     }
     if (typeof isDmgz === 'function' && isDmgz() && window.DmgzUI) {
       window.DmgzUI.tickMinigame(penHost());
-      return;
-    }
-    if (isDigivice() && window.Dv1999UI && window.Dv1999UI.afterTick) {
-      window.Dv1999UI.afterTick(penHost());
-    }
-    if (isPen20() && window.Pen20UI) {
-      window.Pen20UI.tickMinigame(penHost());
-    }
-    if (dm20Ui()) dm20Ui().tickMinigame(dm20Host());
-    if (isPendulum() && window.PendulumUI) {
-      window.PendulumUI.tickMinigame(penHost());
-    } else if (view === 'train' && !train.done && train.mode !== 'wall') {
-      train.t = (train.t || 0) + 1;
-      var mode = train.mode || 'meter';
-      var nowTr = Date.now();
-      if (mode === 'highlow') ver1TrainTick(nowTr);
-      if (V25_MODES[mode]) {
-        ver25TrainTick(nowTr);
-      } else {
-        train.lastMs = nowTr;
+    } else {
+      if (isDigivice() && window.Dv1999UI && window.Dv1999UI.afterTick) {
+        window.Dv1999UI.afterTick(penHost());
       }
-    } else if (view === 'train' && train.done && V25_MODES[train.mode]) {
-      // v100: the Ver.2-5 shot / burst / broken-bag scene after the stop.
-      ver25TrainTick(Date.now());
+      if (isPen20() && window.Pen20UI) {
+        window.Pen20UI.tickMinigame(penHost());
+      }
+      if (dm20Ui()) dm20Ui().tickMinigame(dm20Host());
+      if (isPendulum() && window.PendulumUI) {
+        window.PendulumUI.tickMinigame(penHost());
+      } else if (view === 'train' && !train.done && train.mode !== 'wall') {
+        train.t = (train.t || 0) + 1;
+        var mode = train.mode || 'meter';
+        var nowTr = Date.now();
+        if (mode === 'highlow') ver1TrainTick(nowTr);
+        if (V25_MODES[mode]) {
+          ver25TrainTick(nowTr);
+        } else {
+          train.lastMs = nowTr;
+        }
+      } else if (view === 'train' && train.done && V25_MODES[train.mode]) {
+        // v100: the Ver.2-5 shot / burst / broken-bag scene after the stop.
+        ver25TrainTick(Date.now());
+      }
     }
     /* evo / dying, and DM20 battles, advance on the 2 Hz clock above.
        The 1997 battle follows the real-LCD millisecond trace. */
@@ -8482,9 +8493,11 @@
       // select then confirm/cancel — not the sound toggle.
       var r = maybeNewEggCombo() || maybeClockSetCombo() || maybeMuteCombo();
       if (!r && typeof isDmgz === 'function' && isDmgz() && window.DmgzUI && window.DmgzUI.maybeChord(penHost(), keyA, keyC)) {
+        chordAt = Date.now();
         r = true;
       }
       if (!r && typeof isDmgz === 'function' && isDmgz() && window.DmgzUI && window.DmgzUI.maybeAB && window.DmgzUI.maybeAB(penHost(), keyA, keyB)) {
+        chordAt = Date.now();
         r = true;
       }
       if (!r && isPen20() && window.Pen20UI && window.Pen20UI.maybeChord(penHost(), keyA, keyC)) {
@@ -8521,6 +8534,12 @@
       if (e) e.preventDefault();
       beep();
       if (view === 'grave' || view === 'dying' || (state && state.dead)) {
+        if (typeof isDmgz === 'function' && isDmgz()) {
+          hideAllOverlays();
+          fillEggGrid();
+          showOverlay('overlay-egg', true);
+          return;
+        }
         keyA = true; keyC = true; maybeNewEggCombo(); keyA = keyC = false;
         return;
       }
@@ -8627,6 +8646,12 @@
         if (view === 'grave' || view === 'dying' || view === 'evo' || view === 'battle' || view === 'link' || view === 'linkWait') return;
         var idx = selectable().indexOf(id);
         if (idx < 0) return;
+        if (typeof isDmgz === 'function' && isDmgz() && window.DmgzUI) {
+          if (!state || state.dead || state.stage === 'egg') return;
+          if (sel === idx && view === 'play') window.DmgzUI.pressB(penHost());
+          else { view = 'play'; sel = idx; }
+          return;
+        }
         if (sel === idx && view === 'play') confirmSel();
         else {
           // jump to that icon (selected); second tap / B confirms

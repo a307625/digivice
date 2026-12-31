@@ -935,11 +935,75 @@
     }
   }
 
+  function drawEvo(host) {
+    var s = host.state, Sp = S();
+    var ctx = host.ctx, d = dotScale(host);
+    if (Sp && !Sp.isLoaded()) Sp.load();
+    clearGlass(host);
+    var ef = host.evoFx || { t: 0, from: s.mon, to: s.mon };
+    var t = ef.t || 0;
+    var fromId = ef.from || s.mon;
+    var toId = ef.to || s.mon;
+    var isHatch = (fromId === 'dmgz_egg' || fromId === 'dmgz_frag');
+    var isFrag = (fromId === 'dmgz_frag');
+    var beat = t % 2;
+
+    if (isHatch) {
+      if (t < 4) {
+        var dx = beat ? 1 : -1;
+        drawMon(host, fromId, 8 + dx, 0, beat ? 'idle1' : 'idle0', false);
+        ctx.fillStyle = isFrag ? (beat ? '#ff3840' : '#40d8ff') : (beat ? '#ffe868' : '#ffffff');
+        ctx.fillRect(host.fx(5), host.fy(3), d, d);
+        ctx.fillRect(host.fx(26), host.fy(3), d, d);
+        ctx.fillRect(host.fx(6), host.fy(12), d, d);
+        ctx.fillRect(host.fx(25), host.fy(12), d, d);
+      } else if (t < 6) {
+        ctx.fillStyle = isFrag ? 'rgba(64, 216, 255, 0.55)' : 'rgba(255, 255, 255, 0.65)';
+        ctx.fillRect(0, 0, host.LCD_W, host.LCD_H);
+        drawMon(host, toId, 8, 0, 'idle0', false);
+      } else {
+        drawMon(host, toId, 8, 0, beat ? 'happy' : 'idle0', false);
+        if (beat) {
+          ctx.fillStyle = '#ffe038';
+          ctx.fillRect(host.fx(25), host.fy(2), 2 * d, 2 * d);
+        }
+      }
+      return;
+    }
+
+    if (t < 6) {
+      ctx.fillStyle = beat ? 'rgba(64, 200, 255, 0.35)' : 'rgba(255, 64, 64, 0.25)';
+      ctx.fillRect(0, 0, host.LCD_W, host.LCD_H);
+      drawMon(host, beat ? toId : fromId, 8, 0, 'idle0', false);
+    } else {
+      drawMon(host, toId, 8, 0, beat ? 'attack' : 'happy', false);
+      if (beat) {
+        ctx.fillStyle = '#ffe048';
+        ctx.fillRect(host.fx(4), host.fy(2), 2 * d, 2 * d);
+        ctx.fillRect(host.fx(26), host.fy(2), 2 * d, 2 * d);
+      }
+    }
+  }
+
+  function drawDying(host) {
+    var s = host.state, Sp = S();
+    var ctx = host.ctx;
+    if (Sp && !Sp.isLoaded()) Sp.load();
+    clearGlass(host);
+    var beat = host.animTick() % 2;
+    ctx.fillStyle = beat ? 'rgba(18, 10, 14, 0.55)' : 'rgba(36, 12, 16, 0.35)';
+    ctx.fillRect(0, 0, host.LCD_W, host.LCD_H);
+    if (!beat) drawMon(host, s.mon, 8, 0, 'hurt', false);
+    host.blitItem('skull', host.fx(24), host.fy(0), host.ITEM);
+  }
+
   // ---- Main Draw Dispatch ----
   function draw(host) {
     if (!host || !host.state) return;
     var v = host.view || 'play';
-    if (v === 'train' && train.on) drawTraining(host);
+    if (v === 'evo') drawEvo(host);
+    else if (v === 'dying') drawDying(host);
+    else if (v === 'train' && train.on) drawTraining(host);
     else if (v === 'battle' && battle.on) drawBattle(host);
     else if (v === 'clock') drawClock(host);
     else if (v === 'status') drawStatus(host);
@@ -953,6 +1017,7 @@
   function pressA(host) {
     var s = host.state, v = host.view || 'play';
     if (!s) return true;
+    if (v === 'evo' || v === 'dying') return true;
     if (v === 'train' && train.on) return handleTrainPress(host, 'A');
     if (v === 'battle' && battle.on) return handleBattlePress(host, 'A');
     if (eatFx.on || flushFx.on) return true;
@@ -982,6 +1047,7 @@
   function pressB(host) {
     var s = host.state, v = host.view || 'play', Eng = E();
     if (!s) return true;
+    if (v === 'evo' || v === 'dying') return true;
     if (v === 'train' && train.on) return handleTrainPress(host, 'B');
     if (v === 'battle' && battle.on) return handleBattlePress(host, 'B');
     if (eatFx.on || flushFx.on) return true;
@@ -998,7 +1064,7 @@
           host.persist();
         }
       } else {
-        host.setView('play');
+        host.setView(s.dead ? 'grave' : 'play');
       }
       return true;
     }
@@ -1080,6 +1146,7 @@
   function pressC(host) {
     var s = host.state, v = host.view || 'play', Eng = E();
     if (!s) return true;
+    if (v === 'evo' || v === 'dying') return true;
     if (v === 'train' && train.on) return handleTrainPress(host, 'C');
     if (v === 'battle' && battle.on) return true;
     if (eatFx.on || flushFx.on) return true;
@@ -1098,6 +1165,11 @@
       host.persist();
       return true;
     }
+    if (s.dead) {
+      host.setView('grave');
+      host.setSel(-1);
+      return true;
+    }
     host.setView('play');
     host.setSel(-1);
     return true;
@@ -1106,6 +1178,7 @@
   function maybeChord(host, keyA, keyC) {
     var s = host.state, v = host.view || 'play', Eng = E();
     if (!s || !(keyA && keyC)) return false;
+    if (v === 'evo' || v === 'dying') return false;
     if (v === 'clock' && !clockSet.on) {
       var sec = Eng ? Eng.clockSeconds(s) : 0;
       clockSet = { on: true, h: Math.floor(sec / 3600), m: Math.floor((sec % 3600) / 60), field: 0 };
@@ -1118,12 +1191,19 @@
       host.persist();
       return true;
     }
+    if (v === 'play' && host.setSoundOn && host.isSoundOn) {
+      var nextOn = !host.isSoundOn();
+      host.setSoundOn(nextOn);
+      if (host.toast) host.toast(nextOn ? '音效：開' : '音效：關');
+      return true;
+    }
     return false;
   }
 
   function maybeAB(host, keyA, keyB) {
-    var s = host.state, Eng = E();
+    var s = host.state, v = host.view || 'play', Eng = E();
     if (!s || !(keyA && keyB)) return false;
+    if (v === 'evo' || v === 'dying') return false;
     if (s.dead) {
       Eng.hatchNext(s);
       host.setView('play');
@@ -1134,8 +1214,35 @@
     return false;
   }
 
+  function resetUi() {
+    statusPage = 0;
+    foodSel = 0;
+    lightSel = 0;
+    questSel = 0;
+    clockSet = { on: false, h: 12, m: 0, field: 0 };
+    walk = { x: 8, dir: -1, lastTick: -1 };
+    eatFx = { on: false, kind: 'meat', t: 0, startedAt: 0 };
+    flushFx = { on: false, startedAt: 0, hadPoop: false, asleep: false };
+    poseFx = { name: null, until: 0, startedAt: 0, badge: null };
+    train.on = false;
+    train.phase = 'idle';
+    battle.on = false;
+    battle.phase = 'idle';
+    lastEncounterPlayed = 0;
+  }
+
   function tickMinigame(host) {
     if (!host || !host.state) return;
+    if (host.view === 'evo' || host.view === 'dying') {
+      train.on = false;
+      battle.on = false;
+      eatFx.on = false;
+      flushFx.on = false;
+      if (host.getSel && host.getSel() >= 0 && host.setSel) host.setSel(-1);
+      return;
+    }
+    if (train.on && host.view !== 'train') train.on = false;
+    if (battle.on && host.view !== 'battle') battle.on = false;
     if (train.on) tickTraining(host);
     if (battle.on) tickBattle(host);
   }
@@ -1155,6 +1262,7 @@
     pressC: pressC,
     maybeChord: maybeChord,
     maybeAB: maybeAB,
+    resetUi: resetUi,
     tickMinigame: tickMinigame,
     isCallLit: isCallLit,
     startTraining: startTraining,

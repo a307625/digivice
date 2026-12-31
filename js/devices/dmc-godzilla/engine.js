@@ -594,8 +594,10 @@
     state.lastReal = realNow;
     var spd = clamp(Number(state.speed) || 1, 1, 600);
     var simDt = Math.min(elapsedReal * spd, MAX_CATCHUP_SEC);
-    if (simDt <= 0) return { ok: true, dt: 0 };
+    if (simDt <= 0) return { ok: true, dt: 0, evolved: false, died: false };
 
+    var prevMon = state.mon;
+    var prevDead = !!state.dead;
     // Use fine 1-second steps during egg stage (8s hatch), 60-second steps afterward
     var rem = simDt;
     while (rem > 0 && !state.dead && !state.dmgz.coldMode) {
@@ -603,7 +605,9 @@
       simStep(state, step, rng);
       rem -= step;
     }
-    return { ok: true, dt: simDt };
+    var evolved = !!(state.mon && prevMon && state.mon !== prevMon);
+    var died = !!(!prevDead && state.dead);
+    return { ok: true, dt: simDt, evolved: evolved, died: died, from: prevMon, to: state.mon };
   }
 
   function wakeTemporarilyIfSleeping(state) {
