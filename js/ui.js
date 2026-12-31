@@ -1003,14 +1003,16 @@
     var kind = anim.kind;
     // v306 + v323 + v325 + v328 + v329 + v331 + v333: Real DM20 hardware feeding:
     // - Dual feeding (yZW9JuqgDrk 00:37.50-00:49.75, OxIS2HVHhVc 00:03.75-00:09.25):
-    //   10 cols exposed on left (0..9) and right (22..31); drops y=-8 (t=0) -> -4 (t=1) ->
-    //   landed ready beat y=0 (t=2, idle0), t=3 eat0 (ready), then 3 open->chomp cycles
-    //   (even=eat1 holds intact stage, odd=eat0 chomps & shrinks food) + t=10 idle0 hold
+    //   10 cols exposed on left (0..9) and right (22..31); 2-beat drop y=-8 (t=0) -> -4 (t=1)
+    //   in idle0, then 4 bites (t=2..9: even=eat1 open keeping current stage -> odd=eat0 chomp)
+    //   where Bite 1 keeps food intact and Bites 2-4 shrink on close, plus t=10 idle0 hold
     //   (maxT=11 = 5.5 s for both meat & protein):
-    //   * t=0..2 idle0 (-8 -> -4 -> 0), t=3 eat0, t=4 eat1 (Bite 1 open): dual_meat / dual_pill.
-    //   * t=5 eat0 (Bite 1 chomp), t=6 eat1 (Bite 2 open): dual_meat_1 / dual_pill_1.
-    //   * t=7 eat0 (Bite 2 chomp), t=8 eat1 (Bite 3 open): dual_meat_2 / dual_pill_2.
-    //   * t=9 eat0 (Bite 3 chomp), t=10 idle0 (hold): dual_meat_bone (bare bone persists) / null (pill gone).
+    //   * Drop:   t=0 (-8), t=1 (-4) idle0: dual_meat / dual_pill.
+    //   * Bite 1: t=2 eat1 (y=0, full) -> t=3 eat0 (still full, no bite mark yet).
+    //   * Bite 2: t=4 eat1 (full) -> t=5 eat0 (shrinks to dual_meat_1 / dual_pill_1).
+    //   * Bite 3: t=6 eat1 (_1) -> t=7 eat0 (shrinks to dual_meat_2 / dual_pill_2).
+    //   * Bite 4: t=8 eat1 (_2) -> t=9 eat0 (dual_meat_bone persists / null pill gone).
+    //   * Hold:   t=10 idle0 (dual_meat_bone / null, no extra open mouth).
     //   * Giant Meat: 12x16 at x=10 (cols 10..21); Giant Protein: 10x16 at x=11 (cols 11..20).
     // - Single feeding (NACV-iQXcns 00:42-00:51, hu5ibonk64E 02:36.50-02:44.25, yokfVCqYmFM 02:52.50):
     //   Symmetric maxT=5 (2.5 s, 2 bites) for both meat & protein (no small_pill):
@@ -2581,18 +2583,18 @@
         if (pFr && !p1.sleeping) fr1 = pFr;
       }
     }
-    // v303 + v306 + v323 + v325 + v328 + v331 + v333 + v338:
+    // v303 + v306 + v323 + v325 + v328 + v331 + v333 + v338 + v339:
     // When both pets eat, each Digimon exposes 10 cols on left (-6..9 -> 0..9) and right
     // (22..37 -> 22..31). Giant Meat (12x16 at x=10, bone persists) or Giant Protein pill
-    // (10x16 at x=11) drops y=-8 (t=0) -> -4 (t=1) -> landed ready beat y=0 (t=2, idle0),
-    // then t=3 eat0 (ready), even beats t=4,6,8 open mouth (eat1, food unchanged) ->
-    // odd beats t=5,7,9 close/chomp (eat0, food shrinks), and t=10 holds idle0 (maxT=11 = 5.5 s).
+    // (10x16 at x=11) drops y=-8 (t=0) -> -4 (t=1) in idle0, then 4 bites at y=0 (t=2..9:
+    // even t=2,4,6,8 open eat1 keeping stage -> odd t=3,5,7,9 close eat0; Bite 1 keeps food
+    // intact, Bites 2-4 shrink at t=5,7,9), and t=10 holds idle0 (maxT=11 = 5.5 s).
     // If only one pet could eat, that pet eats solo at x=8 with standard 8x8 food (5 beats meat & protein).
     if (eating) {
       var food = eatFoodSprite(eatAnim);
       var bothAte = !!(eatAnim.pets && eatAnim.pets.length >= 2);
       var eatFr1 = bothAte
-        ? ((eatAnim.t < 3 || eatAnim.t >= 10) ? 'idle0' : ((eatAnim.t % 2 === 0) ? 'eat1' : 'eat0'))
+        ? ((eatAnim.t < 2 || eatAnim.t >= 10) ? 'idle0' : ((eatAnim.t % 2 === 0) ? 'eat1' : 'eat0'))
         : ((eatAnim.t === 0) ? 'idle0' : ((eatAnim.t % 2 === 1) ? 'eat1' : 'eat0'));
       if (bothAte) {
         if (typeof ctx !== 'undefined' && ctx && ctx.save && ctx.clip) {
@@ -7506,7 +7508,7 @@
         var maxT = 6;
         if (dm20Jp()) {
           if (eatAnim.pets && eatAnim.pets.length >= 2) {
-            // v333+v338 (yZW9JuqgDrk): dual meat/protein = 11 beats (t=0..2 idle0, t=3..9 chew, t=10 idle0 = 5.5s).
+            // v333+v339 (yZW9JuqgDrk): dual meat/protein = 11 beats (t=0..1 idle0 drop, t=2..9 4 bites, t=10 idle0 = 5.5s).
             maxT = 11;
           } else {
             // v333 (NACV-iQXcns 00:42-00:51, hu5ibonk64E 02:36.50-02:44.25, yokfVCqYmFM 02:52.50):
