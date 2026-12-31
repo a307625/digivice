@@ -1004,13 +1004,13 @@
     // v306 + v323 + v325 + v328 + v329 + v331 + v333: Real DM20 hardware feeding:
     // - Dual feeding (yZW9JuqgDrk 00:37.50-00:49.75, OxIS2HVHhVc 00:03.75-00:09.25):
     //   10 cols exposed on left (0..9) and right (22..31); drops y=-8 (t=0) -> -4 (t=1) ->
-    //   landed ready beat y=0 (t=2, idle0), then 4 bites (8 beats, t=3..10, maxT=11 = 5.5 s
-    //   for both meat & protein). Each bite holds the SAME food stage across odd open (eat1)
-    //   and even close (eat0), advancing on the next open:
-    //   * Bite 1 (t=3 eat1, t=4 eat0): dual_meat / dual_pill (full intact).
-    //   * Bite 2 (t=5 eat1, t=6 eat0): dual_meat_1 / dual_pill_1.
-    //   * Bite 3 (t=7 eat1, t=8 eat0): dual_meat_2 / dual_pill_2.
-    //   * Bite 4 (t=9 eat1, t=10 eat0): dual_meat_bone (bare bone persists) / null (pill gone).
+    //   landed ready beat y=0 (t=2, idle0), t=3 eat0 (ready), then 3 open->chomp cycles
+    //   (even=eat1 holds intact stage, odd=eat0 chomps & shrinks food) + t=10 idle0 hold
+    //   (maxT=11 = 5.5 s for both meat & protein):
+    //   * t=0..2 idle0 (-8 -> -4 -> 0), t=3 eat0, t=4 eat1 (Bite 1 open): dual_meat / dual_pill.
+    //   * t=5 eat0 (Bite 1 chomp), t=6 eat1 (Bite 2 open): dual_meat_1 / dual_pill_1.
+    //   * t=7 eat0 (Bite 2 chomp), t=8 eat1 (Bite 3 open): dual_meat_2 / dual_pill_2.
+    //   * t=9 eat0 (Bite 3 chomp), t=10 idle0 (hold): dual_meat_bone (bare bone persists) / null (pill gone).
     //   * Giant Meat: 12x16 at x=10 (cols 10..21); Giant Protein: 10x16 at x=11 (cols 11..20).
     // - Single feeding (NACV-iQXcns 00:42-00:51, hu5ibonk64E 02:36.50-02:44.25, yokfVCqYmFM 02:52.50):
     //   Symmetric maxT=5 (2.5 s, 2 bites) for both meat & protein (no small_pill):
@@ -2581,17 +2581,18 @@
         if (pFr && !p1.sleeping) fr1 = pFr;
       }
     }
-    // v303 + v306 + v323 + v325 + v328 + v331 + v333:
+    // v303 + v306 + v323 + v325 + v328 + v331 + v333 + v338:
     // When both pets eat, each Digimon exposes 10 cols on left (-6..9 -> 0..9) and right
     // (22..37 -> 22..31). Giant Meat (12x16 at x=10, bone persists) or Giant Protein pill
     // (10x16 at x=11) drops y=-8 (t=0) -> -4 (t=1) -> landed ready beat y=0 (t=2, idle0),
-    // then 4 bites (t=3..10, maxT=11 = 5.5 s; odd=eat1, even=eat0, same food stage per bite).
+    // then t=3 eat0 (ready), even beats t=4,6,8 open mouth (eat1, food unchanged) ->
+    // odd beats t=5,7,9 close/chomp (eat0, food shrinks), and t=10 holds idle0 (maxT=11 = 5.5 s).
     // If only one pet could eat, that pet eats solo at x=8 with standard 8x8 food (5 beats meat & protein).
     if (eating) {
       var food = eatFoodSprite(eatAnim);
       var bothAte = !!(eatAnim.pets && eatAnim.pets.length >= 2);
       var eatFr1 = bothAte
-        ? ((eatAnim.t < 3) ? 'idle0' : ((eatAnim.t % 2 === 1) ? 'eat1' : 'eat0'))
+        ? ((eatAnim.t < 3 || eatAnim.t >= 10) ? 'idle0' : ((eatAnim.t % 2 === 0) ? 'eat1' : 'eat0'))
         : ((eatAnim.t === 0) ? 'idle0' : ((eatAnim.t % 2 === 1) ? 'eat1' : 'eat0'));
       if (bothAte) {
         if (typeof ctx !== 'undefined' && ctx && ctx.save && ctx.clip) {
@@ -7505,9 +7506,7 @@
         var maxT = 6;
         if (dm20Jp()) {
           if (eatAnim.pets && eatAnim.pets.length >= 2) {
-            // v333 (yZW9JuqgDrk 00:37.50-00:49.75, OxIS2HVHhVc 00:03.75-00:09.25):
-            // dual meat & protein are both 11 beats (drop y=-8,-4 + landed ready beat y=0
-            // t=0..2 in idle0 + 4 bites x 2 beats t=3..10 = 5.5 s).
+            // v333+v338 (yZW9JuqgDrk): dual meat/protein = 11 beats (t=0..2 idle0, t=3..9 chew, t=10 idle0 = 5.5s).
             maxT = 11;
           } else {
             // v333 (NACV-iQXcns 00:42-00:51, hu5ibonk64E 02:36.50-02:44.25, yokfVCqYmFM 02:52.50):

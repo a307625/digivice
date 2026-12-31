@@ -1,17 +1,17 @@
 #!/usr/bin/env node
 /**
- * v325 + v328 + v331 + v333: Verifies Digital Monster Ver.20th (DM20) single & dual feeding:
+ * v325 + v328 + v331 + v333 + v338: Verifies Digital Monster Ver.20th (DM20) single & dual feeding:
  *  - Left/right Digimon expose 10 cols each (x=-6 -> 0..9, x=22 -> 22..31).
  *  - 12x16 full-height Giant Bone-in Meat at x=10 (cols 10..21):
  *    meat body 10 rows tall (r03..r12) with marbling highlights ('5'), 3-row bone ends
  *    (r00..r02, r13..r15); drops y=-8 (t=0) -> -4 (t=1) -> landed ready beat y=0 (t=2, idle0),
- *    then 4 bites (t=3..10, maxT=11 = 5.5 s; odd=eat1, even=eat0). Each bite holds the same
- *    food stage across eat1 & eat0:
- *    Bite 1 (t=3..4) dual_meat -> Bite 2 (t=5..6) dual_meat_1 -> Bite 3 (t=7..8) dual_meat_2 ->
- *    Bite 4 (t=9..10) dual_meat_bone (bare bone persists, never eaten).
+ *    t=3 eat0 (ready), then even=eat1 (open mouth, food unchanged) -> odd=eat0 (close/chomp,
+ *    food shrinks) across t=4..9, ending with t=10 idle0 hold (maxT=11 = 5.5 s):
+ *    t=0..2 idle0 & t=3 eat0 & t=4 eat1 dual_meat -> t=5 eat0 & t=6 eat1 dual_meat_1 ->
+ *    t=7 eat0 & t=8 eat1 dual_meat_2 -> t=9 eat0 & t=10 idle0 dual_meat_bone (bare bone persists).
  *  - 10x16 full-height Giant vertical capsule Protein pill at x=11 (cols 11..20):
- *    symmetric maxT=11 (5.5 s: t=0..2 drop+landing in idle0, t=3..4 dual_pill, t=5..6 dual_pill_1,
- *    t=7..8 dual_pill_2, t=9..10 null).
+ *    symmetric maxT=11 (5.5 s: t=0..2 idle0, t=3 eat0, t=4 eat1 dual_pill ->
+ *    t=5 eat0 & t=6 eat1 dual_pill_1 -> t=7 eat0 & t=8 eat1 dual_pill_2 -> t=9 eat0 & t=10 idle0 null).
  *  - DM20 single feeding (NACV-iQXcns, hu5ibonk64E, yokfVCqYmFM):
  *    symmetric maxT=5 (2.5 s, 2 bites) for both meat & protein (no small_pill):
  *    meat:    t=0 (24,0) meat -> t=1 (24,8) meat -> t=2..3 half_meat -> t=4 empty_meat;
@@ -274,7 +274,9 @@ console.log('3) Runtime drawDm20Dual() layout (10 cols per pet), LCD clip during
     [['dual_meat', 10, -8, true]],
     'Dual eat drop-in t=0: 12x16 giant meat drawn at (10, -8) INSIDE LCD clip');
 
-  // Verify every beat t=0..10 for dual meat: drop (-8,-4) + landed ready beat (t=2, y=0, idle0) + 4 bites (odd=eat1, even=eat0)
+  // Verify every beat t=0..10 for dual meat:
+  // t=0..2 idle0 (-8,-4,0), t=3 eat0 (ready), even t=4,6,8 eat1 (open, keeps stage) ->
+  // odd t=5,7,9 eat0 (chomp, shrinks stage), t=10 idle0 (hold on bare bone)
   const meatTimeline = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((t) => {
     const ops = runDualEat({ on: true, t, kind: 'meat', refused: false, pets: [0, 1] });
     const fr = ops.filter((o) => o.k === 'mon').map((m) => m.fr).join('/');
@@ -285,17 +287,17 @@ console.log('3) Runtime drawDm20Dual() layout (10 cols per pet), LCD clip during
     [0, 'idle0/idle0', 'dual_meat', -8],
     [1, 'idle0/idle0', 'dual_meat', -4],
     [2, 'idle0/idle0', 'dual_meat', 0],
-    [3, 'eat1/eat1', 'dual_meat', 0],
-    [4, 'eat0/eat0', 'dual_meat', 0],
-    [5, 'eat1/eat1', 'dual_meat_1', 0],
-    [6, 'eat0/eat0', 'dual_meat_1', 0],
-    [7, 'eat1/eat1', 'dual_meat_2', 0],
-    [8, 'eat0/eat0', 'dual_meat_2', 0],
-    [9, 'eat1/eat1', 'dual_meat_bone', 0],
-    [10, 'eat0/eat0', 'dual_meat_bone', 0]
-  ], 'Dual meat full 11-beat timeline (5.5s): landed ready beat t=2 idle0, each bite keeps same food across eat1/eat0');
+    [3, 'eat0/eat0', 'dual_meat', 0],
+    [4, 'eat1/eat1', 'dual_meat', 0],
+    [5, 'eat0/eat0', 'dual_meat_1', 0],
+    [6, 'eat1/eat1', 'dual_meat_1', 0],
+    [7, 'eat0/eat0', 'dual_meat_2', 0],
+    [8, 'eat1/eat1', 'dual_meat_2', 0],
+    [9, 'eat0/eat0', 'dual_meat_bone', 0],
+    [10, 'idle0/idle0', 'dual_meat_bone', 0]
+  ], 'Dual meat full 11-beat timeline (5.5s): even eat1 opens keeping intact stage, odd eat0 chomps shrinking food, t=10 idle0 hold');
 
-  // Verify every beat t=0..10 for dual protein: symmetric 11 beats, Bite 4 (t=9..10) is null on both eat1 & eat0
+  // Verify every beat t=0..10 for dual protein: same open/chomp polarity, t=9 eat0 gone & t=10 idle0 hold
   const pillTimeline = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((t) => {
     const ops = runDualEat({ on: true, t, kind: 'protein', refused: false, pets: [0, 1] });
     const fr = ops.filter((o) => o.k === 'mon').map((m) => m.fr).join('/');
@@ -306,15 +308,15 @@ console.log('3) Runtime drawDm20Dual() layout (10 cols per pet), LCD clip during
     [0, 'idle0/idle0', 'dual_pill', -8],
     [1, 'idle0/idle0', 'dual_pill', -4],
     [2, 'idle0/idle0', 'dual_pill', 0],
-    [3, 'eat1/eat1', 'dual_pill', 0],
-    [4, 'eat0/eat0', 'dual_pill', 0],
-    [5, 'eat1/eat1', 'dual_pill_1', 0],
-    [6, 'eat0/eat0', 'dual_pill_1', 0],
-    [7, 'eat1/eat1', 'dual_pill_2', 0],
-    [8, 'eat0/eat0', 'dual_pill_2', 0],
-    [9, 'eat1/eat1', null, null],
-    [10, 'eat0/eat0', null, null]
-  ], 'Dual protein full 11-beat timeline (5.5s): landed ready beat t=2 idle0, each bite keeps same pill, Bite 4 (t=9..10) gone');
+    [3, 'eat0/eat0', 'dual_pill', 0],
+    [4, 'eat1/eat1', 'dual_pill', 0],
+    [5, 'eat0/eat0', 'dual_pill_1', 0],
+    [6, 'eat1/eat1', 'dual_pill_1', 0],
+    [7, 'eat0/eat0', 'dual_pill_2', 0],
+    [8, 'eat1/eat1', 'dual_pill_2', 0],
+    [9, 'eat0/eat0', null, null],
+    [10, 'idle0/idle0', null, null]
+  ], 'Dual protein full 11-beat timeline (5.5s): even eat1 opens keeping pill stage, odd eat0 chomps shrinking pill, t=9 gone & t=10 idle0 hold');
 
   // Solo eat when only 1 pet could eat: symmetric 5 beats for both meat & protein at x=8 facing right toward x=24
   const soloOps = runDualEat({ on: true, t: 1, kind: 'meat', refused: false, pets: [1] });
