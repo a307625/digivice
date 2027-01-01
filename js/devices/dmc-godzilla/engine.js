@@ -940,7 +940,14 @@
     var injuredNow = false;
     if (opts.commit !== false) {
       wakeTemporarilyIfSleeping(state);
-      if (state.dp > 0) state.dp = Math.max(0, state.dp - 1);
+      // Bandai p.14: Quest charges 1 DP once per stage attempt (not per round); nhoko: Quest weight -6g.
+      if (opts.chargeCost !== false) {
+        if (state.dp > 0) state.dp = Math.max(0, state.dp - 1);
+        if (!isEnc) {
+          var qMinW = (m && m.minWt) || 5;
+          state.weight = Math.max(qMinW, (state.weight || qMinW) - 6);
+        }
+      }
       state.battles = (state.battles || 0) + 1;
       if (won) state.wins = (state.wins || 0) + 1;
       else state.losses = (state.losses || 0) + 1;
@@ -1007,7 +1014,7 @@
     if (opts.commit !== false) {
       wakeTemporarilyIfSleeping(state);
       if (state.dp > 0) state.dp = Math.max(0, state.dp - 1);
-      var minW = (m && m.baseWeight) || 1;
+      var minW = (m && m.minWt) || 5;
       state.weight = Math.max(minW, (state.weight || minW) - 4);
       state.battles = (state.battles || 0) + 1;
       if (won) state.wins = (state.wins || 0) + 1;
@@ -1055,6 +1062,19 @@
       foe: foeMon.id,
       unlockedBgs: unlockedBgs
     };
+  }
+
+  function unlockedQuestAreas(state) {
+    var D = dataMod();
+    if (!D || !D.QUEST_AREAS) return [];
+    migrateState(state);
+    var cleared = (state && state.dmgz && state.dmgz.questCleared) || {};
+    var out = [];
+    for (var i = 0; i < D.QUEST_AREAS.length; i++) {
+      if (i === 0 || cleared[D.QUEST_AREAS[i - 1].id]) out.push(D.QUEST_AREAS[i]);
+      else break;
+    }
+    return out;
   }
 
   function completeQuestArea(state, areaId) {
@@ -1132,6 +1152,7 @@
     hitRate: hitRate,
     resolveBattle: resolveBattle,
     resolveLinkBattle: resolveLinkBattle,
+    unlockedQuestAreas: unlockedQuestAreas,
     completeQuestArea: completeQuestArea,
     triggerEncounterNow: triggerEncounterNow,
     declineEncounter: declineEncounter,
