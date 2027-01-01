@@ -578,7 +578,8 @@
   var poweredOff = false;   // true after デンゲン B (LCD black until any key)
   var bgBeforeEdit = null;
   var foodSel = 0;        // 0 = エサ, 1 = プロテイン
-  var lightSel = 0;       // 0 = おん, 1 = おふ, 2 = コールド
+  var lightSel = 0;       // main: 0 = デンキ, 1 = コールド; cold menu: 0 = コールド, 1 = イレカエ
+  var lightSub = 'menu';
   var questSel = 0;       // 0..9 (ステージ 1..9, F)
   var clockSet = { on: false, h: 12, m: 0, field: 0 };
 
@@ -975,12 +976,14 @@
       return;
     }
 
-    // Lights off night glass (pixel Z/z animation)
-    if (s.sleeping && !s.lights) {
-      ctx.fillStyle = 'rgba(8, 12, 26, 0.88)';
+    // Lights off: completely dark glass, whether awake or asleep; Z/z only while asleep.
+    if (!s.lights) {
+      ctx.fillStyle = '#000000';
       ctx.fillRect(0, 0, host.LCD_W, host.LCD_H);
-      var zBeat = host.animTick() % 2;
-      drawBits(host, zBeat ? SLEEP_Z_BIG : SLEEP_Z_SMALL, zBeat ? 22 : 20, zBeat ? 2 : 4, '#d8ecff');
+      if (s.sleeping) {
+        var zBeat = host.animTick() % 2;
+        drawBits(host, zBeat ? SLEEP_Z_BIG : SLEEP_Z_SMALL, zBeat ? 22 : 20, zBeat ? 2 : 4, '#d8ecff');
+      }
       return;
     }
 
@@ -1388,19 +1391,24 @@
     drawDotText(host, 'プロテイン', 7, 9, INK);
   }
 
-  // ---- Lights / Cold Mode Menu (real hardware Japanese: おん / おふ / コールド) ----
+  // ---- Lights / Cold Mode Menu (Bandai p.19-20, nhoko): デンキ / コールド -> コールド / イレカエ ----
   function drawLightMenu(host) {
-    var s = host.state;
     clearGlass(host);
-    var labels = ['おん', 'おふ', 'コールド'];
-    var start = lightSel === 2 ? 1 : 0;
+    var labels = lightSub === 'cold' ? ['コールド', 'イレカエ'] : ['デンキ', 'コールド'];
     for (var i = 0; i < 2; i++) {
-      var idx = start + i;
       var y = i === 0 ? 1 : 9;
-      if (idx === lightSel) drawBits(host, ARROW_RIGHT, 0, y, INK);
-      drawDotText(host, labels[idx], 7, y, INK);
-      if (idx === 2 && s.dmgz && s.dmgz.coldMode) {
-        drawBits(host, CLEAR_STAR, 28, y + 2, '#1c88e8');
+      if (i === lightSel) drawBits(host, ARROW_RIGHT, 0, y, INK);
+      if (labels[i] === 'コールド') {
+        // Use the individual kana: the older コールド word bitmap is incomplete.
+        var x = 7;
+        for (var c = 0; c < labels[i].length; c++) {
+          var ch = labels[i].charAt(c);
+          var gl = lookupGlyph(ch);
+          drawDotText(host, ch, x, y, INK);
+          if (gl) x += gl.w + 1;
+        }
+      } else {
+        drawDotText(host, labels[i], 7, y, INK);
       }
     }
   }
@@ -1440,6 +1448,7 @@
       host.setView('play');
       return;
     }
+    Eng.disturbSleep(host.state);
     var waves = [];
     for (var i = 0; i < 5; i++) waves.push(Math.random() < 0.5 ? 0 : 1);
     train = {
@@ -2092,7 +2101,7 @@
       return true;
     }
     if (v === 'food') { foodSel = (foodSel + 1) % 2; return true; }
-    if (v === 'lightMenu') { lightSel = (lightSel + 1) % 3; return true; }
+    if (v === 'lightMenu') { lightSel = (lightSel + 1) % 2; return true; }
     if (v === 'battleMenu') { questSel = (questSel + 1) % D().QUEST_AREAS.length; return true; }
 
     // Home screen: if Random Encounter is calling & no icon selected, A accepts Raid
@@ -2191,9 +2200,25 @@
       return true;
     }
     if (v === 'lightMenu') {
-      if (lightSel === 0) Eng.setLights(s, true);
-      else if (lightSel === 1) Eng.setLights(s, false);
-      else Eng.setColdMode(s, !s.dmgz.coldMode);
+      if (lightSub !== 'cold' && lightSel === 1) {
+        lightSub = 'cold';
+        lightSel = 0;
+        return true;
+      }
+      if (lightSub === 'cold') {
+        if (lightSel === 0) Eng.setColdMode(s, !s.dmgz.coldMode);
+        else {
+          var swapped = Eng.swapBackup(s);
+          if (swapped && swapped.ok) {
+            poseFx = { name: null, until: 0, startedAt: 0, badge: null };
+            lastEncounterPlayed = 0;
+          }
+        }
+      } else {
+        Eng.setLights(s, !s.lights);
+      }
+      lightSub = 'menu';
+      lightSel = 0;
       host.setView('play');
       host.setSel(-1);
       host.persist();
@@ -2216,15 +2241,20 @@
     }
     if (s.dead || s.stage === 'egg') return true;
     var icon = SELECTABLE[cur];
+    // Bandai p.20: while frozen, only the electricity icon can be confirmed.
+    if (s.dmgz && s.dmgz.coldMode && icon !== 'LIGHT') return true;
     if (icon === 'STATUS') {
       statusSub = 'menu';
       statusPage = 0;
       albumCutin = false;
       host.setView('status');
-    } else if (icon === 'FEED') { foodSel = 0; host.setView('food'); }
-    else if (icon === 'TRAIN') { startTraining(host); }
+    } else if (icon === 'FEED') {
+      if (Eng.disturbSleep(s)) host.persist();
+      foodSel = 0; host.setView('food');
+    } else if (icon === 'TRAIN') { startTraining(host); }
     else if (icon === 'BATTLE') {
       if (!Eng.canBattle(s)) { setPose('refuse', 1100); return true; }
+      if (Eng.disturbSleep(s)) host.persist();
       host.setView('battleMenu');
     } else if (icon === 'FLUSH') {
       var fr = Eng.flush(s);
@@ -2233,7 +2263,8 @@
         host.persist();
       }
     } else if (icon === 'LIGHT') {
-      lightSel = s.dmgz.coldMode ? 2 : (s.lights ? 0 : 1);
+      lightSub = 'menu';
+      lightSel = 0;
       host.setView('lightMenu');
     } else if (icon === 'MEDIC') {
       var hr = Eng.heal(s);
@@ -2359,6 +2390,7 @@
     bgBeforeEdit = null;
     foodSel = 0;
     lightSel = 0;
+    lightSub = 'menu';
     questSel = 0;
     clockSet = { on: false, h: 12, m: 0, field: 0 };
     walk = { x: 8, dir: -1, lastTick: -1 };
@@ -2440,6 +2472,7 @@
         poweredOff: poweredOff,
         foodSel: foodSel,
         lightSel: lightSel,
+        lightSub: lightSub,
         questSel: questSel,
         clockSet: clockSet,
         train: train,

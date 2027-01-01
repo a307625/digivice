@@ -404,7 +404,7 @@ console.log('5) Live runtime render audit across every screen & navigation flow'
 
   // Light menu & Cold Mode
   host.setView('lightMenu');
-  renderAndCheck(host, 'light menu (おん/おふ/コールド)', false);
+  renderAndCheck(host, 'light menu (デンキ/コールド)', false);
   st.dmgz.coldMode = true;
   host.setView('play');
   renderAndCheck(host, 'Cold Mode stasis screen', false);

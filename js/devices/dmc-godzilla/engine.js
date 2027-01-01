@@ -27,6 +27,7 @@
   var WAKE_HOUR = 8;
   var CALL_CARE_TIMEOUT = 600;       // 10 min
   var CALL_SLEEP_TIMEOUT = 3600;     // 60 min
+  var SLEEP_RECOVER_SEC = 4 * 3600;  // Godzilla: Bandai p.20 + Humulos DMGZ
   var WAKE_CARE_SEC = 600;           // 10 min temporary wake for care
   var INJURED_DEATH_SEC = 6 * 3600;  // 6 consecutive hours injured
   var EMPTY_DEATH_SEC = 12 * 3600;   // 12 consecutive hours empty hunger/strength
@@ -291,6 +292,7 @@
     var keepAlbum = gz.album || {};
     var keepQuest = gz.questCleared || {};
     var keepBgs = gz.unlockedBgs || {};
+    var keepBackup = gz.backup ? rebaseBackup(cloneDeep(gz.backup), 0) : null;
     var keepArea7 = !!gz.area7Cleared;
     var keepBg = gz.activeBg || 'gcell';
     var useFrag = !!gz.pendingFragment;
@@ -308,6 +310,7 @@
     fresh.clockAnchor = state.clockAnchor;
     fresh.soundMuted = !!state.soundMuted;
     fresh.speed = state.speed || 1;
+    if (keepBackup) fresh.dmgz.backup = keepBackup;
     fresh.dmgz.album = keepAlbum;
     fresh.dmgz.questCleared = keepQuest;
     fresh.dmgz.unlockedBgs = keepBgs;
@@ -473,10 +476,17 @@
     if (shouldSleep) {
       if (!state.sleeping) {
         state.sleeping = true;
+        gz.sleepContinuousSec = 0;
         if (state.lights) {
           gz.callLightsAt = state.gameTime;
           gz.callLightsMissed = false;
         }
+      }
+      var sleptBefore = gz.sleepContinuousSec || 0;
+      gz.sleepContinuousSec = sleptBefore + dt;
+      // Full Energy after 4 continuous hours of sleep, regardless of the lights.
+      if (sleptBefore < SLEEP_RECOVER_SEC && gz.sleepContinuousSec + 1e-6 >= SLEEP_RECOVER_SEC) {
+        if (state.stage !== 'I' && state.stage !== 'II' && state.dpMax > 0) state.dp = state.dpMax;
       }
       if (state.lights && gz.callLightsAt != null && !gz.callLightsMissed &&
           (state.gameTime - gz.callLightsAt) >= CALL_SLEEP_TIMEOUT) {
@@ -489,8 +499,7 @@
         state.lights = true;
         gz.callLightsAt = null;
         gz.callLightsMissed = false;
-        // Morning wake refills Energy (DP)
-        state.dp = state.dpMax || 0;
+        gz.sleepContinuousSec = 0;
       }
     }
 
@@ -629,9 +638,17 @@
   function wakeTemporarilyIfSleeping(state) {
     if (state.sleeping) {
       state.sleeping = false;
+      state.dmgz.sleepContinuousSec = 0;
       state.lights = true;
       state.wakeUntilGame = (state.gameTime || 0) + WAKE_CARE_SEC;
     }
+  }
+
+  // Bandai p.21 + nhoko: confirming Feed, Training or Battle disturbs sleep immediately.
+  function disturbSleep(state) {
+    if (!state || state.dead || !state.dmgz || state.dmgz.coldMode || !state.sleeping) return false;
+    wakeTemporarilyIfSleeping(state);
+    return true;
   }
 
   function feed(state, kind) {
@@ -704,6 +721,99 @@
       state.dmgz.encounter = null;
     }
     return { ok: true, coldMode: state.dmgz.coldMode };
+  }
+
+  // ---- Backup / swap (Bandai p.21-22, Humulos DMGZ): one paused monster ----
+  var PET_TOP = ['mon', 'stage', 'age', 'weight', 'hunger', 'strength', 'dp', 'dpMax', 'sleeping',
+                 'injured', 'dead', 'careMistakes', 'train', 'battles', 'wins', 'losses', 'last15',
+                 'stageEnteredGame', 'evoDueAt', 'wakeUntilGame'];
+  var SHARED_GZ = ['album', 'questCleared', 'unlockedBgs', 'area7Cleared', 'activeBg', 'backup'];
+
+  function own(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
+  function cloneDeep(v) {
+    if (Array.isArray(v)) {
+      var a = [];
+      for (var i = 0; i < v.length; i++) a.push(cloneDeep(v[i]));
+      return a;
+    }
+    if (v && typeof v === 'object') {
+      var o = {};
+      for (var k in v) if (own(v, k)) o[k] = cloneDeep(v[k]);
+      return o;
+    }
+    return v;
+  }
+  function snapshotPet(state) {
+    var b = { top: {}, gz: {}, savedAt: state.gameTime || 0 };
+    for (var i = 0; i < PET_TOP.length; i++) b.top[PET_TOP[i]] = cloneDeep(state[PET_TOP[i]]);
+    for (var k in state.dmgz) {
+      if (own(state.dmgz, k) && SHARED_GZ.indexOf(k) < 0) b.gz[k] = cloneDeep(state.dmgz[k]);
+    }
+    return b;
+  }
+  // A stored monster is paused: move its timers to the current simulation time.
+  function rebaseBackup(b, now) {
+    if (!b) return b;
+    var delta = now - (b.savedAt || 0);
+    function sh(o, k, div) {
+      if (typeof o[k] === 'number' && isFinite(o[k])) o[k] += delta / (div || 1);
+    }
+    sh(b.top, 'stageEnteredGame');
+    sh(b.top, 'evoDueAt', 3600);
+    if (b.top.wakeUntilGame) sh(b.top, 'wakeUntilGame');
+    var keys = ['injuredSince', 'emptySince', 'callHungerAt', 'callStrengthAt', 'callLightsAt', 'lastEvoAt'];
+    for (var i = 0; i < keys.length; i++) sh(b.gz, keys[i]);
+    if (b.gz.encounter) {
+      sh(b.gz.encounter, 'triggeredAt');
+      sh(b.gz.encounter, 'expiresAt');
+    }
+    b.savedAt = now;
+    return b;
+  }
+  function applyPet(state, b) {
+    var k;
+    for (var i = 0; i < PET_TOP.length; i++) state[PET_TOP[i]] = b.top[PET_TOP[i]];
+    for (k in state.dmgz) {
+      if (own(state.dmgz, k) && SHARED_GZ.indexOf(k) < 0) delete state.dmgz[k];
+    }
+    for (k in b.gz) if (own(b.gz, k)) state.dmgz[k] = b.gz[k];
+  }
+  function swapBackup(state) {
+    if (!state) return { ok: false };
+    migrateState(state);
+    if (state.dead || state.stage === 'egg') return { ok: false };
+    var now = state.gameTime || 0;
+    var stored = snapshotPet(state);
+    var previous = state.dmgz.backup;
+    stored.gz.coldMode = false;
+    stored.gz.encounter = null;
+    if (previous) {
+      previous = rebaseBackup(cloneDeep(previous), now);
+      applyPet(state, previous);
+      // Hunger and strength are not saved in backup.
+      state.hunger = 0;
+      state.strength = 0;
+      state.dmgz.callHungerAt = null;
+      state.dmgz.callStrengthAt = null;
+      state.dmgz.callHungerMissed = false;
+      state.dmgz.callStrengthMissed = false;
+      state.dmgz.emptySince = null;
+      state.dmgz.hungerOverfeedBuffer = 0;
+      state.dmgz.hungerOverfeedActive = false;
+    } else {
+      var fresh = defaultState(state.eggKind, { now: state.lastReal || Date.now() });
+      fresh.stageEnteredGame = now;
+      fresh.evoDueAt = (now + 8) / 3600;
+      fresh.dmgz.lastEvoAt = now;
+      applyPet(state, snapshotPet(fresh));
+    }
+    state.dmgz.backup = stored;
+    state.dmgz.coldMode = false;
+    state.dmgz.encounter = null;
+    state.dmgz.encIdx = 0;
+    state.dmgz.encLastSlotKey = '';
+    migrateState(state);
+    return { ok: true, restored: !!previous };
   }
 
   function heal(state) {
@@ -877,7 +987,7 @@
     if (state.stage === 'egg') return false;
     if (state.hunger <= 0) return true;
     if (state.stage !== 'I' && state.strength <= 0) return true;
-    if (state.sleeping && state.lights && gz.callLightsAt != null) return true;
+    if (state.sleeping && state.lights && gz.callLightsAt != null && !gz.callLightsMissed) return true;
     return false;
   }
 
@@ -909,6 +1019,8 @@
     flush: flush,
     setLights: setLights,
     setColdMode: setColdMode,
+    swapBackup: swapBackup,
+    disturbSleep: disturbSleep,
     heal: heal,
     canTrain: canTrain,
     canBattle: canBattle,

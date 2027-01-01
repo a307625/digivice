@@ -1,0 +1,263 @@
+#!/usr/bin/env node
+// v350: Godzilla electricity menu, sleep, cold mode and backup.
+'use strict';
+const fs = require('fs');
+const path = require('path');
+const ROOT = path.resolve(__dirname, '..');
+let passed = 0, failed = 0;
+function ok(c, m) { if (c) passed++; else { failed++; console.error('  FAIL:', m); } }
+
+global.window = global;
+require(path.join(ROOT, 'js/devices/dmc-godzilla/data.js'));
+require(path.join(ROOT, 'js/devices/dmc-godzilla/sprites.js'));
+const E = require(path.join(ROOT, 'js/devices/dmc-godzilla/engine.js'));
+const UI = require(path.join(ROOT, 'js/devices/dmc-godzilla/ui.js'));
+
+function makeHost() {
+  UI.resetUi();
+  const st = E.defaultState('dmgz_egg_black');
+  E.enterForm(st, 'dmgz_godzilla_1954', false);
+  let view = 'play', sel = -1;
+  const host = {
+    state: st, ops: [], cleared: 0,
+    get view() { return view; },
+    setView(v) { view = v; },
+    getSel() { return sel; },
+    setSel(v) { sel = v; },
+    LCD_W: 128, LCD_H: 64, DOT: 4, ITEM: 4, ANIM_MS: 500,
+    fx: c => c * 4, fy: r => r * 4,
+    blitItem() {}, animTick: () => 0, persist() {},
+    isSoundOn: () => false, setSoundOn() {}, returnToFoodSoon() {}
+  };
+  host.ctx = {
+    fillStyle: '#000',
+    clearRect() { host.cleared++; },
+    fillRect(x, y, w, h) { host.ops.push({ x, y, w, h, color: String(this.fillStyle) }); },
+    strokeRect() {}, fillText() {}, drawImage() {}, save() {}, restore() {}, translate() {}, scale() {},
+    beginPath() {}, rect() {}, clip() {}
+  };
+  return host;
+}
+
+function eq(a,b,m) {
+  ok(JSON.stringify(a)===JSON.stringify(b), m+' (got '+JSON.stringify(a)+', expected '+JSON.stringify(b)+')');
+}
+
+function setClock(s, hour, min) {
+  s.clockOffset = ((hour * 3600 + (min || 0) * 60 - (s.gameTime || 0)) % 86400 + 86400) % 86400;
+}
+function fresh(hour, min) {
+  const h = makeHost();
+  const s = h.state;
+  s.lastReal = 1700000000000;
+  s.gameTime = 0;
+  s.stageEnteredGame = 0;
+  s.evoDueAt = 10000;
+  s.hunger = 4; s.strength = 4;
+  setClock(s, hour == null ? 12 : hour, min);
+  return h;
+}
+function adv(h, sec) {
+  let left = sec;
+  while (left > 0) {
+    const step = Math.min(60, left);
+    E.tick(h.state, h.state.lastReal + step * 1000, { rng: () => 0.99 });
+    // Keep unrelated hunger/strength calls out of the sleep tests.
+    if (h.keepCare !== false && h.state.stage !== 'egg' && !h.state.dead) {
+      h.state.hunger = 4; h.state.strength = 4;
+      h.state.dmgz.callHungerAt = null; h.state.dmgz.callStrengthAt = null;
+      h.state.dmgz.emptySince = null;
+    }
+    h.state.poop = 0;
+    left -= step;
+  }
+}
+function icon(h, name) { h.setView('play'); h.setSel(UI.SELECTABLE.indexOf(name)); UI.pressB(h); }
+function render(h) { h.ops.length = 0; UI.draw(h); return JSON.stringify(h.ops); }
+function dark(h) {
+  render(h);
+  return h.ops.some(o => o.w === 128 && o.h === 64 && (o.color === '#000000'));
+}
+
+let h = fresh(22, 59);
+icon(h, 'LIGHT');
+eq([h.view, UI._state().lightSub, UI._state().lightSel], ['lightMenu', 'menu', 0], 'LIGHT opens main electricity menu');
+UI.pressA(h);
+eq(UI._state().lightSel, 1, 'A selects second item');
+UI.pressA(h);
+eq(UI._state().lightSel, 0, 'main menu has exactly two items');
+UI.pressB(h);
+eq([h.state.lights, h.state.sleeping, h.view], [false, false, 'play'], 'デンキ turns awake lights off and returns home');
+ok(dark(h), 'awake with lights off is dark');
+eq(h.ops.length, 1, 'awake dark screen shows no Z or monster');
+
+for (const w of ['デンキ', 'コールド', 'イレカエ']) ok(UI.dotTextWidth(w) > 0 && UI.dotTextWidth(w) <= 25, w + ' fits on screen');
+{
+  const Kana = require(path.join(ROOT, 'js/lcd-kana.js'));
+  function expected(labels) {
+    const ops = [];
+    labels.forEach((label, i) => {
+      let x = 7;
+      const word = label === 'コールド' ? null : UI.WORD_ARTS[label];
+      if (word) {
+        word.forEach((line, r) => [...line].forEach((v, col) => {
+          if (v === '1' || v === '#') ops.push((x + col) * 4 + ',' + ((i ? 9 : 1) + r) * 4);
+        }));
+        return;
+      }
+      for (const ch of label) {
+        const extra = UI.EXTRA_GLYPHS[ch];
+        const g = extra ? { rows: extra, w: extra[0].length } : Kana.GLYPHS[ch];
+        g.rows.forEach((line, r) => {
+          [...line].forEach((v, col) => {
+            if (v === '1' || v === '#') ops.push((x + col) * 4 + ',' + ((i ? 9 : 1) + r) * 4);
+          });
+        });
+        x += g.w + 1;
+      }
+    });
+    return ops;
+  }
+  const actual = (hh) => { render(hh); return hh.ops.filter(o => o.x >= 28).map(o => o.x + ',' + o.y); };
+  const m = fresh();
+  icon(m, 'LIGHT');
+  eq(actual(m), expected(['デンキ','コールド']), 'main menu text is デンキ / コールド');
+  UI.pressA(m); UI.pressB(m);
+  eq([m.view, UI._state().lightSub], ['lightMenu','cold'], 'コールド opens cold submenu');
+  eq(actual(m), expected(['コールド','イレカエ']), 'submenu text is コールド / イレカエ');
+  UI.pressC(m);
+  eq([m.view, m.state.lights, m.state.dmgz.coldMode], ['play',true,false], 'C cancels back home unchanged');
+}
+
+// Pre-turning lights off: falling asleep causes no call.
+adv(h, 60);
+ok(h.state.sleeping, 'falls asleep at its own bedtime (23:00)');
+ok(!E.isCallLit(h.state), 'pre-emptively turning lights off prevents sleep call');
+ok(dark(h), 'sleeping with lights off is dark');
+ok(h.ops.some(o => o.color === '#d8ecff'), 'sleeping dark screen shows Z');
+
+// Turning lights on does not wake the monster.
+icon(h,'LIGHT'); UI.pressB(h);
+eq([h.state.lights,h.state.sleeping,h.state.careMistakes],[true,true,0], 'turning lights on leaves monster asleep without penalty');
+ok(!dark(h), 'lights on restores visible screen');
+
+// Sleep call lasts one hour.
+h = fresh(22,59);
+adv(h,60);
+ok(h.state.sleeping && E.isCallLit(h.state), 'sleep starts a light call');
+adv(h,59*60);
+ok(E.isCallLit(h.state) && h.state.careMistakes === 0, 'no care mistake before one hour');
+adv(h,60);
+eq(h.state.careMistakes,1,'one care mistake after one hour');
+ok(!E.isCallLit(h.state),'light call turns off after timeout');
+adv(h,2*3600);
+eq(h.state.careMistakes,1,'ignored sleep call is counted only once');
+
+h = fresh(22,59);
+adv(h,60); adv(h,30*60);
+icon(h,'LIGHT'); UI.pressB(h);
+ok(!E.isCallLit(h.state),'turning lights off clears the call');
+adv(h,2*3600);
+eq(h.state.careMistakes,0,'prompt light-off prevents care mistake');
+
+// Four continuous hours restore energy.
+for (const lights of [true,false]) {
+  h=fresh(22,59); h.state.dp=3;
+  if(!lights) E.setLights(h.state,false);
+  adv(h,60);
+  // falling asleep step itself counts; align using recorded counter
+  let slept=h.state.dmgz.sleepContinuousSec;
+  adv(h,4*3600-slept-60);
+  eq(h.state.dp,3,'no energy recovery before 4 hours, lights='+lights);
+  adv(h,60);
+  eq(h.state.dp,h.state.dpMax,'energy restored after 4 continuous hours, lights='+lights);
+}
+
+h=fresh(22,59); h.state.dp=3;
+adv(h,60); adv(h,3*3600);
+icon(h,'FEED');
+eq([h.view,h.state.sleeping,h.state.careMistakes],['food',false,h.state.careMistakes],'opening food immediately wakes monster');
+const cm=h.state.careMistakes;
+UI.pressC(h);
+adv(h,9*60);
+ok(!h.state.sleeping,'still awake before 10 minutes');
+adv(h,60);
+ok(h.state.sleeping,'returns to sleep after 10 minutes');
+eq(h.state.careMistakes,cm,'sleep disturbance is not a care mistake');
+adv(h,3*3600+50*60);
+eq(h.state.dp,3,'disturbance resets continuous sleep');
+adv(h,10*60+60);
+eq(h.state.dp,h.state.dpMax,'full recovery after another 4 continuous hours');
+
+// Morning after short sleep does not refill energy.
+h=fresh(6,0); h.state.dp=2;
+adv(h,60);
+ok(h.state.sleeping,'night-time save sleeps');
+E.setLights(h.state,false);
+adv(h,2*3600);
+eq([h.state.sleeping,h.state.lights,h.state.dp],[false,true,2],'08:00 wakes and turns lights on; short sleep does not refill energy');
+
+for(const name of ['TRAIN','BATTLE']) {
+ h=fresh(23,0); adv(h,60);
+ icon(h,name);
+ ok(!h.state.sleeping,name+' confirmation wakes sleeping monster immediately');
+ eq(h.state.careMistakes,0,name+' disturbance has no care mistake');
+}
+h=fresh(23,0); adv(h,60);
+icon(h,'STATUS'); ok(h.state.sleeping,'status does not wake monster');
+icon(h,'LIGHT'); ok(h.state.sleeping,'electricity menu does not wake monster');
+
+// Cold mode.
+h=fresh(12);
+icon(h,'LIGHT'); UI.pressA(h); UI.pressB(h); UI.pressB(h);
+ok(h.state.dmgz.coldMode && h.view==='play','cold submenu freezes monster');
+const frozen=h.state.gameTime;
+adv(h,3600);
+eq(h.state.gameTime,frozen,'cold mode pauses simulation');
+for(const name of ['STATUS','FEED','TRAIN','BATTLE','FLUSH','MEDIC']) {
+ icon(h,name);
+ eq(h.view,'play','cold mode blocks '+name);
+ ok(!UI._state().train.on,'cold mode does not start training');
+}
+icon(h,'LIGHT'); UI.pressA(h); UI.pressB(h); UI.pressB(h);
+ok(!h.state.dmgz.coldMode,'same cold submenu unfreezes monster');
+
+// Backup and swap.
+function backup(hh){ icon(hh,'LIGHT'); UI.pressA(hh); UI.pressB(hh); UI.pressA(hh); UI.pressB(hh); }
+h=fresh(12);
+h.state.dmgz.coldMode=false;
+h.state.train=7;
+h.state.weight=63;
+h.state.evoDueAt=20;
+h.state.dmgz.gCells=50;
+h.state.dp=11;
+const clockBefore=E.clockSeconds(h.state);
+backup(h);
+eq([h.state.stage,h.view],['egg','play'],'first backup stores monster and starts new egg');
+eq(E.clockSeconds(h.state),clockBefore,'backup keeps device clock');
+ok(h.state.dmgz.backup && h.state.dmgz.backup.top.mon==='dmgz_godzilla_1954','backup contains original monster');
+for(let i=0;i<8;i++){E.tick(h.state,h.state.lastReal+1000);}
+eq(h.state.stage,'I','backup egg hatches after 8 seconds');
+adv(h,600);
+const replacement=h.state.mon;
+h.state=JSON.parse(JSON.stringify(h.state)); // persistence round trip
+h.keepCare=false;
+const remainingBefore=20*3600;
+backup(h);
+eq([h.state.mon,h.state.train,h.state.weight,h.state.dp],['dmgz_godzilla_1954',7,63,11],'swapping restores stored monster');
+eq([h.state.hunger,h.state.strength],[0,0],'restored hunger and strength are zero');
+ok(Math.abs((h.state.evoDueAt*3600-h.state.gameTime)-remainingBefore)<0.001,'stored monster evolution timer was paused');
+eq(h.state.dmgz.backup.top.mon,replacement,'previous active monster moved into backup');
+ok(!h.state.dmgz.backup.gz.backup,'backup snapshots are not nested');
+
+// Death of the active monster must not delete the stored backup.
+backup(h);
+const savedMon=h.state.dmgz.backup.top.mon;
+E.hatchNext(h.state);
+ok(h.state.dmgz.backup && h.state.dmgz.backup.top.mon===savedMon,'new egg after death preserves backup');
+E.enterForm(h.state,'dmgz_godzilla_1954',false);
+backup(h);
+eq(h.state.mon,savedMon,'preserved backup can still be restored');
+
+console.log('Godzilla light test: '+passed+' passed, '+failed+' failed');
+process.exit(failed?1:0);
