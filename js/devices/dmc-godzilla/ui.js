@@ -1448,7 +1448,9 @@
       }
       return;
     }
-    var areas = Da ? Da.QUEST_AREAS : [];
+    var Eng = E();
+    var areas = (Eng && Eng.unlockedQuestAreas) ? Eng.unlockedQuestAreas(s) : (Da ? Da.QUEST_AREAS : []);
+    if (questSel >= areas.length) questSel = Math.max(0, areas.length - 1);
     var pairStart = Math.floor(questSel / 2) * 2;
     for (var i = 0; i < 2; i++) {
       var idx = pairStart + i;
@@ -1723,7 +1725,10 @@
       host.setView('play');
       return;
     }
-    var area = Da.QUEST_AREAS[areaIdx] || Da.QUEST_AREAS[0];
+    var uAreas = (Eng && Eng.unlockedQuestAreas) ? Eng.unlockedQuestAreas(host.state) : Da.QUEST_AREAS;
+    var area = uAreas[areaIdx] || uAreas[0] || Da.QUEST_AREAS[0];
+    var realIdx = Da.QUEST_AREAS.indexOf(area);
+    if (realIdx >= 0) areaIdx = realIdx;
     battle = {
       on: true,
       isEncounter: false,
@@ -1843,7 +1848,8 @@
       var lvl = Math.min(4, Math.floor(battle.mash / 3));
       battle.result = Eng.resolveBattle(host.state, battle.foe, {
         chargeLevel: lvl,
-        isEncounter: battle.isEncounter
+        isEncounter: battle.isEncounter,
+        chargeCost: battle.isEncounter ? true : (battle.roundIdx === 0)
       });
       battle.clashIdx = 0;
       battle.phase = 'clash';
@@ -2221,7 +2227,10 @@
     if (v === 'lightMenu') { lightSel = (lightSel + 1) % 2; return true; }
     if (v === 'battleMenu') {
       if (battleSub === 'mode') battleModeSel = (battleModeSel + 1) % 2;
-      else questSel = (questSel + 1) % D().QUEST_AREAS.length;
+      else {
+        var uAreas = (Eng && Eng.unlockedQuestAreas) ? Eng.unlockedQuestAreas(s) : D().QUEST_AREAS;
+        questSel = uAreas.length ? (questSel + 1) % uAreas.length : 0;
+      }
       return true;
     }
 
