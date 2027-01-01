@@ -71,6 +71,9 @@
       encLastSlotKey: '',
       encounter: null,
       coldMode: false,
+      linkBattles: 0,
+      linkWins: 0,
+      linkDmcBattles: 0,
       evoPendingDeathCheck: false,
       lastEvoAt: 0
     };
@@ -717,6 +720,10 @@
     if (state.dead || state.stage === 'egg') return { ok: false };
     state.dmgz.coldMode = !!on;
     if (on) {
+      // nhoko digicolor.html: entering Cold Mode clears injury and preserves poop.
+      state.injured = false;
+      state.dmgz.injuredSince = null;
+      state.dmgz.healDoses = 0;
       state.dmgz.encIdx = 0;
       state.dmgz.encounter = null;
     }
@@ -727,7 +734,7 @@
   var PET_TOP = ['mon', 'stage', 'age', 'weight', 'hunger', 'strength', 'dp', 'dpMax', 'sleeping',
                  'injured', 'dead', 'careMistakes', 'train', 'battles', 'wins', 'losses', 'last15',
                  'stageEnteredGame', 'evoDueAt', 'wakeUntilGame'];
-  var SHARED_GZ = ['album', 'questCleared', 'unlockedBgs', 'area7Cleared', 'activeBg', 'backup'];
+  var SHARED_GZ = ['album', 'questCleared', 'unlockedBgs', 'area7Cleared', 'activeBg', 'backup', 'linkBattles', 'linkWins', 'linkDmcBattles'];
 
   function own(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
   function cloneDeep(v) {
@@ -960,6 +967,96 @@
     };
   }
 
+  // ---- Communication / Link Battle (Bandai p.14, 17-18; Humulos; nhoko) ----
+  // 4-hit rule: first 3 rounds ALWAYS land on both monsters; 4th round decides winner.
+  // Cost: DP -1, Weight -4g (clamped to baseWeight). G-Cells: +6 win / -4 loss.
+  // Unlocks: Shobijin BG at 70 link wins; standard DMC Ver.1-5 BGs at 3/6/9/12/15 battles.
+  var LINK_DMC_BG_STEPS = [
+    { count: 3,  key: 'dm1997_v1' },
+    { count: 6,  key: 'dm1997_v2' },
+    { count: 9,  key: 'dm1997_v3' },
+    { count: 12, key: 'dm1997_v4' },
+    { count: 15, key: 'dm1997_v5' }
+  ];
+
+  function resolveLinkBattle(state, enemy, opts) {
+    var D = dataMod();
+    migrateState(state);
+    if (!canBattle(state) || !D) return { ok: false };
+    opts = opts || {};
+    var rng = opts.rng || Math.random;
+    var m = currentMon(state);
+    var foeMon = (enemy && enemy.mon && D.monster(enemy.mon)) || D.monster('dmgz_agumon');
+    var pPow = m.power + (state.dmgz.traited ? 10 : 0) + (state.dmgz.fromFragment ? 15 : 0);
+    var ePow = (enemy && enemy.power) || foeMon.power;
+    var eAttr = (enemy && enemy.attr) || foeMon.attr || 'Free';
+    var pct = hitRate(pPow, m.attr, ePow, eAttr);
+
+    var won = (rng() * 100) < pct;
+    // Rounds 1-3: both monsters land a hit (4 -> 3 -> 2 -> 1 HP); Round 4: winner lands 4th hit.
+    var rounds = [
+      { round: 1, playerHit: true, foeHit: true, bothHit: true, pHp: 3, eHp: 3 },
+      { round: 2, playerHit: true, foeHit: true, bothHit: true, pHp: 2, eHp: 2 },
+      { round: 3, playerHit: true, foeHit: true, bothHit: true, pHp: 1, eHp: 1 },
+      { round: 4, playerHit: won,  foeHit: !won, bothHit: false, doubleShot: true, pHp: won ? 1 : 0, eHp: won ? 0 : 1 }
+    ];
+    var gDelta = won ? D.GCELL.DELTA.battleWin : D.GCELL.DELTA.battleLose;
+    var injuredNow = false;
+    var unlockedBgs = [];
+
+    if (opts.commit !== false) {
+      wakeTemporarilyIfSleeping(state);
+      if (state.dp > 0) state.dp = Math.max(0, state.dp - 1);
+      var minW = (m && m.baseWeight) || 1;
+      state.weight = Math.max(minW, (state.weight || minW) - 4);
+      state.battles = (state.battles || 0) + 1;
+      if (won) state.wins = (state.wins || 0) + 1;
+      else state.losses = (state.losses || 0) + 1;
+      state.last15 = (state.last15 || []).concat([won]).slice(-15);
+      addGCells(state, gDelta);
+
+      var gz = state.dmgz;
+      gz.linkBattles = (gz.linkBattles || 0) + 1;
+      if (won) {
+        gz.linkWins = (gz.linkWins || 0) + 1;
+        if (gz.linkWins >= 70 && !gz.unlockedBgs.dmgz_bg_shobijin) {
+          gz.unlockedBgs.dmgz_bg_shobijin = true;
+          unlockedBgs.push('dmgz_bg_shobijin');
+        }
+      }
+      if (opts.vsStandardDmc) {
+        gz.linkDmcBattles = (gz.linkDmcBattles || 0) + 1;
+        for (var bi = 0; bi < LINK_DMC_BG_STEPS.length; bi++) {
+          var step = LINK_DMC_BG_STEPS[bi];
+          if (gz.linkDmcBattles >= step.count && !gz.unlockedBgs[step.key]) {
+            gz.unlockedBgs[step.key] = true;
+            unlockedBgs.push(step.key);
+          }
+        }
+      }
+
+      var injChance = won ? (1 / 16) : Math.min(0.5, (1 + (gz.proteinOverdoses || 0)) / 16);
+      if (rng() < injChance) {
+        injuredNow = true;
+        triggerInjury(state);
+      }
+    }
+
+    return {
+      ok: true,
+      isLink: true,
+      won: won,
+      rounds: rounds,
+      playerHp: won ? 1 : 0,
+      enemyHp: won ? 0 : 1,
+      hitPct: pct,
+      gDelta: gDelta,
+      injured: injuredNow,
+      foe: foeMon.id,
+      unlockedBgs: unlockedBgs
+    };
+  }
+
   function completeQuestArea(state, areaId) {
     var D = dataMod();
     migrateState(state);
@@ -997,6 +1094,10 @@
     var opts = ['gcell'];
     if (gz.unlockedBgs.dmgz_bg_logo) opts.push('dmgz_bg_logo');
     if (gz.unlockedBgs.dmgz_bg_70th) opts.push('dmgz_bg_70th');
+    for (var bi = 0; bi < LINK_DMC_BG_STEPS.length; bi++) {
+      var bk = LINK_DMC_BG_STEPS[bi].key;
+      if (gz.unlockedBgs[bk]) opts.push(bk);
+    }
     var idx = opts.indexOf(gz.activeBg || 'gcell');
     gz.activeBg = opts[(idx + 1) % opts.length];
     return gz.activeBg;
@@ -1030,6 +1131,7 @@
     attrAdvantage: attrAdvantage,
     hitRate: hitRate,
     resolveBattle: resolveBattle,
+    resolveLinkBattle: resolveLinkBattle,
     completeQuestArea: completeQuestArea,
     triggerEncounterNow: triggerEncounterNow,
     declineEncounter: declineEncounter,

@@ -95,7 +95,7 @@ console.log('1) Two-Phase Training (Anti-G Weapons Phase 1 + M.O.G.E.R.A. Phase 
     if (tgt === 0) UI.pressA(host);
     else UI.pressB(host);
     eq(tr.phase, 'p1_hit', 'wave ' + (w + 1) + ' matched height enters p1_hit');
-    tr.phaseAt -= 600;
+    tr.phaseAt -= 1050;
     UI.tickMinigame(host);
   }
   eq(tr.phase, 'p2_intro', 'clearing 5/5 Anti-G waves advances to Phase 2 M.O.G.E.R.A.');

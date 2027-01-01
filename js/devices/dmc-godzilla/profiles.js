@@ -82,7 +82,7 @@
       clockSet: 'dmc-godzilla',
       hatchMinutes: 8 / 60,
       engine: 'DmgzEngine',
-      steps: true
+      steps: false
     };
   }
 

@@ -426,7 +426,10 @@ console.log('2) Live DOM + js/ui.js end-to-end runtime harness for dmc-godzilla'
   ok(byId['icon-BATTLE'].classList.contains('on'), 'BATTLE icon highlighted at sel=3');
   byId['btn-b'].dispatch('click');
   stepFrame(16);
-  eq(sandbox.VpetDebug.viewName(), 'battleMenu', 'pressing B on BATTLE opens Quest Area menu');
+  eq(sandbox.VpetDebug.viewName(), 'battleMenu', 'pressing B on BATTLE opens battle mode menu (クエスト/ツウシン)');
+  byId['btn-b'].dispatch('click');
+  stepFrame(16);
+  eq(sandbox.VpetDebug.viewName(), 'battleMenu', 'confirming クエスト opens Quest Area menu');
   byId['btn-b'].dispatch('click');
   stepFrame(16);
   eq(sandbox.VpetDebug.viewName(), 'battle', 'confirming Quest Area 1 enters view=battle');

@@ -469,6 +469,26 @@
     '...k....'
   ];
 
+  // Official Digital Monster COLOR sprites (extracted verbatim from official DMC sheet)
+  var FRIDGE_CLOSED_PAL = [null,"#000000","#bdd2d6","#94aeb5","#e6f3f7","#ffffff","#a5aaad","#adb6b5","#6b797b","#d6e7ef"];
+  var FRIDGE_CLOSED = ["0001111111111000","0012222222223100","0014544444562100","0015444444472100","0015444444472100","0015444444462100","0015444444462100","0015444444462100","0015444444462100","0012222222223100","0018888888888100","0015999999993100","0015666666662100","0015444444442100","0013333333333100","0001111111111000"];
+  var FRIDGE_OPEN_PAL = [null,"#000000","#94aeb5","#6b797b","#7b8284","#bdd2d6","#e6f3f7","#a5aaad","#bdebef","#84dbef","#5ab2c5","#ffffff","#d6e7ef"];
+  var FRIDGE_OPEN = ["0011111111111110","0123412255555521","0163714444444451","0163717777777451","0163717788777451","0153717889877451","0153718a89987451","015371aaa8997451","015371aaa8997421","0123417aaa972421","0011133333333331","00001bcccccccc21","00001b7777777751","00001b6666666651","0000122222222221","0000011111111110"];
+  var HIT_BURST_A_PAL = [null,"#000000","#ffd700","#101042","#3a358c","#9c96e6","#e6ebad","#191863","#8c8e84"];
+  var HIT_BURST_A = ["11121111111211121111112112111122","11122111112211222112122122212222","11122212122212222222222222222222","22222222222222222222222222222221","12222222222222333342222222222221","11222222222223555334222222222211","11122222222223667664222222222221","11222222222223334334222222222222","12222222222224738374222222222221","22222222222222737342222222222211","22222222222222424242222222222211","11122222222222222222222222222221","11222222222222222222222222222221","11222222212222222222212222212222","12222112211222122122111222111222","12211111211121111121111121111122"];
+  var HIT_BURST_B_PAL = [null,"#ffd700","#000000","#9c9eb5","#c5c2de","#7b7dc5","#f7f7ff","#cecaef","#525573","#9492c5","#b5b6d6"];
+  var HIT_BURST_B = ["11121111111211121111112112111122","11122111112211222112122122212222","11122212122212222222222222222222","22222222222222222222222222222221","12222222222222344552222222222221","11222222222223666775222222222211","11122222222224887885222222222221","11222222222224774775222222222222","12222222222229a787a5222222222221","22222222222222a7a792222222222211","22222222222222727272222222222211","11122222222222222222222222222221","11222222222222222222222222222221","11222222212222222222212222212222","12222112211222122122111222111222","12211111211121111121111121111122"];
+  var LINK_BATTLE_BANNER_PAL = [null,"#000000","#c52410","#00e73a"];
+  var LINK_BATTLE_BANNER = ["11222211222221222122222122221221","11122111122211121112221112211211","11111111112111111111211112111111","11111111111111111111111111111111","11333111331133313331131111333311","11333313333133313331131111333311","11311313113113111311131111311111","11333313113113111311131111333111","11333313333113111311131111333111","11311313113113111311131111311111","11333313113113111311133331333311","11333113113113111311133331333311","11111111111111111111111111111111","11112111111211111121111111111111","11122121112221111222111122111211","11222222122222112222211222212221"];
+  // Training Phase 1 Frame 1 small orange-red spark (iB6qfXZjFYc 02:29.750 / frame 404_0)
+  var HIT_SPARK_SM = [
+    '00100',
+    '01210',
+    '12321',
+    '01210',
+    '00100'
+  ];
+
   // Training / battle / emotion pixel effects (matched directly to real hardware)
   var HIT_STAR_PAL = [null, '#d82018', '#ff7018', '#ffe838', '#ffffff'];
   var HIT_STAR = [
@@ -580,6 +600,8 @@
   var foodSel = 0;        // 0 = エサ, 1 = プロテイン
   var lightSel = 0;       // main: 0 = デンキ, 1 = コールド; cold menu: 0 = コールド, 1 = イレカエ
   var lightSub = 'menu';
+  var battleSub = 'mode'; // 'mode' (クエスト/ツウシン) | 'quest' (ステージ 1..9, F)
+  var battleModeSel = 0;  // 0 = クエスト, 1 = ツウシン
   var questSel = 0;       // 0..9 (ステージ 1..9, F)
   var clockSet = { on: false, h: 12, m: 0, field: 0 };
 
@@ -987,14 +1009,9 @@
       return;
     }
 
-    // Cold Mode (frozen stasis over COLOR background + pixel frost & コールド)
+    // Cold Mode (Bandai p.21, sqEwkyWSXZ8): official 16x16 refrigerator over COLOR background (no monster, snow, wash, or text)
     if (s.dmgz.coldMode) {
-      drawMon(host, s.mon, 8, 0, 'idle0', false);
-      ctx.fillStyle = 'rgba(150, 225, 255, 0.34)';
-      ctx.fillRect(0, 0, host.LCD_W, host.LCD_H);
-      drawBits(host, SNOW_ICON, 1, 1, '#f4fcff');
-      drawBits(host, SNOW_ICON, 26, 1, '#f4fcff');
-      drawDotText(host, 'コールド', 6, 9, '#104878');
+      drawPalSprite(host, FRIDGE_CLOSED, FRIDGE_CLOSED_PAL, 8, 0);
       return;
     }
 
@@ -1421,8 +1438,17 @@
 
   function drawQuestMenu(host) {
     var Da = D(), s = host.state;
-    var areas = Da ? Da.QUEST_AREAS : [];
     clearGlass(host);
+    if (battleSub === 'mode') {
+      var mLabels = ['クエスト', 'ツウシン'];
+      for (var mi = 0; mi < 2; mi++) {
+        var my = mi === 0 ? 1 : 9;
+        if (mi === battleModeSel) drawBits(host, ARROW_RIGHT, 0, my, INK);
+        drawDotText(host, mLabels[mi], 7, my, INK);
+      }
+      return;
+    }
+    var areas = Da ? Da.QUEST_AREAS : [];
     var pairStart = Math.floor(questSel / 2) * 2;
     for (var i = 0; i < 2; i++) {
       var idx = pairStart + i;
@@ -1479,7 +1505,7 @@
       train.phase = 'p1_fail';
       train.phaseAt = nowMs();
       host.persist();
-    } else if (train.phase === 'p1_hit' && el >= 550) {
+    } else if (train.phase === 'p1_hit' && el >= 1000) {
       train.wave++;
       if (train.wave >= 5) {
         train.phase = 'p2_intro';
@@ -1507,7 +1533,7 @@
       train.phase = 'p2_fire';
       train.phaseAt = nowMs();
       host.persist();
-    } else if (train.phase === 'p2_fire' && el >= 1450) {
+    } else if (train.phase === 'p2_fire' && el >= (train.p2Won ? 1900 : 1450)) {
       train.phase = 'p2_result';
       train.phaseAt = nowMs();
     } else if (train.phase === 'p2_result' && el >= 1400) {
@@ -1588,10 +1614,10 @@
     }
     if (train.phase === 'p1_hit') {
       var sy = train.shotHeight === 0 ? 0 : 7;
-      var sx = Math.max(4, 15 - Math.floor((el / 280) * 11));
       drawMon(host, s.mon, 22, 0, 'attack', false);
-      if (el <= 240) {
-        drawShot(host, shot, sx, sy, false);
+      // iB6qfXZjFYc 02:29.750-02:30.750: 2-frame local fire explosion at target (500ms each = 1000ms)
+      if (el < 500) {
+        drawPalSprite(host, HIT_SPARK_SM, HIT_STAR_PAL, 6, sy + 2);
       } else {
         drawPalSprite(host, HIT_STAR, HIT_STAR_PAL, 4, sy);
       }
@@ -1663,16 +1689,17 @@
         var t2 = (el - cutSplit) / (1450 - cutSplit);
         var sx2 = Math.max(6, 28 - Math.floor(t2 * 22));
         var impact = train.p2Won && el >= 1150;
-        drawMon(host, 'dmgz_mogera', 2, 0, impact ? 'hurt' : 'idle0', false);
-        if (!impact) {
+        if (impact) {
+          // iB6qfXZjFYc 02:42.000-02:42.625: full-screen 2-frame inverse burst (125ms x 6 = 750ms)
+          drawFullHitBurst(host, Math.floor((el - 1150) / 125));
+        } else {
+          drawMon(host, 'dmgz_mogera', 2, 0, 'idle0', false);
           if (train.p2Won) {
             drawShot(host, shot, sx2, 0, false);
             drawShot(host, shot, sx2, 8, false);
           } else {
             drawShot(host, shot, sx2, 4, false);
           }
-        } else {
-          drawPalSprite(host, HIT_STAR, HIT_STAR_PAL, 6, 3);
         }
       }
       return;
@@ -1713,6 +1740,50 @@
     host.setView('battle');
   }
 
+  function drawFullHitBurst(host, frameIdx) {
+    if ((frameIdx & 1) === 0) drawPalSprite(host, HIT_BURST_A, HIT_BURST_A_PAL, 0, 0);
+    else drawPalSprite(host, HIT_BURST_B, HIT_BURST_B_PAL, 0, 0);
+  }
+
+  // Standard DMC Ver.1 opponents available in standalone Link Battle (tracks standard DMC unlock counters)
+  var LINK_OPPONENTS = [
+    { mon: 'dmgz_agumon', vsStandardDmc: true },
+    { mon: 'dmgz_greymon', vsStandardDmc: true },
+    { mon: 'dmgz_tyranomon', vsStandardDmc: true },
+    { mon: 'dmgz_devimon', vsStandardDmc: true },
+    { mon: 'dmgz_metalgreymon', vsStandardDmc: true }
+  ];
+
+  function startLinkBattle(host, opts) {
+    var s = host.state, Da = D(), Eng = E();
+    if (!Eng || !Eng.canBattle(s)) {
+      setPose('refuse', 1100);
+      host.setView('play');
+      return false;
+    }
+    opts = opts || {};
+    var pickIdx = ((s.dmgz && s.dmgz.linkBattles) || 0) % LINK_OPPONENTS.length;
+    var pick = opts.foe ? { mon: opts.foe, vsStandardDmc: !!opts.vsStandardDmc } : LINK_OPPONENTS[pickIdx];
+    var foeMon = (Da && Da.monster(pick.mon)) || (Da && Da.monster('dmgz_agumon'));
+    battle = {
+      on: true,
+      isLink: true,
+      isEncounter: false,
+      vsStandardDmc: !!pick.vsStandardDmc,
+      areaIdx: -1,
+      roundIdx: 0,
+      phase: 'link_wait',
+      phaseAt: nowMs(),
+      mash: 0,
+      foe: { mon: foeMon ? foeMon.id : 'dmgz_agumon', attr: foeMon ? foeMon.attr : 'Vaccine', power: foeMon ? foeMon.power : 30 },
+      result: null,
+      clashIdx: 0,
+      unlockMsg: null
+    };
+    host.setView('battle');
+    return true;
+  }
+
   function startEncounterBattle(host) {
     var s = host.state, Da = D(), Eng = E();
     if (!s.dmgz || !s.dmgz.encounter || !Eng.canBattle(s)) return false;
@@ -1739,7 +1810,26 @@
     var el = nowMs() - battle.phaseAt;
     var Eng = E(), Da = D();
 
-    if (battle.phase === 'warn' && el >= 900) {
+    if (battle.phase === 'link_ok' && el >= 800) {
+      battle.result = Eng.resolveLinkBattle(host.state, battle.foe, {
+        vsStandardDmc: !!battle.vsStandardDmc
+      });
+      if (!battle.result || !battle.result.ok) {
+        battle.phase = 'link_retry';
+        battle.phaseAt = nowMs();
+        return;
+      }
+      battle.clashIdx = 0;
+      battle.phase = 'clash';
+      battle.phaseAt = nowMs();
+      host.persist();
+      return;
+    } else if (battle.phase === 'link_retry' && el >= 1100) {
+      battle.on = false;
+      host.setView('play');
+      host.setSel(-1);
+      return;
+    } else if (battle.phase === 'warn' && el >= 900) {
       battle.phase = 'cutin_foe';
       battle.phaseAt = nowMs();
     } else if (battle.phase === 'cutin_foe' && el >= 950) {
@@ -1759,7 +1849,7 @@
       battle.phase = 'clash';
       battle.phaseAt = nowMs();
       host.persist();
-    } else if (battle.phase === 'clash' && el >= 800) {
+    } else if (battle.phase === 'clash' && el >= 1500) {
       battle.clashIdx++;
       if (!battle.result || battle.clashIdx >= battle.result.rounds.length) {
         battle.phase = 'round_end';
@@ -1769,7 +1859,7 @@
       }
     } else if (battle.phase === 'round_end' && el >= 1500) {
       var won = !!(battle.result && battle.result.won);
-      if (!battle.isEncounter && won) {
+      if (!battle.isEncounter && !battle.isLink && won) {
         var area = Da.QUEST_AREAS[battle.areaIdx];
         if (area && battle.roundIdx + 1 < area.rounds.length) {
           battle.roundIdx++;
@@ -1801,6 +1891,22 @@
 
   function handleBattlePress(host, btn) {
     if (!battle.on) return false;
+    if (battle.phase === 'link_wait') {
+      if (btn === 'C') {
+        battle.on = false;
+        battleSub = 'mode';
+        host.setView('battleMenu');
+        return true;
+      }
+      if (btn === 'A' || btn === 'B') {
+        var Eng = E();
+        battle.phase = (Eng && Eng.canBattle(host.state)) ? 'link_ok' : 'link_retry';
+        battle.phaseAt = nowMs();
+        beep(host, battle.phase === 'link_ok' ? 1400 : 600, 50);
+        return true;
+      }
+      return true;
+    }
     if (battle.phase === 'charge' && (btn === 'A' || btn === 'B')) {
       battle.mash++;
       beep(host, 1200 + Math.min(12, battle.mash) * 50, 22);
@@ -1870,6 +1976,18 @@
     var foeMon = battle.foe ? Da.monster(battle.foe.mon) : null;
     clearGlass(host);
 
+    if (battle.phase === 'link_wait') {
+      drawPalSprite(host, LINK_BATTLE_BANNER, LINK_BATTLE_BANNER_PAL, 0, 0);
+      return;
+    }
+    if (battle.phase === 'link_ok') {
+      drawDotText(host, 'OK!', 10, 5, INK);
+      return;
+    }
+    if (battle.phase === 'link_retry') {
+      drawDotText(host, 'リトライ', 4, 5, INK);
+      return;
+    }
     if (battle.phase === 'warn') {
       drawWarningBanner(host);
       return;
@@ -1911,33 +2029,32 @@
     }
     if (battle.phase === 'clash' && battle.result) {
       var rd = battle.result.rounds[Math.min(battle.clashIdx, battle.result.rounds.length - 1)];
+      // iB6qfXZjFYc 04:12.875-04:13.875, Bandai p.15/p.18: full-screen 2-frame inverse hit burst (125ms x 8 = 1000ms)
+      if (el > 500) {
+        drawFullHitBurst(host, Math.floor((el - 500) / 125));
+        return;
+      }
       var pHit = rd ? rd.playerHit : true;
-      var frac = Math.min(1, el / 550);
-      var pFr = pHit ? 'attack' : (el > 420 ? 'hurt' : 'idle1');
-      var fFr = !pHit ? 'attack' : (el > 420 ? 'hurt' : 'idle1');
+      var bothHit = !!(rd && rd.bothHit);
+      var dbl = !!(rd && rd.doubleShot);
+      var frac = Math.min(1, el / 500);
+      var pFr = (pHit || bothHit) ? 'attack' : (el > 420 ? 'hurt' : 'idle1');
+      var fFr = (!pHit || bothHit) ? 'attack' : (el > 420 ? 'hurt' : 'idle1');
       if (foeMon) drawMon(host, foeMon.id, 0, 0, fFr, true);
       drawMon(host, s.mon, 16, 0, pFr, false);
-      var shotName = pHit ? ((selfMon && selfMon.shot) || 'atomic') : ((foeMon && foeMon.shot) || 'blast');
-      if (el <= 500) {
-        var sx = pHit ? Math.round(14 - frac * 10) : Math.round(10 + frac * 10);
-        drawShot(host, shotName, sx, 4, !pHit);
+      var selfShot = (selfMon && selfMon.shot) || 'atomic';
+      var foeShot = (foeMon && foeMon.shot) || 'blast';
+      if (bothHit) {
+        drawShot(host, selfShot, Math.round(14 - frac * 10), 2, false);
+        drawShot(host, foeShot, Math.round(10 + frac * 10), 6, true);
       } else {
-        drawPalSprite(host, HIT_STAR, HIT_STAR_PAL, pHit ? 3 : 20, 3);
-      }
-      // Crisp 3-pip pixel HP bars along bottom edge (no dark panel)
-      var eHp = rd ? rd.eHp : 3;
-      var pHp = rd ? rd.pHp : 3;
-      for (var h = 0; h < 3; h++) {
-        ctx.fillStyle = INK;
-        ctx.fillRect(host.fx(1 + h * 3), host.fy(14), 2 * d, 2 * d);
-        ctx.fillRect(host.fx(22 + h * 3), host.fy(14), 2 * d, 2 * d);
-        if (h < eHp) {
-          ctx.fillStyle = '#e82828';
-          ctx.fillRect(host.fx(1 + h * 3), host.fy(14), 2 * d, d);
-        }
-        if (h < pHp) {
-          ctx.fillStyle = '#24d860';
-          ctx.fillRect(host.fx(22 + h * 3), host.fy(14), 2 * d, d);
+        var shotName = pHit ? selfShot : foeShot;
+        var sx = pHit ? Math.round(14 - frac * 10) : Math.round(10 + frac * 10);
+        if (dbl) {
+          drawShot(host, shotName, sx, 0, !pHit);
+          drawShot(host, shotName, sx, 8, !pHit);
+        } else {
+          drawShot(host, shotName, sx, 4, !pHit);
         }
       }
       return;
@@ -2102,7 +2219,11 @@
     }
     if (v === 'food') { foodSel = (foodSel + 1) % 2; return true; }
     if (v === 'lightMenu') { lightSel = (lightSel + 1) % 2; return true; }
-    if (v === 'battleMenu') { questSel = (questSel + 1) % D().QUEST_AREAS.length; return true; }
+    if (v === 'battleMenu') {
+      if (battleSub === 'mode') battleModeSel = (battleModeSel + 1) % 2;
+      else questSel = (questSel + 1) % D().QUEST_AREAS.length;
+      return true;
+    }
 
     // Home screen: if Random Encounter is calling & no icon selected, A accepts Raid
     if (v === 'play' && s.dmgz && s.dmgz.encounter && host.getSel() < 0) {
@@ -2225,6 +2346,11 @@
       return true;
     }
     if (v === 'battleMenu') {
+      if (battleSub === 'mode') {
+        if (battleModeSel === 0) battleSub = 'quest';
+        else startLinkBattle(host);
+        return true;
+      }
       startQuestArea(host, questSel);
       return true;
     }
@@ -2255,6 +2381,8 @@
     else if (icon === 'BATTLE') {
       if (!Eng.canBattle(s)) { setPose('refuse', 1100); return true; }
       if (Eng.disturbSleep(s)) host.persist();
+      battleSub = 'mode';
+      battleModeSel = 0;
       host.setView('battleMenu');
     } else if (icon === 'FLUSH') {
       var fr = Eng.flush(s);
@@ -2289,7 +2417,7 @@
     if (poweredOff) return wakeFromPowerOff(host);
     if (v === 'evo' || v === 'dying') return true;
     if (v === 'train' && train.on) return handleTrainPress(host, 'C');
-    if (v === 'battle' && battle.on) return true;
+    if (v === 'battle' && battle.on) return handleBattlePress(host, 'C');
     if (eatFx.on || flushFx.on) return true;
 
     if (v === 'clock' && clockSet.on) {
@@ -2312,6 +2440,10 @@
       }
       host.setView('play');
       host.setSel(-1);
+      return true;
+    }
+    if (v === 'battleMenu' && battleSub === 'quest') {
+      battleSub = 'mode';
       return true;
     }
     if (v === 'status' && statusSub !== 'menu') {
@@ -2391,6 +2523,8 @@
     foodSel = 0;
     lightSel = 0;
     lightSub = 'menu';
+    battleSub = 'mode';
+    battleModeSel = 0;
     questSel = 0;
     clockSet = { on: false, h: 12, m: 0, field: 0 };
     walk = { x: 8, dir: -1, lastTick: -1 };
@@ -2458,6 +2592,7 @@
     isCallLit: isCallLit,
     startTraining: startTraining,
     startQuestArea: startQuestArea,
+    startLinkBattle: startLinkBattle,
     startEncounterBattle: startEncounterBattle,
     _state: function () {
       return {

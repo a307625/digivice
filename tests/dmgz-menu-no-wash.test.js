@@ -106,7 +106,7 @@ for (const [i, sub] of [[0, 'bg'], [1, 'bright'], [2, 'sound']]) {
   h.setView('play');
   h.state.dmgz.coldMode = true;
   check(h, 'cold mode label overlay');
-  ok(h.ops.some(o => o.color === '#104878'), 'cold mode still draws コールド');
+  ok(h.ops.some(o => o.color === '#e6f3f7') && !h.ops.some(o => o.color === '#104878'), 'cold mode draws official refrigerator with no コールド text or blue wash');
 }
 
 const ui = fs.readFileSync(path.join(ROOT, 'js/devices/dmc-godzilla/ui.js'), 'utf8');
