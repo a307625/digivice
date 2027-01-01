@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Digital Monster COLOR Godzilla 70th Edition — feeding (v346):
- *  - Eat animation is 7 beats (0..6); beat 6 last bite removes the meat (no bone); beat 7 returns to the food menu
+ *  - Eat animation is 7 beats (0..6); meat beats 5-6 show the leftover bone (v348, Eric: follow the real device); beat 7 returns to the food menu
  *  - Protein: every 4 fed -> DP +1 and Protein Overdose +1 (max 7); counter resets on evolution
  *  - Battle injury: 1/16 on a win; on a loss 1/16 + overdose/16, max 1/2 (Humulos)
  *  - Meat overfeed (v347, Eric's decision): 10 extra meats at full hunger, +1g each, one 60-min buffer before next hunger drop
@@ -50,7 +50,7 @@ function makeHost(state) {
   };
 }
 
-console.log('1) Eat animation: 7 beats, beat 6 no bone, beat 7 back to food menu');
+console.log('1) Eat animation: 7 beats, meat beats 5-6 show bone, beat 7 back to food menu');
 for (const kind of ['meat', 'protein']) {
   const st = E.defaultState('dmgz_egg_black');
   E.enterForm(st, 'dmgz_godzilla_1954', false);
@@ -64,12 +64,15 @@ for (const kind of ['meat', 'protein']) {
   const t0 = UI._state().eatFx.startedAt;
   const realNow = performance.now.bind(performance);
   const meatColors = new Set(UI.GREEN_MEAT_PAL.filter(Boolean));
+  const boneColors = new Set([UI.GREEN_MEAT_PAL[1], UI.GREEN_MEAT_PAL[2]]);
+  const fleshColors = new Set(UI.GREEN_MEAT_PAL.slice(3).filter(Boolean));
   const snap = (beat) => {
     performance.now = () => t0 + beat * 500 + 10;
     host.ops.length = 0; host.items.length = 0;
     UI.draw(host);
     const foodRects = host.ops.filter((o) => o[0] === 'rect' && o[1] < 8 * 4);
-    return { on: UI._state().eatFx.on, view: host.view, foodRects, items: host.items.slice(), meat: foodRects.filter((o) => meatColors.has(o[5])).length };
+    return { on: UI._state().eatFx.on, view: host.view, foodRects, items: host.items.slice(), meat: foodRects.filter((o) => meatColors.has(o[5])).length,
+      bone: foodRects.filter((o) => boneColors.has(o[5])).length, flesh: foodRects.filter((o) => fleshColors.has(o[5])).length };
   };
   const beats = [];
   for (let b = 0; b <= 7; b++) beats.push(snap(b));
@@ -79,7 +82,13 @@ for (const kind of ['meat', 'protein']) {
     if (kind === 'meat') ok(beats[b].meat > 0, 'meat beat ' + b + ' draws meat');
     else ok(beats[b].items.length > 0, 'protein beat ' + b + ' draws pill');
   }
-  if (kind === 'meat') ok(beats[6].meat === 0, 'meat beat 6 (last bite) draws no meat and no bone');
+  if (kind === 'meat') {
+    for (const b of [0, 1, 2, 3, 4]) ok(beats[b].flesh > 0, 'meat beat ' + b + ' still shows green flesh');
+    for (const b of [5, 6]) {
+      ok(beats[b].bone > 0, 'meat beat ' + b + ' draws the leftover bone (real device)');
+      ok(beats[b].flesh === 0, 'meat beat ' + b + ' bone has no flesh left');
+    }
+  }
   else ok(beats[6].items.length === 0, 'protein beat 6 draws no pill');
   ok(beats[6].on && beats[6].view !== 'food', kind + ': beat 6 still in the eat animation');
   ok(!beats[7].on && beats[7].view === 'food', kind + ': beat 7 ends animation and returns to エサ/プロテイン menu');

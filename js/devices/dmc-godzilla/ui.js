@@ -969,8 +969,9 @@
         else if (eBeat <= 5) pillKey = 'small_pill';
         if (pillKey) host.blitItem(pillKey, host.fx(0), host.fy(foodY), host.ITEM);
       } else {
-        // Real device (video 02:03.5-02:11): beat 6 last bite -> meat vanishes completely, no leftover bone (same as protein)
-        var meatStage = eBeat <= 1 ? 'full' : (eBeat <= 3 ? 'half' : (eBeat <= 5 ? 'small' : null));
+        // Real device screenshots (step_360_shot_3/5/6, step_82, step_291_shot_9): late eating shows the pale bone on the left.
+        // Eric (v348): follow the real device and draw the bone. Beats 4 small, beats 5-6 bone; beat 7 returns to the menu.
+        var meatStage = eBeat <= 1 ? 'full' : (eBeat <= 3 ? 'half' : (eBeat === 4 ? 'small' : (eBeat <= 6 ? 'bone' : null)));
         if (meatStage) drawGreenMeat(host, meatStage, 0, foodY);
       }
       // 7 beats (0..6, 3.5 s); beat 7 returns straight to the food menu, no extra idle beat
@@ -1390,7 +1391,8 @@
 
   // ---- Food Menu (real hardware: エサ / プロテイン) ----
   function drawFoodMenu(host) {
-    fillMenuWash(host);
+    // Real device (step_360_shot_1/4, step_83): エサ/プロテイン sits directly on the COLOR background, no white wash
+    clearGlass(host);
     drawBits(host, ARROW_RIGHT, 0, foodSel === 0 ? 1 : 9, INK);
     drawDotText(host, 'エサ', 7, 1, INK);
     drawDotText(host, 'プロテイン', 7, 9, INK);

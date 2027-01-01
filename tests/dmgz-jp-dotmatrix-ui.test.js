@@ -395,7 +395,7 @@ console.log('5) Live runtime render audit across every screen & navigation flow'
 
   // Food menu & Green Monster Meat feeding animation
   host.setView('food');
-  renderAndCheck(host, 'food menu (エサ/プロテイン)', true);
+  renderAndCheck(host, 'food menu (エサ/プロテイン)', false);
   UI.pressB(host);
   ok(UI._state().eatFx.on && UI._state().eatFx.kind === 'meat', 'confirming エサ starts meat eatFx');
   const eatOps = renderAndCheck(host, 'green monster meat feeding', false);
