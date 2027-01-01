@@ -53,7 +53,6 @@
 
   var INK = '#1a1c16';
   var LIGHT_INK = '#f8fafc';
-  var WASH_BG = 'rgba(248, 250, 252, 0.78)';
 
   // ---- Dot-matrix bitmaps (1 char = 1 LCD dot, strictly local to dmc-godzilla) ----
   var ARROW_RIGHT = [
@@ -703,13 +702,6 @@
     host.ctx.clearRect(0, 0, host.LCD_W, host.LCD_H);
   }
 
-  function fillMenuWash(host, tint) {
-    var ctx = host.ctx;
-    ctx.clearRect(0, 0, host.LCD_W, host.LCD_H);
-    ctx.fillStyle = tint || WASH_BG;
-    ctx.fillRect(0, 0, host.LCD_W, host.LCD_H);
-  }
-
   // Crisp 1-bit pixel bitmap drawer on 32x16 dot grid
   function drawBits(host, rows, col, row, color, clipCol, clipW) {
     if (!rows || !rows.length) return;
@@ -999,8 +991,6 @@
       ctx.fillRect(0, 0, host.LCD_W, host.LCD_H);
       drawBits(host, SNOW_ICON, 1, 1, '#f4fcff');
       drawBits(host, SNOW_ICON, 26, 1, '#f4fcff');
-      ctx.fillStyle = 'rgba(248, 252, 255, 0.82)';
-      ctx.fillRect(host.fx(5), host.fy(9), 22 * d, 7 * d);
       drawDotText(host, 'コールド', 6, 9, '#104878');
       return;
     }
@@ -1085,10 +1075,10 @@
     }
   }
 
-  // ---- Clock Screen (real hardware: translucent white wash, large H:MM + small SS, AM/PM, SET) ----
+  // ---- Clock Screen (real hardware: COLOR background, no white wash, large H:MM + small SS, AM/PM, SET) ----
   function drawClock(host) {
     var s = host.state, Eng = E();
-    fillMenuWash(host);
+    clearGlass(host);
     var sec = Eng ? Eng.clockSeconds(s) : 0;
     var h24 = clockSet.on ? clockSet.h : Math.floor(sec / 3600);
     var m = clockSet.on ? clockSet.m : Math.floor((sec % 3600) / 60);
@@ -1351,7 +1341,7 @@
       return;
     }
 
-    fillMenuWash(host);
+    clearGlass(host);
 
     if (settingsSub === 'menu') {
       // Page 1 (sel 0..2): 3 rows simultaneously (ハイケイ / アカルサ / オンリョウ)
@@ -1401,7 +1391,7 @@
   // ---- Lights / Cold Mode Menu (real hardware Japanese: おん / おふ / コールド) ----
   function drawLightMenu(host) {
     var s = host.state;
-    fillMenuWash(host);
+    clearGlass(host);
     var labels = ['おん', 'おふ', 'コールド'];
     var start = lightSel === 2 ? 1 : 0;
     for (var i = 0; i < 2; i++) {
@@ -1424,7 +1414,7 @@
   function drawQuestMenu(host) {
     var Da = D(), s = host.state;
     var areas = Da ? Da.QUEST_AREAS : [];
-    fillMenuWash(host);
+    clearGlass(host);
     var pairStart = Math.floor(questSel / 2) * 2;
     for (var i = 0; i < 2; i++) {
       var idx = pairStart + i;

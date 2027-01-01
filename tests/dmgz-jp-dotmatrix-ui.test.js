@@ -191,10 +191,10 @@ console.log('5) Live runtime render audit across every screen & navigation flow'
 
   // Clock view & Clock SET
   host.setView('clock');
-  renderAndCheck(host, 'clock view', true);
+  renderAndCheck(host, 'clock view', false);
   UI.maybeChord(host, true, true);
   ok(UI._state().clockSet.on, 'A+C enters clock SET mode');
-  renderAndCheck(host, 'clock SET mode', true);
+  renderAndCheck(host, 'clock SET mode', false);
   UI.pressC(host);
   ok(!UI._state().clockSet.on, 'C commits clock SET');
 
@@ -322,9 +322,9 @@ console.log('5) Live runtime render audit across every screen & navigation flow'
   ok(UI.openSettings(host), 'openSettings opens Godzilla Settings menu');
   eq([host.view, UI._state().settingsSub, UI._state().settingsSel], ['settings', 'menu', 0],
     'Settings opens at menu item 0 (ハイケイ)');
-  renderAndCheck(host, 'settings menu (ハイケイ/アカルサ)', true);
+  renderAndCheck(host, 'settings menu (ハイケイ/アカルサ)', false);
   // Page 1 shows all 3 rows simultaneously (y = 0, 5.5, 11 -> pixel rows 0, 22, 44)
-  const menuP1Ops = renderAndCheck(host, 'settings menu page 1 (3 rows)', true);
+  const menuP1Ops = renderAndCheck(host, 'settings menu page 1 (3 rows)', false);
   ok(menuP1Ops.some((o) => o[0] === 'rect' && o[2] === 0 && o[5] === '#1a1c16'), 'Settings page 1 draws row 1 (ハイケイ) at y=0');
   ok(menuP1Ops.some((o) => o[0] === 'rect' && o[2] === 22 && o[5] === '#1a1c16'), 'Settings page 1 draws row 2 (アカルサ) at y=22');
   ok(menuP1Ops.some((o) => o[0] === 'rect' && o[2] === 44 && o[5] === '#1a1c16'), 'Settings page 1 draws row 3 (オンリョウ) at y=44');
@@ -354,26 +354,26 @@ console.log('5) Live runtime render audit across every screen & navigation flow'
   eq(UI._state().settingsSub, 'bright', 'B opens アカルサ sub-view');
   UI.pressA(host);
   eq(UI._state().brightnessLv, 1, 'A in アカルサ cycles brightness 5 -> 1');
-  renderAndCheck(host, 'settings アカルサ sub-view', true);
+  renderAndCheck(host, 'settings アカルサ sub-view', false);
   // Restore brightness to 5 before later exact-color assertions
   UI.pressA(host); UI.pressA(host); UI.pressA(host); UI.pressA(host);
   eq(UI._state().brightnessLv, 5, 'brightness restored to 5');
   UI.pressC(host);
 
   UI.pressA(host); // sel -> 2 (オンリョウ)
-  renderAndCheck(host, 'settings menu page 1 (cursor on オンリョウ)', true);
+  renderAndCheck(host, 'settings menu page 1 (cursor on オンリョウ)', false);
   UI.pressB(host);
   eq(UI._state().settingsSub, 'sound', 'B opens オンリョウ sub-view');
   eq(UI._state().soundLv, 2, 'soundLv defaults to 2 (大)');
-  renderAndCheck(host, 'settings オンリョウ sub-view (大)', true);
+  renderAndCheck(host, 'settings オンリョウ sub-view (大)', false);
   UI.pressA(host);
   eq(UI._state().soundLv, 1, 'A cycles オンリョウ 2 (大) -> 1 (中)');
   eq(host.isSoundOn(), true, 'soundLv 1 (中) keeps host sound on');
-  renderAndCheck(host, 'settings オンリョウ sub-view (中)', true);
+  renderAndCheck(host, 'settings オンリョウ sub-view (中)', false);
   UI.pressA(host);
   eq(UI._state().soundLv, 0, 'A cycles オンリョウ 1 (中) -> 0 (オフ)');
   eq(host.isSoundOn(), false, 'soundLv 0 (オフ) turns host sound off');
-  renderAndCheck(host, 'settings オンリョウ sub-view (オフ)', true);
+  renderAndCheck(host, 'settings オンリョウ sub-view (オフ)', false);
   UI.pressA(host);
   eq(UI._state().soundLv, 2, 'A cycles オンリョウ 0 (オフ) -> 2 (大)');
   eq(host.isSoundOn(), true, 'soundLv 2 (大) turns host sound on');
@@ -383,7 +383,7 @@ console.log('5) Live runtime render audit across every screen & navigation flow'
   // Page 2: デンゲン (sel -> 3), B blanks LCD after saving, any key wakes back to play
   UI.pressA(host);
   eq(UI._state().settingsSel, 3, 'A advances to settingsSel 3 (Page 2: デンゲン)');
-  renderAndCheck(host, 'settings menu page 2 (デンゲン)', true);
+  renderAndCheck(host, 'settings menu page 2 (デンゲン)', false);
   UI.pressB(host);
   eq(UI._state().poweredOff, true, 'B on デンゲン sets poweredOff = true');
   const offOps = renderAndCheck(host, 'powered off black LCD', false);
@@ -404,7 +404,7 @@ console.log('5) Live runtime render audit across every screen & navigation flow'
 
   // Light menu & Cold Mode
   host.setView('lightMenu');
-  renderAndCheck(host, 'light menu (おん/おふ/コールド)', true);
+  renderAndCheck(host, 'light menu (おん/おふ/コールド)', false);
   st.dmgz.coldMode = true;
   host.setView('play');
   renderAndCheck(host, 'Cold Mode stasis screen', false);
@@ -412,7 +412,7 @@ console.log('5) Live runtime render audit across every screen & navigation flow'
 
   // Quest menu (ステージ 1..F)
   host.setView('battleMenu');
-  renderAndCheck(host, 'quest menu (ステージ 1/2)', true);
+  renderAndCheck(host, 'quest menu (ステージ 1/2)', false);
 
   // Two-Phase Training (no dark panel, red '!' & stacked charge units over COLOR bg)
   UI.startTraining(host);
