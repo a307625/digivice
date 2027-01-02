@@ -391,9 +391,18 @@ console.log('2) Live DOM + js/ui.js end-to-end runtime harness for dmc-godzilla'
   eq(sandbox.VpetDebug.viewName(), 'evo', 'A/B/C presses do not interrupt view=evo');
   eq(sandbox.VpetDebug.uiState().sel, -1, 'sel stays -1 during view=evo');
 
-  // Advance 9 x 500ms beats -> evo finishes and returns to play
+  // v381: Godzilla egg hatch lasts 13 x 500ms beats (6500ms) matching DM1997 (buttons locked throughout)
   for (let i = 0; i < 9; i++) stepFrame(500);
-  eq(sandbox.VpetDebug.viewName(), 'play', 'view=evo completes cleanly back to play');
+  eq(sandbox.VpetDebug.viewName(), 'evo', 'egg hatch stays in view=evo after 9 beats (4500ms)');
+  byId['btn-a'].dispatch('click');
+  byId['btn-b'].dispatch('click');
+  byId['btn-c'].dispatch('click');
+  stepFrame(16);
+  eq(sandbox.VpetDebug.viewName(), 'evo', 'A/B/C stay locked during extended hatch beats 9..12');
+  for (let i = 0; i < 3; i++) stepFrame(500);
+  eq(sandbox.VpetDebug.viewName(), 'evo', 'egg hatch still in view=evo on beat 12 (6000ms)');
+  stepFrame(500);
+  eq(sandbox.VpetDebug.viewName(), 'play', 'egg hatch completes cleanly back to play on beat 13 (6500ms)');
 
   // A/B/C interaction on live monster + icon highlight via updateIcons()
   byId['btn-a'].dispatch('click');

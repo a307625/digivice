@@ -205,7 +205,7 @@ console.log('2) Japanese hardware SET keys (A = hour, B = minute, C = confirm)')
   eq(host.view, 'play', 'B on non-SET clock returns to play');
 }
 
-console.log('3) Egg & G-Cell Fragment hatch animation (shake idle0 -> row-10 split shell -> newborn idle0)');
+console.log('3) Egg & G-Cell Fragment 13-beat DM1997 hatch animation (2 rock -> 6 shake -> 3 split -> 2 baby)');
 {
   // Build fake 16x16 canvases so we can verify exact drawImage slice args & Botamon lift without DOM
   function makeMockCanvas(opaqueTop, opaqueBot) {
@@ -242,58 +242,103 @@ console.log('3) Egg & G-Cell Fragment hatch animation (shake idle0 -> row-10 spl
 
     for (const fromId of ['dmgz_egg', 'dmgz_frag']) {
       UI.resetUi();
-      const st = E.defaultState(fromId === 'dmgz_frag' ? 'dmgz_egg_black' : 'dmgz_egg_black', { now: 1700000000000 });
+      const st = E.defaultState('dmgz_egg_black', { now: 1700000000000 });
       E.enterForm(st, 'dmgz_botamon', false);
 
-      // Phase 1 (t = 0..4): egg/frag shakes +-1 dot using idle0 only, zero invented dots or wash
-      for (let t = 0; t < 5; t++) {
+      // Phase 1 (t = 0..1, 2 beats = 1000ms): rock at x=8 alternating idle0/idle1
+      for (let t = 0; t < 2; t++) {
         blitCalls.length = 0;
-        const h = makeHost(st, { view: 'evo', evoFx: { t, from: fromId, to: 'dmgz_botamon' } });
+        const h = makeHost(st, { view: 'evo', tick: t, evoFx: { t, from: fromId, to: 'dmgz_botamon' } });
         UI.draw(h);
-        eq(h.rects.length, 0, fromId + ' hatch t=' + t + ': zero invented dots/rects');
-        eq(h.draws.length, 0, fromId + ' hatch t=' + t + ': no split drawImage during shake');
-        eq(blitCalls.length, 1, fromId + ' hatch t=' + t + ': draws egg once');
-        eq([blitCalls[0].id, blitCalls[0].frame, blitCalls[0].y], [fromId, 'idle0', 0],
-          fromId + ' hatch t=' + t + ': uses idle0 only (no idle1 squash)');
-        ok(blitCalls[0].x === 7 * 4 || blitCalls[0].x === 9 * 4,
-          fromId + ' hatch t=' + t + ': shakes horizontally +-1 dot (x=' + blitCalls[0].x + ')');
+        eq(h.rects.length, 0, fromId + ' hatch rock t=' + t + ': zero invented dots/rects');
+        eq(h.draws.length, 0, fromId + ' hatch rock t=' + t + ': no split drawImage during rock');
+        eq(blitCalls.length, 1, fromId + ' hatch rock t=' + t + ': draws egg once');
+        eq([blitCalls[0].id, blitCalls[0].frame, blitCalls[0].x, blitCalls[0].y, blitCalls[0].flip],
+          [fromId, t % 2 ? 'idle1' : 'idle0', 8 * 4, 0, false],
+          fromId + ' hatch rock t=' + t + ': alternates idle0/idle1 centered at (8,0)');
       }
 
-      // Phase 2 (t = 5..6): row-10 split shell using official egg/frag + lifted Botamon idle0, zero color wash
-      for (const t of [5, 6]) {
+      // Phase 2 (t = 2..7, 6 beats = 3000ms): egg/frag shakes +-1 dot using idle0 only
+      for (let t = 2; t < 8; t++) {
         blitCalls.length = 0;
-        const h = makeHost(st, { view: 'evo', evoFx: { t, from: fromId, to: 'dmgz_botamon' } });
+        const h = makeHost(st, { view: 'evo', tick: t, evoFx: { t, from: fromId, to: 'dmgz_botamon' } });
         UI.draw(h);
-        eq(h.rects.length, 0, fromId + ' hatch t=' + t + ': zero white/cyan wash rects');
-        eq(h.clips.length, 1, fromId + ' hatch t=' + t + ': clips split pieces to 32x16 LCD');
-        eq(h.clips[0], { x: 0, y: 0, w: 128, h: 64 }, fromId + ' hatch t=' + t + ': clip rect matches 32x16 LCD');
-        eq(blitCalls.length, 1, fromId + ' hatch t=' + t + ': draws newborn idle0 once');
+        eq(h.rects.length, 0, fromId + ' hatch shake t=' + t + ': zero invented dots/rects');
+        eq(h.draws.length, 0, fromId + ' hatch shake t=' + t + ': no split drawImage during shake');
+        eq(blitCalls.length, 1, fromId + ' hatch shake t=' + t + ': draws egg once');
+        eq([blitCalls[0].id, blitCalls[0].frame, blitCalls[0].y], [fromId, 'idle0', 0],
+          fromId + ' hatch shake t=' + t + ': uses idle0 only');
+        ok(blitCalls[0].x === 7 * 4 || blitCalls[0].x === 9 * 4,
+          fromId + ' hatch shake t=' + t + ': shakes horizontally +-1 dot (x=' + blitCalls[0].x + ')');
+      }
+
+      // Phase 3 (t = 8..10, 3 beats = 1500ms): row-10 split shell using official egg/frag + lifted Botamon idle0
+      for (const t of [8, 9, 10]) {
+        blitCalls.length = 0;
+        const h = makeHost(st, { view: 'evo', tick: t, evoFx: { t, from: fromId, to: 'dmgz_botamon' } });
+        UI.draw(h);
+        eq(h.rects.length, 0, fromId + ' hatch split t=' + t + ': zero white/cyan wash rects');
+        eq(h.clips.length, 1, fromId + ' hatch split t=' + t + ': clips split pieces to 32x16 LCD');
+        eq(h.clips[0], { x: 0, y: 0, w: 128, h: 64 }, fromId + ' hatch split t=' + t + ': clip rect matches 32x16 LCD');
+        eq(blitCalls.length, 1, fromId + ' hatch split t=' + t + ': draws newborn idle0 once');
         eq([blitCalls[0].id, blitCalls[0].frame, blitCalls[0].x, blitCalls[0].y],
           ['dmgz_botamon', 'idle0', 8 * 4, -5 * 4],
-          fromId + ' hatch t=' + t + ': lifts Botamon (rows 10..15) by 5 dots to peek above row-10 shell rim');
-        eq(h.draws.length, 3, fromId + ' hatch t=' + t + ': composites 3 shell pieces (bottom + left top + right top)');
+          fromId + ' hatch split t=' + t + ': lifts Botamon (rows 10..15) by 5 dots to peek above row-10 shell rim');
+        eq(h.draws.length, 3, fromId + ' hatch split t=' + t + ': composites 3 shell pieces (bottom + left top + right top)');
         const srcCanvas = fromId === 'dmgz_egg' ? eggCanvas : fragCanvas;
         eq(h.draws[0].slice(1), [0, 10, 16, 6, 32, 40, 64, 24],
-          fromId + ' hatch t=' + t + ': bottom shell (rows 10..15) stays in place');
+          fromId + ' hatch split t=' + t + ': bottom shell (rows 10..15) stays in place');
         eq(h.draws[1].slice(1), [0, 0, 8, 10, 16, -16, 32, 40],
-          fromId + ' hatch t=' + t + ': top-left shell flies up-left (-4,-4 dots)');
+          fromId + ' hatch split t=' + t + ': top-left shell flies up-left (-4,-4 dots)');
         eq(h.draws[2].slice(1), [8, 0, 8, 10, 80, -16, 32, 40],
-          fromId + ' hatch t=' + t + ': top-right shell flies up-right (+4,-4 dots)');
+          fromId + ' hatch split t=' + t + ': top-right shell flies up-right (+4,-4 dots)');
         ok(h.draws.every(args => args[0] === srcCanvas),
-          fromId + ' hatch t=' + t + ': all shell pieces come directly from official ' + fromId + ' idle0');
+          fromId + ' hatch split t=' + t + ': all shell pieces come directly from official ' + fromId + ' idle0');
       }
 
-      // Phase 3 (t = 7..8): newborn Botamon idle0 only (NO happy pose, NO sun icon)
-      for (const t of [7, 8]) {
+      // Phase 4 (t = 11..12, 2 beats = 1000ms): newborn Botamon alternates idle0/idle1 at (8,0)
+      for (const t of [11, 12]) {
         blitCalls.length = 0;
-        const h = makeHost(st, { view: 'evo', evoFx: { t, from: fromId, to: 'dmgz_botamon' } });
+        const h = makeHost(st, { view: 'evo', tick: t, evoFx: { t, from: fromId, to: 'dmgz_botamon' } });
         UI.draw(h);
-        eq(h.rects.length, 0, fromId + ' hatch t=' + t + ': zero sun icon or extra rects');
-        eq(blitCalls.length, 1, fromId + ' hatch t=' + t + ': draws newborn once');
-        eq([blitCalls[0].id, blitCalls[0].frame, blitCalls[0].x, blitCalls[0].y],
-          ['dmgz_botamon', 'idle0', 8 * 4, 0],
-          fromId + ' hatch t=' + t + ': newborn stands at (8,0) in idle0 (no happy)');
+        eq(h.rects.length, 0, fromId + ' hatch baby t=' + t + ': zero sun icon or extra rects');
+        eq(blitCalls.length, 1, fromId + ' hatch baby t=' + t + ': draws newborn once');
+        eq([blitCalls[0].id, blitCalls[0].frame, blitCalls[0].x, blitCalls[0].y, blitCalls[0].flip],
+          ['dmgz_botamon', t % 2 ? 'idle1' : 'idle0', 8 * 4, 0, false],
+          fromId + ' hatch baby t=' + t + ': newborn alternates idle0/idle1 at (8,0)');
       }
+
+      // Full 13-beat lifecycle simulating shared js/ui.js loop (evoFx.t++; if (evoFx.t > 8) view = 'play')
+      UI.resetUi();
+      const sharedEf = { t: 0, from: fromId, to: 'dmgz_botamon' };
+      const hLoop = makeHost(st, { view: 'evo', tick: 0, evoFx: sharedEf });
+      const phases = [];
+      for (let beat = 0; beat < 13; beat++) {
+        hLoop.setTick(beat);
+        hLoop.rects.length = 0;
+        hLoop.draws.length = 0;
+        blitCalls.length = 0;
+        UI.tickMinigame(hLoop);
+        eq(hLoop.view, 'evo', fromId + ' full loop beat ' + beat + ': stays in evo');
+        eq(UI._state().hatchFx.t, beat, fromId + ' full loop beat ' + beat + ': hatchFx.t matches beat');
+        UI.draw(hLoop);
+        if (hLoop.draws.length === 3) phases.push('split');
+        else if (blitCalls[0].id === 'dmgz_botamon') phases.push('baby:' + blitCalls[0].frame);
+        else if (blitCalls[0].x === 8 * 4) phases.push('rock:' + blitCalls[0].frame);
+        else phases.push('shake:' + blitCalls[0].frame);
+        // Simulate shared js/ui.js 500ms beat tick
+        sharedEf.t++;
+        if (sharedEf.t > 8) hLoop.setView('play');
+      }
+      eq(phases, [
+        'rock:idle0', 'rock:idle1',
+        'shake:idle0', 'shake:idle0', 'shake:idle0', 'shake:idle0', 'shake:idle0', 'shake:idle0',
+        'split', 'split', 'split',
+        'baby:idle1', 'baby:idle0'
+      ], fromId + ' full 13-beat (6500ms) hatch matches DM1997 exact sequence');
+      eq(hLoop.view, 'play', fromId + ' full loop exits cleanly to play after 13th beat (6500ms)');
+      UI.tickMinigame(hLoop);
+      eq(UI._state().hatchFx.active, false, fromId + ' clears hatchFx after returning to play');
     }
 
     // Graceful fallback when sprite lookup returns null (unloaded pack)
@@ -301,10 +346,119 @@ console.log('3) Egg & G-Cell Fragment hatch animation (shake idle0 -> row-10 spl
     blitCalls.length = 0;
     const stNull = E.defaultState('dmgz_egg_black', { now: 1700000000000 });
     E.enterForm(stNull, 'dmgz_botamon', false);
-    const hNull = makeHost(stNull, { view: 'evo', evoFx: { t: 5, from: 'dmgz_egg', to: 'dmgz_botamon' } });
+    const hNull = makeHost(stNull, { view: 'evo', evoFx: { t: 8, from: 'dmgz_egg', to: 'dmgz_botamon' } });
     UI.draw(hNull);
     eq(hNull.rects.length, 0, 'unloaded split fallback draws zero wash rects');
     eq([blitCalls[0].id, blitCalls[0].frame], ['dmgz_botamon', 'idle0'], 'unloaded split fallback draws newborn idle0');
+
+    console.log('4) Evolution 9-beat DM1997 sequence (old/new x6, then new idle0/idle1 x3, zero sun/happy/attack)');
+    {
+      UI.resetUi();
+      const stEvo = E.defaultState('dmgz_egg_black', { now: 1700000000000 });
+      E.enterForm(stEvo, 'dmgz_greymon', false);
+      const evoEf = { t: 0, from: 'dmgz_agumon', to: 'dmgz_greymon' };
+      const hEvo = makeHost(stEvo, { view: 'evo', tick: 0, evoFx: evoEf });
+      const seq = [];
+      for (let beat = 0; beat < 9; beat++) {
+        hEvo.setTick(beat);
+        hEvo.rects.length = 0;
+        blitCalls.length = 0;
+        UI.tickMinigame(hEvo);
+        eq(hEvo.view, 'evo', 'evo beat ' + beat + ': stays in evo');
+        UI.draw(hEvo);
+        eq(hEvo.rects.length, 0, 'evo beat ' + beat + ': zero sun or wash rects');
+        eq(blitCalls.length, 1, 'evo beat ' + beat + ': draws one monster');
+        eq([blitCalls[0].x, blitCalls[0].y, blitCalls[0].flip], [8 * 4, 0, false],
+          'evo beat ' + beat + ': centered at (8,0) facing left');
+        seq.push(blitCalls[0].id + ':' + blitCalls[0].frame);
+        evoEf.t++;
+        if (evoEf.t > 8) hEvo.setView('play');
+      }
+      eq(seq, [
+        'dmgz_agumon:idle0', 'dmgz_greymon:idle0',
+        'dmgz_agumon:idle0', 'dmgz_greymon:idle0',
+        'dmgz_agumon:idle0', 'dmgz_greymon:idle0',
+        'dmgz_greymon:idle0', 'dmgz_greymon:idle1', 'dmgz_greymon:idle0'
+      ], '9-beat (4500ms) evolution matches DM1997 (no happy, no attack, no sun)');
+      eq(hEvo.view, 'play', 'non-hatch evolution exits cleanly to play after 9th beat (4500ms)');
+    }
+
+    console.log('5) Walk matches DM1997 (1 dot/tick, edge bounce, 0.14 pre-step turn, 0.16 even-tick 1s eat1 pause)');
+    {
+      const origRandom = Math.random;
+      try {
+        UI.resetUi();
+        const stW = E.defaultState('dmgz_egg_black', { now: 1700000000000 });
+        E.enterForm(stW, 'dmgz_agumon', false);
+        stW.hunger = 4; stW.strength = 4; stW.poop = 0; stW.lights = true;
+        const hW = makeHost(stW, { view: 'play', tick: 0 });
+
+        // High RNG (0.99): no eat1 pause and no random mid-screen turn -> pure 1-dot/tick walk, NO tk%7 turn!
+        Math.random = () => 0.99;
+        const xs = [];
+        for (let tk = 0; tk < 10; tk++) {
+          hW.setTick(tk);
+          blitCalls.length = 0;
+          UI.draw(hW);
+          xs.push(blitCalls[0].x / 4);
+        }
+        // Starts at x=8 dir=-1: ticks 0..8 -> 7,6,5,4,3,2,1,0 (bounces dir=+1), tick 9 -> 1 (NO turn on tk=7!)
+        eq(xs, [7, 6, 5, 4, 3, 2, 1, 0, 1, 2], 'walk steps 1 dot per 500ms tick, bounces at x=0, no tk%7 reverse');
+        eq(UI._state().walk.dir, 1, 'dir flips to +1 after bouncing off x=0');
+
+        // Pre-step mid-screen turn (Math.random < 0.14 while 0 < x < maxX) on an odd tick (so eat1 cannot fire)
+        // Currently x=2, dir=+1, next tick=10 (even) -> let's advance to tick=10 with 0.99 (x=3, dir=+1)
+        hW.setTick(10); UI.draw(hW);
+        eq([UI._state().walk.x, UI._state().walk.dir], [3, 1], 'x=3, dir=+1 before mid-screen turn test');
+        // Odd tick 11 with random=0.10 (< 0.14): reverses dir +1 -> -1 BEFORE stepping -> lands at x=2!
+        Math.random = () => 0.10;
+        hW.setTick(11);
+        blitCalls.length = 0;
+        UI.draw(hW);
+        eq([UI._state().walk.x, UI._state().walk.dir, blitCalls[0].x / 4, blitCalls[0].flip], [2, -1, 2, false],
+          'mid-screen random < 0.14 reverses direction before stepping 1 dot');
+
+        // Even-tick mouth-open eat1 pause (Math.random < 0.16): lasts 2 ticks (1000ms) standing still at x=2
+        Math.random = () => 0.10;
+        hW.setTick(12); // even tick -> enters eat1 pause, does NOT move
+        blitCalls.length = 0;
+        UI.draw(hW);
+        eq([UI._state().walk.x, UI._state().walk.pose, blitCalls[0].x / 4, blitCalls[0].frame], [2, 'eat1', 2, 'eat1'],
+          'even tick with random < 0.16 pauses in eat1 mouth-open pose without moving');
+        Math.random = () => 0.99;
+        hW.setTick(13); // odd tick -> clears eat1 pose, still stands at x=2 (completing 1000ms pause)
+        blitCalls.length = 0;
+        UI.draw(hW);
+        eq([UI._state().walk.x, UI._state().walk.pose, blitCalls[0].x / 4, blitCalls[0].frame], [2, null, 2, 'idle1'],
+          'second 500ms tick of eat1 pause clears pose and remains stationary (1000ms total pause)');
+        hW.setTick(14); // resumes 1-dot walking -> x=1
+        blitCalls.length = 0;
+        UI.draw(hW);
+        eq([UI._state().walk.x, blitCalls[0].x / 4, blitCalls[0].frame], [1, 1, 'idle0'],
+          'walk resumes 1-dot stepping after 1000ms eat1 pause');
+
+        // Odd tick never triggers eat1 even when random < 0.16 (at x=0 so mid-screen turn doesn't trigger either)
+        hW.setTick(15); // x=1 -> x=0, dir=1
+        UI.draw(hW);
+        Math.random = () => 0.05;
+        hW.setTick(17); // odd tick at x=0 -> steps to x=1, no eat1
+        blitCalls.length = 0;
+        UI.draw(hW);
+        eq([UI._state().walk.x, UI._state().walk.pose, blitCalls[0].frame], [1, null, 'idle1'],
+          'odd tick never starts eat1 pause');
+
+        // While CALL is lit (hunger=0), eat1 pause is suppressed like DM1997
+        stW.hunger = 0;
+        Math.random = () => 0.05;
+        hW.setTick(18); // even tick, call lit -> no eat1 pause
+        blitCalls.length = 0;
+        UI.draw(hW);
+        eq(UI._state().walk.pose, null, 'calling state suppresses eat1 pause (matching DM1997)');
+        ok(blitCalls[0].frame !== 'eat1', 'calling state draws normal idle frame, not eat1');
+      } finally {
+        Math.random = origRandom;
+      }
+    }
   } finally {
     Sp.lookup = origLookup;
     Sp.blit = origBlit;
@@ -319,5 +473,5 @@ console.log('3) Egg & G-Cell Fragment hatch animation (shake idle0 -> row-10 spl
     '8s hatch still produces starving Botamon with CALL lit (v365 preserved)');
 }
 
-console.log('\nGodzilla v368 clock & hatch test: ' + passed + ' passed, ' + failed + ' failed');
+console.log('\nGodzilla v381 clock, evo, hatch & walk test: ' + passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);

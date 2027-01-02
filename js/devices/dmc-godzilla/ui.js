@@ -851,7 +851,9 @@
   var ignoreNextCClickUntil = 0;
   var longPressBound = false;
 
-  var walk = { x: 8, dir: -1, lastTick: -1 };
+  var walk = { x: 8, dir: -1, lastTick: -1, pose: null };
+  var HATCH_END_T = 12; // 13 beats x 500ms = 6500ms, matching DM1997 (HATCH_END_T)
+  var hatchFx = { active: false, evoRef: null, from: '', to: '', t: 0, lastSharedT: -1 };
   var eatFx = { on: false, kind: 'meat', t: 0, startedAt: 0, lastBeepBeat: -1 };
   var flushFx = { on: false, startedAt: 0, hadPoop: false, asleep: false, poopCount: 0, poopPhase: 0, monX: 8, monFlip: false, monFrame: 'idle0', trig: 32 };
   var unfreezeFx = { on: false, startedAt: 0 };
@@ -1439,18 +1441,33 @@
     walk.lastTick = tk;
     var EngW = E();
     var asleepW = (EngW && EngW.isAsleep) ? EngW.isAsleep(state) : !!(state && state.sleeping);
-    if (!state || state.dead || asleepW || state.injured || state.stage === 'egg' ||
-        state.dmgz.coldMode || eatFx.on || flushFx.on || unfreezeFx.on || swapFx.on || poseActive() || state.dmgz.encounter) {
+    if (!state || state.dead || asleepW || state.injured ||
+        (state.dmgz && state.dmgz.coldMode) || eatFx.on || flushFx.on || unfreezeFx.on || swapFx.on || poseActive() || (state.dmgz && state.dmgz.encounter)) {
+      walk.pose = null;
       return;
     }
+    if (state.stage === 'egg') {
+      walk.x = 8;
+      walk.dir = -1;
+      walk.pose = null;
+      return;
+    }
+    // Mirror DM1997 walkUpdate: 1 dot per 500ms tick, random 1s mouth-open (eat1) pause on even ticks (p=0.16),
+    // and random mid-screen turnaround before stepping (p=0.14).
+    var callingW = (EngW && EngW.isCallLit) ? EngW.isCallLit(state) : false;
+    if (!callingW) {
+      if (walk.pose === 'eat1') { walk.pose = null; return; }
+      if ((tk % 2) === 0 && Math.random() < 0.16) { walk.pose = 'eat1'; return; }
+    }
+    walk.pose = null;
     var pCols = Math.ceil((state.poop || 0) / 2);
     var maxX = Math.max(0, 32 - 16 - pCols * 8);
-    if (maxX <= 0) { walk.x = 0; walk.dir = -1; return; }
-    var nx = walk.x + walk.dir * 2;
-    if (nx < 0) { nx = 0; walk.dir = 1; }
-    else if (nx > maxX) { nx = maxX; walk.dir = -1; }
-    else if ((tk % 7) === 0) { walk.dir = -walk.dir; }
-    walk.x = nx;
+    if (walk.x > 0 && walk.x < maxX && Math.random() < 0.14) {
+      walk.dir = -walk.dir;
+    }
+    walk.x += walk.dir;
+    if (walk.x <= 0) { walk.x = 0; walk.dir = 1; }
+    if (walk.x >= maxX) { walk.x = maxX; walk.dir = -1; }
   }
 
   // ---- Home / Play Screen ----
@@ -1595,9 +1612,11 @@
     updateWalk(host, s);
     var pActive = poseActive();
     var beat = host.animTick() % 2;
-    var monCol = walk.x;
+    var pColsD = Math.ceil((s.poop || 0) / 2);
+    var maxXD = Math.max(0, 32 - 16 - pColsD * 8);
+    var monCol = Math.min(walk.x, maxXD);
     var flip = walk.dir > 0;
-    var fr = beat ? 'idle1' : 'idle0';
+    var fr = (walk.pose === 'eat1') ? 'eat1' : (beat ? 'idle1' : 'idle0');
 
     if (pActive) {
       monCol = 8;
@@ -2859,6 +2878,60 @@
     }
   }
 
+  function isDmgzHatchId(id) {
+    return id === 'dmgz_egg' || id === 'dmgz_frag';
+  }
+
+  function clearHatchFx() {
+    hatchFx.active = false;
+    hatchFx.evoRef = null;
+    hatchFx.from = '';
+    hatchFx.to = '';
+    hatchFx.t = 0;
+    hatchFx.lastSharedT = -1;
+  }
+
+  // Shared js/ui.js evoIsHatch() only recognizes ids starting with 'egg_', so it ends
+  // dmgz_egg / dmgz_frag at evoFx.t > 8 (9 beats) instead of HATCH_END_T = 12 (13 beats).
+  // Keep a device-local 0..12 hatch beat counter synced to host.evoFx.t, holding host.evoFx.t
+  // at 7 after beats 8..11 so shared js/ui.js stays in 'evo' (buttons locked) and naturally
+  // exits to 'play' on 8->9 right after beat 12 finishes (exact 13 x 500ms = 6500ms).
+  function syncHatchFx(host, allowHold) {
+    var v = host && (host.view || 'play');
+    var ef = host && host.evoFx;
+    if (v !== 'evo' || !ef || !isDmgzHatchId(ef.from)) {
+      if (hatchFx.active) clearHatchFx();
+      return null;
+    }
+    var sharedT = typeof ef.t === 'number' ? ef.t : 0;
+    if (!hatchFx.active || hatchFx.evoRef !== ef || hatchFx.from !== ef.from || hatchFx.to !== ef.to || sharedT < hatchFx.lastSharedT) {
+      hatchFx.active = true;
+      hatchFx.evoRef = ef;
+      hatchFx.from = ef.from;
+      hatchFx.to = ef.to;
+      hatchFx.t = sharedT;
+      hatchFx.lastSharedT = sharedT;
+    } else if (sharedT > 8) {
+      hatchFx.t = sharedT;
+      hatchFx.lastSharedT = sharedT;
+    } else if (sharedT > hatchFx.lastSharedT) {
+      hatchFx.t += (sharedT - hatchFx.lastSharedT);
+      hatchFx.lastSharedT = sharedT;
+    }
+    if (allowHold && hatchFx.t >= 8 && hatchFx.t < HATCH_END_T && ef.t >= 8) {
+      ef.t = 7;
+      hatchFx.lastSharedT = 7;
+    }
+    return hatchFx.t;
+  }
+
+  function hatchPhase(t) {
+    if (t < 2) return 'rock';
+    if (t < 8) return 'shake';
+    if (t < 11) return 'split';
+    return 'baby';
+  }
+
   function hatchShakeDots() {
     return (Math.floor(nowMs() / 90) % 2) ? 1 : -1;
   }
@@ -2932,38 +3005,42 @@
 
   function drawEvo(host) {
     var s = host.state, Sp = S();
-    var ctx = host.ctx;
     if (Sp && !Sp.isLoaded()) Sp.load();
     clearGlass(host);
     var ef = host.evoFx || { t: 0, from: s.mon, to: s.mon };
-    var t = ef.t || 0;
     var fromId = ef.from || s.mon;
     var toId = ef.to || s.mon;
-    var isHatch = (fromId === 'dmgz_egg' || fromId === 'dmgz_frag');
-    var beat = t % 2;
+    var isHatch = isDmgzHatchId(fromId);
+    var idleFr = (host.animTick() % 2) ? 'idle1' : 'idle0';
 
     if (isHatch) {
-      // Real hardware (#Rin_ch iB6qfXZjFYc 01:44.50-01:48.50 + Humulos DMGZ Manual):
-      // Phase 1 (t < 5): egg shakes rapidly +-1 dot using idle0 only (no idle1 squash, no invented dots)
-      // Phase 2 (t = 5..6): split-shell composite from official egg/frag idle0 + newborn idle0 (no color wash)
-      // Phase 3 (t >= 7): newborn stands in idle0 (no happy pose, no sun)
-      if (t < 5) {
+      // DM1997-exact 13-beat (6500ms) hatch sequence using Godzilla's official egg/frag sprites:
+      // t 0-1 (1000ms): rock (idle0/idle1 at x=8)
+      // t 2-7 (3000ms): shake (idle0 at x=8 +/- 1 dot every 90ms)
+      // t 8-10 (1500ms): split (official dmgz_egg / dmgz_frag split composite)
+      // t 11-12 (1000ms): baby (newborn idle0/idle1 at x=8)
+      var ht = syncHatchFx(host, false);
+      var tH = (ht !== null) ? ht : (ef.t || 0);
+      var ph = hatchPhase(tH);
+      if (ph === 'rock') {
+        drawMon(host, fromId, 8, 0, idleFr, false);
+      } else if (ph === 'shake') {
         drawMon(host, fromId, 8 + hatchShakeDots(), 0, 'idle0', false);
-      } else if (t < 7) {
+      } else if (ph === 'split') {
         drawHatchSplit(host, fromId, toId);
       } else {
-        drawMon(host, toId, 8, 0, 'idle0', false);
+        drawMon(host, toId, 8, 0, idleFr, false);
       }
       return;
     }
 
+    // DM1997-exact 9-beat (4500ms) evolution sequence:
+    // t 0,2,4: old form idle0; t 1,3,5: new form idle0; t 6-8: new form idle0/idle1 (no sun/happy/attack)
+    var t = ef.t || 0;
     if (t < 6) {
-      drawMon(host, beat ? toId : fromId, 8, 0, 'idle0', false);
+      drawMon(host, (t % 2) ? toId : fromId, 8, 0, 'idle0', false);
     } else {
-      drawMon(host, toId, 8, 0, beat ? 'attack' : 'happy', false);
-      if (beat) {
-        drawSun(host, 24, 0);
-      }
+      drawMon(host, toId, 8, 0, idleFr, false);
     }
   }
 
@@ -3284,9 +3361,10 @@
       var snapBeat = host.animTick() % 2;
       var snapPoop = Math.min(8, s.poop || 0);
       var snapCentered = !!(s.sleeping || s.injured || (s.dmgz && s.dmgz.encounter) || poseActive());
-      var snapMonX = snapCentered ? 8 : walk.x;
+      var snapMaxX = Math.max(0, 32 - 16 - Math.ceil(snapPoop / 2) * 8);
+      var snapMonX = snapCentered ? 8 : Math.min(walk.x, snapMaxX);
       var snapFlip = snapCentered ? false : (walk.dir > 0);
-      var snapFrame = s.sleeping ? 'sleep0' : (s.injured ? (snapBeat ? 'hurt' : 'sick') : (snapBeat ? 'idle1' : 'idle0'));
+      var snapFrame = s.sleeping ? 'sleep0' : (s.injured ? (snapBeat ? 'hurt' : 'sick') : (walk.pose === 'eat1' ? 'eat1' : (snapBeat ? 'idle1' : 'idle0')));
       var snapTrig = snapPoop > 0 ? 32 : Math.min(32, snapMonX + 16);
       var fr = Eng.flush(s);
       if (fr && fr.ok) {
@@ -3475,7 +3553,8 @@
     questSel = 0;
     clockSet = { on: false, h: 0, m: 0 };
     hatchLiftCache = {};
-    walk = { x: 8, dir: -1, lastTick: -1 };
+    clearHatchFx();
+    walk = { x: 8, dir: -1, lastTick: -1, pose: null };
     eatFx = { on: false, kind: 'meat', t: 0, startedAt: 0, lastBeepBeat: -1 };
     flushFx = { on: false, startedAt: 0, hadPoop: false, asleep: false, poopCount: 0, poopPhase: 0, monX: 8, monFlip: false, monFrame: 'idle0', trig: 32 };
     unfreezeFx = { on: false, startedAt: 0 };
@@ -3514,6 +3593,8 @@
     settleUnfreeze(host);
     settleSwap(host);
     if (host.view === 'evo' || host.view === 'dying') {
+      syncHatchFx(host, true);
+      walk.pose = null;
       train.on = false;
       battle.on = false;
       eatFx.on = false;
@@ -3523,6 +3604,7 @@
       if (host.getSel && host.getSel() >= 0 && host.setSel) host.setSel(-1);
       return;
     }
+    if (hatchFx.active) clearHatchFx();
     if (train.on && host.view !== 'train') train.on = false;
     if (battle.on && host.view !== 'battle') battle.on = false;
     if (train.on) tickTraining(host);
@@ -3578,6 +3660,7 @@
     SLEEP_Z_B: SLEEP_Z_B,
     SLEEP_Z_LIT_COLOR: SLEEP_Z_LIT_COLOR,
     SLEEP_Z_DARK_COLOR: SLEEP_Z_DARK_COLOR,
+    HATCH_END_T: HATCH_END_T,
     FLUSH_MS: FLUSH_MS,
     POSE_HAPPY_MS: POSE_HAPPY_MS,
     POSE_REFUSE_MS: POSE_REFUSE_MS,
@@ -3643,6 +3726,8 @@
         lightSub: lightSub,
         questSel: questSel,
         clockSet: clockSet,
+        walk: walk,
+        hatchFx: hatchFx,
         train: train,
         battle: battle,
         poseFx: poseFx,
