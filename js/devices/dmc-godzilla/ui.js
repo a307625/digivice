@@ -682,7 +682,8 @@
   var battleSub = 'mode'; // 'mode' (クエスト/ツウシン) | 'quest' (ステージ 1..9, F)
   var battleModeSel = 0;  // 0 = クエスト, 1 = ツウシン
   var questSel = 0;       // 0..9 (ステージ 1..9, F)
-  var clockSet = { on: false, h: 12, m: 0, field: 0 };
+  var clockSet = { on: false, h: 0, m: 0 };
+  var hatchLiftCache = {};
 
   // Long-press C state for real-hardware Settings menu (strictly isolated to dmc-godzilla)
   var lastHost = null;
@@ -1371,7 +1372,7 @@
     }
   }
 
-  // ---- Clock Screen (real hardware: COLOR background, no white wash, large H:MM + small SS, AM/PM, SET) ----
+  // ---- Clock Screen (real hardware: COLOR background, no white wash, Japanese 0:00-11:59 AM/PM + small SS, SET) ----
   function drawClock(host) {
     var s = host.state, Eng = E();
     clearGlass(host);
@@ -1380,25 +1381,23 @@
     var m = clockSet.on ? clockSet.m : Math.floor((sec % 3600) / 60);
     var sc = clockSet.on ? 0 : Math.floor(sec % 60);
     var isPm = h24 >= 12;
-    var h12 = h24 % 12;
-    if (h12 === 0) h12 = 12;
+    var h12 = h24 % 12; // Japanese 12h clock: 0:00-11:59 (midnight = AM 0:00, noon = PM 0:00)
 
     var blink = (host.animTick() % 2) === 0;
-    var showH = !(clockSet.on && clockSet.field === 0 && !blink);
-    var showM = !(clockSet.on && clockSet.field === 1 && !blink);
+    var blinkOn = !clockSet.on || blink;
     var pad2 = function (n) { return (n < 10 ? '0' : '') + n; };
 
-    if (showH) drawNumberRight(host, h12, 10, 1, INK);
+    if (blinkOn) drawNumberRight(host, h12, 10, 1, INK);
     if (clockSet.on || blink) drawBits(host, LATIN[':'], 11, 2, INK);
-    if (showM) {
+    if (blinkOn) {
       var ms = pad2(m);
       drawBits(host, DIGITS[ms.charAt(0)], 13, 1, INK);
       drawBits(host, DIGITS[ms.charAt(1)], 18, 1, INK);
     }
     drawSmallText(host, pad2(sc), 24, 3, INK);
 
-    // Stacked AM / PM bottom-left
-    drawBits(host, isPm ? PM_ART : AM_ART, 2, 8, INK);
+    // Stacked AM / PM bottom-left (blinks in unison with H:MM during SET, matching drawClock1997)
+    if (blinkOn) drawBits(host, isPm ? PM_ART : AM_ART, 2, 8, INK);
 
     // Crisp dot-matrix SET bottom-right during clock setting
     if (clockSet.on) {
@@ -2540,9 +2539,80 @@
     }
   }
 
+  function hatchShakeDots() {
+    return (Math.floor(nowMs() / 90) % 2) ? 1 : -1;
+  }
+
+  // Read-only port of js/ui.js drawDm20HatchSplit / drawHatchSplit algorithm:
+  // composites official dmgz_egg / dmgz_frag idle0 + newborn idle0 into bottom shell cup
+  // + two flying top-shell pieces split on dot row 10 (no custom art or non-official colors).
+  function hatchBabyLift(toId, toEnt, cut) {
+    var key = String(toId || '') + ':' + cut;
+    if (typeof hatchLiftCache[key] === 'number') return hatchLiftCache[key];
+    var lift = 0;
+    if (toEnt && toEnt.canvas && toEnt.canvas.getContext) {
+      try {
+        var c2 = toEnt.canvas.getContext('2d');
+        if (c2 && c2.getImageData) {
+          var w = toEnt.w || toEnt.canvas.width || 16;
+          var h = toEnt.h || toEnt.canvas.height || 16;
+          var bd = c2.getImageData(0, 0, w, h).data;
+          var top = -1, bot = -1, y, x;
+          for (y = 0; y < h; y++) {
+            for (x = 0; x < w; x++) {
+              if (bd[(y * w + x) * 4 + 3] >= 20) {
+                if (top < 0) top = y;
+                bot = y;
+                break;
+              }
+            }
+          }
+          if (top >= cut) lift = Math.max(0, bot - cut);
+        }
+      } catch (e) {}
+    }
+    hatchLiftCache[key] = lift;
+    return lift;
+  }
+
+  function drawHatchSplit(host, fromId, toId) {
+    var ctx = host.ctx, Sp = S(), d = dotScale(host);
+    if (!ctx || !Sp) return;
+    var x = host.fx(8), y = host.fy(0);
+    var fromEnt = Sp.lookup(fromId, 'idle0');
+    var toEnt = Sp.lookup(toId, 'idle0');
+    if (!fromEnt || !fromEnt.canvas) {
+      drawMon(host, toId, 8, 0, 'idle0', false);
+      return;
+    }
+    var w = fromEnt.w || fromEnt.canvas.width || 16;
+    var h = fromEnt.h || fromEnt.canvas.height || 16;
+    var cut = Math.round(h * 10 / 16); // shell splits on dot row 10
+    var half = Math.round(w / 2);
+    var lift = hatchBabyLift(toId, toEnt, cut);
+    var dw = Math.round(w * d);
+    var dh = Math.round(h * d);
+    var cutDst = Math.round(cut * d);
+    var halfDst = Math.round(half * d);
+    var fly = Math.round(4 * d);
+
+    ctx.save();
+    if (ctx.beginPath && ctx.rect && ctx.clip) {
+      ctx.beginPath();
+      ctx.rect(host.fx(0), host.fy(0), Math.round(32 * d), Math.round(16 * d));
+      ctx.clip();
+    }
+    ctx.imageSmoothingEnabled = false;
+    drawMon(host, toId, 8, -lift, 'idle0', false);
+    ctx.drawImage(fromEnt.canvas, 0, cut, w, h - cut, x, y + cutDst, dw, dh - cutDst);
+    ctx.drawImage(fromEnt.canvas, 0, 0, half, cut, x - fly, y - fly, halfDst, cutDst);
+    ctx.drawImage(fromEnt.canvas, half, 0, w - half, cut, x + halfDst + fly, y - fly, dw - halfDst, cutDst);
+    ctx.restore();
+  }
+
   function drawEvo(host) {
     var s = host.state, Sp = S();
-    var ctx = host.ctx, d = dotScale(host);
+    var ctx = host.ctx;
     if (Sp && !Sp.isLoaded()) Sp.load();
     clearGlass(host);
     var ef = host.evoFx || { t: 0, from: s.mon, to: s.mon };
@@ -2550,25 +2620,19 @@
     var fromId = ef.from || s.mon;
     var toId = ef.to || s.mon;
     var isHatch = (fromId === 'dmgz_egg' || fromId === 'dmgz_frag');
-    var isFrag = (fromId === 'dmgz_frag');
     var beat = t % 2;
 
     if (isHatch) {
-      if (t < 4) {
-        var dx = beat ? 1 : -1;
-        drawMon(host, fromId, 8 + dx, 0, beat ? 'idle1' : 'idle0', false);
-        ctx.fillStyle = isFrag ? (beat ? '#ff3840' : '#40d8ff') : (beat ? '#ffe868' : '#ffffff');
-        ctx.fillRect(host.fx(5), host.fy(3), d, d);
-        ctx.fillRect(host.fx(26), host.fy(3), d, d);
-        ctx.fillRect(host.fx(6), host.fy(12), d, d);
-        ctx.fillRect(host.fx(25), host.fy(12), d, d);
-      } else if (t < 6) {
-        ctx.fillStyle = isFrag ? 'rgba(64, 216, 255, 0.55)' : 'rgba(255, 255, 255, 0.65)';
-        ctx.fillRect(0, 0, host.LCD_W, host.LCD_H);
-        drawMon(host, toId, 8, 0, 'idle0', false);
+      // Real hardware (#Rin_ch iB6qfXZjFYc 01:44.50-01:48.50 + Humulos DMGZ Manual):
+      // Phase 1 (t < 5): egg shakes rapidly +-1 dot using idle0 only (no idle1 squash, no invented dots)
+      // Phase 2 (t = 5..6): split-shell composite from official egg/frag idle0 + newborn idle0 (no color wash)
+      // Phase 3 (t >= 7): newborn stands in idle0 (no happy pose, no sun)
+      if (t < 5) {
+        drawMon(host, fromId, 8 + hatchShakeDots(), 0, 'idle0', false);
+      } else if (t < 7) {
+        drawHatchSplit(host, fromId, toId);
       } else {
-        drawMon(host, toId, 8, 0, beat ? 'happy' : 'idle0', false);
-        if (beat) drawSun(host, 24, 0);
+        drawMon(host, toId, 8, 0, 'idle0', false);
       }
       return;
     }
@@ -2657,8 +2721,7 @@
 
     if (v === 'clock') {
       if (clockSet.on) {
-        if (clockSet.field === 0) clockSet.h = (clockSet.h + 1) % 24;
-        else clockSet.m = (clockSet.m + 1) % 60;
+        clockSet.h = (clockSet.h + 1) % 24;
       }
       return true;
     }
@@ -2723,15 +2786,7 @@
 
     if (v === 'clock') {
       if (clockSet.on) {
-        if (clockSet.field === 0) clockSet.field = 1;
-        else {
-          var sec = clockSet.h * 3600 + clockSet.m * 60;
-          s.clockOffset = (((sec - (s.gameTime || 0)) % 86400) + 86400) % 86400;
-          s.clockAnchor = { value: sec, at: Date.now() };
-          s.clockSyncOffset = s.clockOffset;
-          clockSet.on = false;
-          host.persist();
-        }
+        clockSet.m = (clockSet.m + 1) % 60;
       } else {
         host.setView(s.dead ? 'grave' : 'play');
       }
@@ -2991,7 +3046,7 @@
     if (v === 'evo' || v === 'dying') return false;
     if (v === 'clock' && !clockSet.on) {
       var sec = Eng ? Eng.clockSeconds(s) : 0;
-      clockSet = { on: true, h: Math.floor(sec / 3600), m: Math.floor((sec % 3600) / 60), field: 0 };
+      clockSet = { on: true, h: Math.floor(sec / 3600), m: Math.floor((sec % 3600) / 60) };
       return true;
     }
     if (s.dead) {
@@ -3043,7 +3098,8 @@
     battleSub = 'mode';
     battleModeSel = 0;
     questSel = 0;
-    clockSet = { on: false, h: 12, m: 0, field: 0 };
+    clockSet = { on: false, h: 0, m: 0 };
+    hatchLiftCache = {};
     walk = { x: 8, dir: -1, lastTick: -1 };
     eatFx = { on: false, kind: 'meat', t: 0, startedAt: 0, lastBeepBeat: -1 };
     flushFx = { on: false, startedAt: 0, hadPoop: false, asleep: false, poopCount: 0, poopPhase: 0, monX: 8, monFlip: false, monFrame: 'idle0', trig: 32 };
