@@ -1267,7 +1267,8 @@
       drawPoopPiles(host, poop, beat, 0);
     }
 
-    // Injured skull (read-only shared skull sprite at top-right (24, 0))
+    // Injured skull (read-only shared skull sprite at top-right (24, 0));
+    // keep solid skull pending official 2nd-beat medical icon sprite (待補官方第二拍素材)
     if (s.injured && !pActive) {
       host.blitItem('skull', host.fx(24), host.fy(0), host.ITEM);
     }
@@ -2812,6 +2813,7 @@
       if (hr && hr.ok) {
         // Real-device mid-heal & multi-dose uncured animation not captured in reference videos yet
         // (pending real-device video verification); keep safe existing behavior without inventing a cutscene.
+        if (host.setSel) host.setSel(-1);
         setPose(hr.cured ? 'happy' : 'angry', hr.cured ? POSE_HAPPY_MS : 2000, hr.cured ? 'sun' : 'angry');
         host.persist();
       } else {

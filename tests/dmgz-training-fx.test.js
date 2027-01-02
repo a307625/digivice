@@ -263,11 +263,37 @@ rf.startedAt = performance.now() - 4100; rf.until = rf.startedAt + 4000;
 UI.tickMinigame(h);
 ok(!UI._state().poseFx.name && h.getSel() === -1, 'refuse completion clears poseFx and cancels icon selection');
 
-// v358: Injured idle stays centered alternating sick/hurt + top-right shared skull at (24, 0)
+// v358/v364: Injured idle stays centered alternating sick/hurt + solid top-right shared skull at (24, 0) on both beats
 st.injured = true;
-mons.length = 0; h.items.length = 0; UI.draw(h);
-ok(mons.some(m => (m.frame === 'sick' || m.frame === 'hurt') && m.x === 32), 'injured idle draws sick/hurt centered at (8,0)');
-ok(h.items.some(i => i.name === 'skull' && i.x === 96 && i.y === 0), 'injured idle blits shared skull at (24,0)');
+st.dmgz.healDoses = 0;
+let fakeTick = 0;
+const origAnimTick = h.animTick;
+h.animTick = () => fakeTick;
+for (const tk of [0, 1]) {
+  fakeTick = tk;
+  mons.length = 0; h.items.length = 0; UI.draw(h);
+  ok(mons.some(m => (m.frame === 'sick' || m.frame === 'hurt') && m.x === 32), 'injured idle draws sick/hurt centered at (8,0) on beat ' + tk);
+  ok(h.items.some(i => i.name === 'skull' && i.x === 96 && i.y === 0), 'injured idle keeps solid skull at (24,0) on beat ' + tk + ' (pending official 2nd-beat sprite)');
+}
+h.animTick = origAnimTick;
+
+// v364: MEDIC clears icon selection (sel=-1) on both uncured dose (angry) and cured dose (happy sun)
+const medicIdx = UI.SELECTABLE.indexOf('MEDIC');
+h.setView('play'); h.setSel(medicIdx);
+UI.pressB(h); // dmgz_agumon requires 2 doses: dose 1 -> uncured (angry)
+ok(st.injured && UI._state().poseFx.name === 'angry' && h.getSel() === -1,
+  'MEDIC dose 1 (uncured) clears icon selection (sel=-1) and plays angry pose');
+UI._state().poseFx.until = performance.now() - 10;
+UI.tickMinigame(h);
+ok(!UI._state().poseFx.name && h.getSel() === -1, 'after uncured MEDIC pose settles, sel stays -1');
+
+h.setSel(medicIdx);
+UI.pressB(h); // dose 2 -> cured (happy sun 3000ms)
+ok(!st.injured && UI._state().poseFx.name === 'happy' && UI._state().poseFx.badge === 'sun' && h.getSel() === -1,
+  'MEDIC dose 2 (cured) clears icon selection (sel=-1) and plays 3000ms single-sun happy pose');
+UI._state().poseFx.until = performance.now() - 10;
+UI.tickMinigame(h);
+ok(!UI._state().poseFx.name && h.getSel() === -1, 'after cured MEDIC pose settles, sel stays -1');
 
 console.log('Training FX regression test: ' + passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);
