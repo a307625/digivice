@@ -186,20 +186,21 @@ function makeHost(st) {
   const f2Ops = h.ops.length;
   ok(f1Ops > 0 && f2Ops > f1Ops, 'Phase 1 p1_hit renders smaller Frame 1 (<500ms) then larger Frame 2 (>=500ms)');
 
-  // Phase 2 M.O.G.E.R.A. win burst at 1150..1900ms (125ms x 6)
+  // Phase 2 M.O.G.E.R.A. win burst at hold+cut1+cut2 .. +750ms (125ms x 6)
   tr.phase = 'p2_fire';
   tr.p2Won = true;
-  tr.phaseAt = performance.now() - 1200; // frame 0 -> HIT_BURST_A (yellow #ffd700)
+  const burstStart = UI.TRAIN_P2_FULL_HOLD_MS + UI.TRAIN_P2_CUT1_MS + UI.TRAIN_P2_CUT2_MS;
+  tr.phaseAt = performance.now() - (burstStart + 50); // frame 0 -> HIT_BURST_A (yellow #ffd700)
   h.ops.length = 0;
   UI.draw(h);
   ok(h.ops.some(o => o.color === '#ffd700') && h.ops.length === 512, 'M.O.G.E.R.A. hit renders full-screen 32x16 burst Frame A');
-  tr.phaseAt = performance.now() - 1300; // frame 1 -> HIT_BURST_B (light skull #f7f7ff)
+  tr.phaseAt = performance.now() - (burstStart + 180); // frame 1 -> HIT_BURST_B (light skull #f7f7ff)
   h.ops.length = 0;
   UI.draw(h);
   ok(h.ops.some(o => o.color === '#f7f7ff') && h.ops.length === 512, 'M.O.G.E.R.A. hit alternates to full-screen burst Frame B at +125ms');
-  tr.phaseAt = performance.now() - 1950;
+  tr.phaseAt = performance.now() - (burstStart + UI.TRAIN_P2_BURST_MS + 50);
   UI.tickMinigame(h);
-  eq(tr.phase, 'p2_result', 'M.O.G.E.R.A. p2_fire advances to p2_result after 1900ms (1150 + 750ms burst)');
+  eq(tr.phase, 'p2_result', 'M.O.G.E.R.A. p2_fire advances to p2_result after hold+cut1+cut2 + 750ms burst');
 
   // Link rounds 1-3: own shot (650ms), burst (1000ms), incoming shot (700ms), burst (1000ms) = 3350ms
   st.dp = 30;

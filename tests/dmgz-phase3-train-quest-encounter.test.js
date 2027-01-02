@@ -73,20 +73,25 @@ console.log('1) Two-Phase Training (Anti-G Weapons Phase 1 + M.O.G.E.R.A. Phase 
   eq([st.strength, st.dmgz.gCells, st.weight, st.dmgz.encIdx], [1, 18, 24, (encBefore + 1) % 16],
     'Phase 1 fail deducts 2 G-Cells, 1g weight, advances encIdx, adds 0 Strength');
 
-  // Phase 2 Win: +1 Strength, +4 G-Cells
+  // Phase 2 Win: -1g weight, +1 Strength, +4 G-Cells, does not consume DP
+  st.dp = 0;
+  ok(E.canTrain(st), 'canTrain remains true when DP is 0');
   const rWin = E.applyTrainPhase2(st, true);
   ok(rWin.ok && rWin.won && rWin.strGain === 1 && rWin.gDelta === 4, 'Phase 2 win returns +1 Str & +4 G');
-  eq([st.strength, st.dmgz.gCells, st.train], [2, 22, 1], 'Phase 2 win applies +1 Str & +4 G-Cells');
+  eq([st.strength, st.dmgz.gCells, st.weight, st.train, st.dp], [2, 22, 23, 1, 0],
+    'Phase 2 win applies -1g weight, +1 Str, +4 G-Cells and consumes 0 DP');
 
-  // Phase 2 Lose: STILL +1 Strength, +2 G-Cells
+  // Phase 2 Lose (partial <4 bars): -1g weight, +1 Strength, +2 G-Cells, does not consume DP
   const rLose = E.applyTrainPhase2(st, false);
   ok(rLose.ok && !rLose.won && rLose.strGain === 1 && rLose.gDelta === 2, 'Phase 2 lose returns +1 Str & +2 G');
-  eq([st.strength, st.dmgz.gCells, st.train], [3, 24, 2], 'Phase 2 lose applies +1 Str & +2 G-Cells');
+  eq([st.strength, st.dmgz.gCells, st.weight, st.train, st.dp], [3, 24, 22, 2, 0],
+    'Phase 2 lose applies -1g weight, +1 Str, +2 G-Cells and consumes 0 DP');
 
-  // UI interactive flow: start training -> 5 correct A/B waves -> M.O.G.E.R.A. 12 mashes -> win!
+  // UI interactive flow: DP=0 still enters training -> 5 correct A/B waves -> M.O.G.E.R.A. 12 mashes -> win -> sel=-1!
   const host = makeHost(st);
+  host.setSel(2);
   UI.startTraining(host);
-  eq(host.view, 'train', 'startTraining opens train view');
+  eq(host.view, 'train', 'startTraining opens train view even when DP is 0');
   const tr = UI._state().train;
   eq(tr.phase, 'p1_intro', 'starts at Phase 1 intro');
   tr.phase = 'p1_wave';
@@ -101,28 +106,36 @@ console.log('1) Two-Phase Training (Anti-G Weapons Phase 1 + M.O.G.E.R.A. Phase 
   eq(tr.phase, 'p2_intro', 'clearing 5/5 Anti-G waves advances to Phase 2 M.O.G.E.R.A.');
   tr.phase = 'p2_mash';
   const gBeforeP2 = st.dmgz.gCells;
+  const wtBeforeP2 = st.weight;
   for (let k = 0; k < 12; k++) UI.pressA(host);
   eq(tr.phase, 'p2_fire', '12 mashes (4 segments) completes M.O.G.E.R.A. charge and fires');
   ok(tr.p2Won, 'full 4 segments marked as Phase 2 win');
-  eq(st.dmgz.gCells, gBeforeP2 + 4, 'UI Phase 2 win credited +4 G-Cells');
-  eq(st.strength, 4, 'UI Phase 2 win credited +1 Strength');
+  eq([st.dmgz.gCells, st.strength, st.weight, st.dp], [gBeforeP2 + 4, 4, wtBeforeP2 - 1, 0],
+    'UI Phase 2 win credited -1g weight, +1 Strength, +4 G-Cells, 0 DP cost');
+  tr.phase = 'p2_result';
+  tr.phaseAt -= (UI.TRAIN_P2_RESULT_MS + 50);
+  UI.tickMinigame(host);
+  eq([host.view, host.getSel()], ['play', -1], 'p2_result completion returns to play and clears icon selection');
 
-  // C cancel during Phase 1 or Phase 2 mash returns to play with zero stat changes
+  // C cancel during Phase 1 or Phase 2 mash returns to play, clears sel=-1, with zero stat changes
   const stCancel = E.defaultState('dmgz_egg_black');
   E.enterForm(stCancel, 'dmgz_botamon', false);
-  stCancel.strength = 1; stCancel.weight = 10; E.addGCells(stCancel, 10);
+  stCancel.strength = 1; stCancel.weight = 10; stCancel.dp = 0; E.addGCells(stCancel, 10);
   const hCancel = makeHost(stCancel);
+  hCancel.setSel(2);
   UI.startTraining(hCancel);
   UI._state().train.phase = 'p1_wave';
   UI.pressC(hCancel);
-  eq(hCancel.view, 'play', 'C cancels Phase 1 back to play');
-  eq([stCancel.strength, stCancel.dmgz.gCells, stCancel.weight], [1, 10, 10], 'C cancel awards no stat changes');
+  eq([hCancel.view, hCancel.getSel()], ['play', -1], 'C cancels Phase 1 back to play and clears icon selection');
+  eq([stCancel.strength, stCancel.dmgz.gCells, stCancel.weight, stCancel.dp], [1, 10, 10, 0],
+    'C cancel awards no stat changes');
 
   // Phase 2 mash window is 4000ms (manual p.13 約4秒間): at 3600ms still mashing, at 4000ms resolves
+  hCancel.setSel(2);
   UI.startTraining(hCancel);
   const tr4 = UI._state().train;
   tr4.phase = 'p2_mash';
-  tr4.mash = 6; // 2 segments (< 4 -> Phase 2 lose: +1 Str, +2 G)
+  tr4.mash = 6; // 2 segments (< 4 -> Phase 2 lose: -1g weight, +1 Str, +2 G)
   tr4.phaseAt -= 3600;
   UI.tickMinigame(hCancel);
   eq(tr4.phase, 'p2_mash', 'Phase 2 mash stays open past 3500ms (4000ms window)');
@@ -130,7 +143,12 @@ console.log('1) Two-Phase Training (Anti-G Weapons Phase 1 + M.O.G.E.R.A. Phase 
   UI.tickMinigame(hCancel);
   eq(tr4.phase, 'p2_fire', 'Phase 2 mash finishes at 4000ms');
   eq(tr4.p2Won, false, '2 segments is Phase 2 lose');
-  eq([stCancel.strength, stCancel.dmgz.gCells], [2, 12], 'Phase 2 lose grants +1 Str and +2 G-Cells');
+  eq([stCancel.strength, stCancel.dmgz.gCells, stCancel.weight, stCancel.dp], [2, 12, 9, 0],
+    'Phase 2 lose grants -1g weight, +1 Str, +2 G-Cells and 0 DP cost');
+  tr4.phase = 'p2_result';
+  tr4.phaseAt -= (UI.TRAIN_P2_RESULT_MS + 50);
+  UI.tickMinigame(hCancel);
+  eq([hCancel.view, hCancel.getSel()], ['play', -1], 'Phase 2 lose p2_result clears icon selection');
 }
 
 console.log('2) Quest Mode (10 Areas, hitRate attribute triangle, G-Cells +6/-4, Area 1/4/7/F unlocks)');

@@ -47,6 +47,22 @@ UI.resetUi();
 UI.startTraining(h);
 const tr = UI._state().train;
 
+// v359: Phase 1 Anti-G weapon stays at fixed left col (x=2), never drifts rightward
+tr.phase = 'p1_wave'; tr.wave = 0; tr.waves[0] = 0; // high
+for (const sampleEl of [50, 900, 1750]) {
+  tr.phaseAt = performance.now() - sampleEl;
+  mons.length = 0; UI.draw(h);
+  const wDraw = mons.find(m => m.id === 'dmgz_antig_high');
+  ok(wDraw && wDraw.x === UI.TRAIN_P1_WEAPON_X * 4 && wDraw.y === 4,
+    'Phase 1 high Anti-G stays fixed at left (2,1) at ' + sampleEl + 'ms (got ' + JSON.stringify(wDraw) + ')');
+}
+tr.waves[0] = 1; // low
+tr.phaseAt = performance.now() - 1500;
+mons.length = 0; UI.draw(h);
+const wLow = mons.find(m => m.id === 'dmgz_antig_low');
+ok(wLow && wLow.x === UI.TRAIN_P1_WEAPON_X * 4 && wLow.y === 32,
+  'Phase 1 low Anti-G stays fixed at left (2,8) at 1500ms');
+
 // Phase 1 hit: projectile during the first 280 ms
 tr.phase = 'p1_hit'; tr.shotHeight = 0; tr.wave = 0;
 tr.phaseAt = performance.now() - 120;
@@ -71,43 +87,144 @@ tr.phaseAt = performance.now() - 1300;
 UI.tickMinigame(h);
 ok(tr.phase !== 'p1_hit', 'Phase 1 hit ends after flight + 1000ms explosion');
 
-// Phase 2 win: projectiles, then full-screen burst frames
-tr.phase = 'p2_fire'; tr.p2Won = true;
-tr.phaseAt = performance.now() - 450;
-shots.length = 0; UI.draw(h);
-ok(shots.length >= 2, 'Phase 2 win fires two projectiles from the monster (got ' + shots.length + ')');
-tr.phaseAt = performance.now() - 1000;
-shots.length = 0; UI.draw(h);
-ok(shots.length >= 1, 'Phase 2 win projectiles reach M.O.G.E.R.A. (got ' + shots.length + ')');
+// v359: Phase 2 intro (~1400-1500ms), full 4-bar '!' stays visible until Cut 1, and two-cut + 750ms burst pacing
+tr.phase = 'p2_intro';
 tr.phaseAt = performance.now() - 1200;
+UI.tickMinigame(h);
+ok(tr.phase === 'p2_intro', 'Phase 2 intro still showing M.O.G.E.R.A. at 1200ms');
+tr.phaseAt = performance.now() - (UI.TRAIN_P2_INTRO_MS + 50);
+UI.tickMinigame(h);
+ok(tr.phase === 'p2_ready', 'Phase 2 intro advances to p2_ready after TRAIN_P2_INTRO_MS (' + UI.TRAIN_P2_INTRO_MS + 'ms)');
+
+// p2_mash keeps red '!' visible even when segs === 4 (mash === 12)
+tr.phase = 'p2_mash'; tr.mash = 12;
+h.ops.length = 0; UI.draw(h);
+ok(h.ops.some(o => o.color === '#e82020'), 'Phase 2 mash keeps red "!" visible at full 4 bars');
+ok(h.ops.some(o => o.color === '#1a1c16'), 'Phase 2 mash draws 4 black charge bars');
+
+// Phase 2 win: full-bar hold with '!' -> Cut 1 (900ms) -> Cut 2 (800ms) -> full-screen burst (125ms x 6 = 750ms)
+tr.phase = 'p2_fire'; tr.p2Won = true;
+const p2Hold = UI.TRAIN_P2_FULL_HOLD_MS;
+const p2Cut1End = p2Hold + UI.TRAIN_P2_CUT1_MS;
+const p2Cut2End = p2Cut1End + UI.TRAIN_P2_CUT2_MS;
+// During full-bar hold: red '!' still visible
+tr.phaseAt = performance.now() - Math.floor(p2Hold / 2);
+h.ops.length = 0; shots.length = 0; UI.draw(h);
+ok(h.ops.some(o => o.color === '#e82020') && shots.length === 0, 'Phase 2 win full-bar hold keeps red "!" before Cut 1');
+// Cut 1: monster on right fires 2 shots, red '!' gone
+tr.phaseAt = performance.now() - (p2Hold + Math.floor(UI.TRAIN_P2_CUT1_MS / 2));
+h.ops.length = 0; shots.length = 0; mons.length = 0; UI.draw(h);
+ok(shots.length >= 2 && !h.ops.some(o => o.color === '#e82020'),
+  'Phase 2 win Cut 1 fires two projectiles from monster without "!" (got ' + shots.length + ')');
+ok(mons.some(m => m.id === st.mon && m.x === 64), 'Phase 2 win Cut 1 draws monster on right (col 16)');
+// Cut 2: M.O.G.E.R.A. on left as 2 shots fly in (stays in Cut 2 for ~800ms, not burst yet)
+tr.phaseAt = performance.now() - (p2Cut1End + Math.floor(UI.TRAIN_P2_CUT2_MS * 0.6));
+h.ops.length = 0; shots.length = 0; mons.length = 0; UI.draw(h);
+ok(shots.length >= 2 && mons.some(m => m.id === 'dmgz_mogera' && m.x === 8),
+  'Phase 2 win Cut 2 draws M.O.G.E.R.A. on left with incoming double shots');
+ok(!h.ops.some(o => o.color === '#ffd700'), 'Phase 2 win Cut 2 does not cut to burst early');
+// Impact burst: 125ms x 6 = 750ms alternating Frame A / Frame B
+tr.phaseAt = performance.now() - (p2Cut2End + 50);
 h.ops.length = 0; UI.draw(h);
 ok(h.ops.some(o => o.color === '#ffd700'), 'Phase 2 win shows full-screen burst frame A');
-tr.phaseAt = performance.now() - 1330;
+tr.phaseAt = performance.now() - (p2Cut2End + 180);
 h.ops.length = 0; UI.draw(h);
 ok(h.ops.some(o => o.color === '#f7f7ff'), 'Phase 2 win shows full-screen burst frame B');
+tr.phaseAt = performance.now() - (p2Cut2End + UI.TRAIN_P2_BURST_MS - 50);
+UI.tickMinigame(h);
+ok(tr.phase === 'p2_fire', 'Phase 2 win burst stays active through 750ms');
+tr.phaseAt = performance.now() - (p2Cut2End + UI.TRAIN_P2_BURST_MS + 50);
+UI.tickMinigame(h);
+ok(tr.phase === 'p2_result', 'Phase 2 win advances to p2_result after hold + Cut 1 + Cut 2 + 750ms burst');
 
-// v358: Phase 1 failure (p1_fail) plays a single unified gloom segment and returns to play without duplicate poseFx
-tr.phase = 'p1_fail';
+// Phase 2 partial (<4 bars): Cut 1 (single shot) -> Cut 2 (single shot) -> p2_result (no burst)
+tr.phase = 'p2_fire'; tr.p2Won = false;
+tr.phaseAt = performance.now() - Math.floor(UI.TRAIN_P2_CUT1_MS / 2);
+shots.length = 0; UI.draw(h);
+ok(shots.length === 1, 'Phase 2 partial Cut 1 fires single projectile (got ' + shots.length + ')');
+tr.phaseAt = performance.now() - (UI.TRAIN_P2_CUT1_MS + Math.floor(UI.TRAIN_P2_CUT2_MS / 2));
+shots.length = 0; mons.length = 0; UI.draw(h);
+ok(shots.length === 1 && mons.some(m => m.id === 'dmgz_mogera'),
+  'Phase 2 partial Cut 2 draws M.O.G.E.R.A. with single incoming projectile');
+tr.phaseAt = performance.now() - (UI.TRAIN_P2_CUT1_MS + UI.TRAIN_P2_CUT2_MS + 50);
+UI.tickMinigame(h);
+ok(tr.phase === 'p2_result', 'Phase 2 partial advances to p2_result after Cut 1 + Cut 2 without burst');
+
+// v358/v359: Phase 1 wrong-lane failure (timedOut=false): 600ms missed shot -> 2000ms gloom -> play (sel=-1, no duplicate pose)
+h.setSel(2);
+tr.phase = 'p1_fail'; tr.timedOut = false; tr.shotHeight = 0; tr.waves[tr.wave] = 1;
+tr.phaseAt = performance.now() - 150;
+shots.length = 0; UI.draw(h);
+ok(shots.length === 1, 'p1_fail wrong-lane press draws missed shot during first 600ms');
 tr.phaseAt = performance.now() - 900;
 h.ops.length = 0; UI.draw(h);
 ok(h.ops.some(o => o.color === '#2040a8' || o.color === '#182870'), 'p1_fail draws blue GLOOM_ICON during single gloom segment');
 tr.phaseAt = performance.now() - 2000;
 UI.tickMinigame(h);
-ok(tr.on && tr.phase === 'p1_fail', 'p1_fail stays active through unified gloom duration');
+ok(tr.on && tr.phase === 'p1_fail', 'p1_fail wrong-lane stays active through unified gloom duration');
 tr.phaseAt = performance.now() - (UI.TRAIN_P1_FAIL_MS + 50);
 UI.tickMinigame(h);
-ok(!tr.on && h.view === 'play', 'p1_fail exits directly to play after TRAIN_P1_FAIL_MS');
+ok(!tr.on && h.view === 'play' && h.getSel() === -1, 'p1_fail exits directly to play after TRAIN_P1_FAIL_MS and clears sel');
 ok(!UI._state().poseFx.name || UI._state().poseFx.until <= performance.now(),
   'p1_fail does NOT replay a duplicate gloom pose on play');
 
-// v358: Phase 2 big win triggers 3000ms (6 beats) single top-right (24, 0) sun happy pose
+// v359: Phase 1 timeout failure skips missed shot (no stray bullet from previous wave!) and goes straight to 2000ms gloom
+st.weight = 25; st.dmgz.gCells = 20; st.dp = 0;
+const encBeforeTo = st.dmgz.encIdx;
+h.setSel(2);
+UI.startTraining(h);
+const trTo = UI._state().train;
+trTo.phase = 'p1_wave'; trTo.wave = 1; trTo.waves[1] = 0; trTo.shotHeight = 0; // stale shotHeight matching wave 1 target!
+trTo.phaseAt = performance.now() - 1850;
+UI.tickMinigame(h);
+ok(trTo.phase === 'p1_fail' && trTo.timedOut === true, 'Phase 1 timeout enters p1_fail with timedOut=true');
+ok(st.weight === 24 && st.dmgz.gCells === 18 && st.dmgz.encIdx === (encBeforeTo + 1) % 16 && st.dp === 0,
+  'Phase 1 timeout applies -1g weight, -2 G-Cells, advances encIdx, and does not touch DP');
+trTo.phaseAt = performance.now() - 150;
+shots.length = 0; h.ops.length = 0; mons.length = 0; UI.draw(h);
+ok(shots.length === 0, 'Phase 1 timeout skips missed-shot segment and fires ZERO bullets (got ' + shots.length + ')');
+ok(mons.some(m => m.frame === 'hurt' && m.x === 32) && h.ops.some(o => o.color === '#2040a8' || o.color === '#182870'),
+  'Phase 1 timeout immediately renders hurt + blue GLOOM_ICON');
+trTo.phaseAt = performance.now() - (UI.TRAIN_P1_GLOOM_MS - 100);
+UI.tickMinigame(h);
+ok(trTo.on && trTo.phase === 'p1_fail', 'Phase 1 timeout stays in gloom until TRAIN_P1_GLOOM_MS');
+trTo.phaseAt = performance.now() - (UI.TRAIN_P1_GLOOM_MS + 50);
+UI.tickMinigame(h);
+ok(!trTo.on && h.view === 'play' && h.getSel() === -1,
+  'Phase 1 timeout exits directly to play after TRAIN_P1_GLOOM_MS (2000ms) and clears sel');
+
+// v358/v359: Phase 2 big win clears sel=-1 and triggers 3000ms (6 beats) single top-right (24, 0) sun happy pose
+h.setSel(2);
 UI.startTraining(h);
 const trW = UI._state().train;
 trW.phase = 'p2_result'; trW.p2Won = true;
-trW.phaseAt = performance.now() - 1500;
+trW.phaseAt = performance.now() - (UI.TRAIN_P2_RESULT_MS - 100);
 UI.tickMinigame(h);
-ok(h.view === 'play' && UI._state().poseFx.name === 'happy' && UI._state().poseFx.badge === 'sun',
-  'p2_result win starts everyday happy sun pose');
+ok(trW.on && trW.phase === 'p2_result', 'p2_result stays on wreckage until TRAIN_P2_RESULT_MS');
+trW.phaseAt = performance.now() - (UI.TRAIN_P2_RESULT_MS + 50);
+UI.tickMinigame(h);
+ok(h.view === 'play' && h.getSel() === -1 && UI._state().poseFx.name === 'happy' && UI._state().poseFx.badge === 'sun',
+  'p2_result win clears sel=-1 and starts everyday happy sun pose');
+
+// v359: Phase 2 partial finish and C cancel also clear sel=-1
+h.setSel(2);
+UI.startTraining(h);
+const trL = UI._state().train;
+trL.phase = 'p2_result'; trL.p2Won = false;
+trL.phaseAt = performance.now() - (UI.TRAIN_P2_RESULT_MS + 50);
+UI.tickMinigame(h);
+ok(h.view === 'play' && h.getSel() === -1, 'p2_result partial clears sel=-1 on return to play');
+h.setSel(2);
+UI.startTraining(h);
+UI._state().train.phase = 'p1_wave';
+UI.pressC(h);
+ok(h.view === 'play' && h.getSel() === -1, 'pressing C to cancel training clears sel=-1');
+// Restore happy sun pose assertions below
+UI.startTraining(h);
+const trSun = UI._state().train;
+trSun.phase = 'p2_result'; trSun.p2Won = true;
+trSun.phaseAt = performance.now() - (UI.TRAIN_P2_RESULT_MS + 50);
+UI.tickMinigame(h);
 const happyDur = UI._state().poseFx.until - UI._state().poseFx.startedAt;
 ok(Math.abs(happyDur - 3000) <= 20, 'everyday happy pose lasts 3000ms (6 beats, got ' + happyDur + ')');
 // Beat 0: idle0, no sun; Beat 1: happy + single sun in top-right (24,0) only

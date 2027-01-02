@@ -543,7 +543,18 @@
   var SKULL_LOSE_COLOR = '#c8e4ff'; // Light blue/white defeat corner skull (DMC link XVxYI_acd4U)
   var POSE_HAPPY_MS = 3000;         // Everyday single-sun happy: 6 beats x 500ms (iB6qfXZjFYc 02:44-02:46.25)
   var POSE_REFUSE_MS = 4000;        // Refuse head-shake: 8 beats x 500ms (DyiMr7WvLzc 05:00.75-05:04.75)
-  var TRAIN_P1_FAIL_MS = 2600;      // 600ms missed shot + 2000ms single gloom segment (no duplicate pose)
+  var TRAIN_P1_WEAPON_X = 2;        // Phase 1 Anti-G weapon fixed left col (iB6qfXZjFYc 02:23.5-02:31.5)
+  var TRAIN_P1_MISS_SHOT_MS = 600;  // Wrong-lane missed projectile before gloom
+  var TRAIN_P1_GLOOM_MS = 2000;     // Hurt + blue gloom mark duration (timeout skips missed shot)
+  var TRAIN_P1_FAIL_MS = TRAIN_P1_MISS_SHOT_MS + TRAIN_P1_GLOOM_MS; // 2600ms total on wrong-lane press
+  var TRAIN_P2_INTRO_MS = 1500;     // M.O.G.E.R.A. solo intro (~1400-1500ms, 3 beats at 2Hz)
+  var TRAIN_P2_READY_MS = 650;      // Red '!' cue before mash window
+  var TRAIN_P2_MASH_MS = 4000;      // 4-second mash window (Bandai manual p.13)
+  var TRAIN_P2_FULL_HOLD_MS = 250;  // Brief full 4-bar hold with red '!' before Cut 1
+  var TRAIN_P2_CUT1_MS = 900;       // Cut 1: monster on right firing leftward (~800-1000ms)
+  var TRAIN_P2_CUT2_MS = 800;       // Cut 2: M.O.G.E.R.A. on left as shot(s) fly in (~750-900ms)
+  var TRAIN_P2_BURST_MS = 750;      // Full-screen 2-frame inverse hit burst: 125ms x 6 (02:42.0-02:42.625)
+  var TRAIN_P2_RESULT_MS = 1150;    // Collapsed M.O.G.E.R.A. wreckage (~1000-1250ms, 02:42.75-02:43.75)
   var ANGRY_ICON = [
     '010010',
     '110011',
@@ -638,6 +649,7 @@
     wave: 0,
     waves: [],       // array of 5 targets: 0 (high) or 1 (low)
     shotHeight: 0,
+    timedOut: false,
     mash: 0,
     p2Won: false,
     gDelta: 0
@@ -1556,11 +1568,18 @@
       wave: 0,
       waves: waves,
       shotHeight: 0,
+      timedOut: false,
       mash: 0,
       p2Won: false,
       gDelta: 0
     };
     host.setView('train');
+  }
+
+  function p2FireDuration(won) {
+    return won
+      ? (TRAIN_P2_FULL_HOLD_MS + TRAIN_P2_CUT1_MS + TRAIN_P2_CUT2_MS + TRAIN_P2_BURST_MS)
+      : (TRAIN_P2_CUT1_MS + TRAIN_P2_CUT2_MS);
   }
 
   function tickTraining(host) {
@@ -1574,6 +1593,7 @@
     } else if (train.phase === 'p1_wave' && el >= 1800) {
       var rFail = Eng.applyTrainPhase1Fail(host.state);
       train.gDelta = rFail.gDelta || -2;
+      train.timedOut = true;
       train.phase = 'p1_fail';
       train.phaseAt = nowMs();
       host.persist();
@@ -1586,19 +1606,19 @@
         train.phase = 'p1_wave';
         train.phaseAt = nowMs();
       }
-    } else if (train.phase === 'p1_fail' && el >= TRAIN_P1_FAIL_MS) {
+    } else if (train.phase === 'p1_fail' && el >= (train.timedOut ? TRAIN_P1_GLOOM_MS : TRAIN_P1_FAIL_MS)) {
       // Single unified gloom sequence inside p1_fail; return directly to play without replaying a second gloom pose
       train.on = false;
       host.setView('play');
       if (host.setSel) host.setSel(-1);
-    } else if (train.phase === 'p2_intro' && el >= 1000) {
+    } else if (train.phase === 'p2_intro' && el >= TRAIN_P2_INTRO_MS) {
       train.phase = 'p2_ready';
       train.phaseAt = nowMs();
-    } else if (train.phase === 'p2_ready' && el >= 650) {
+    } else if (train.phase === 'p2_ready' && el >= TRAIN_P2_READY_MS) {
       train.phase = 'p2_mash';
       train.phaseAt = nowMs();
       train.mash = 0;
-    } else if (train.phase === 'p2_mash' && el >= 4000) {
+    } else if (train.phase === 'p2_mash' && el >= TRAIN_P2_MASH_MS) {
       var segs = Math.min(4, Math.floor(train.mash / 3));
       train.p2Won = segs >= 4;
       var r2 = Eng.applyTrainPhase2(host.state, train.p2Won);
@@ -1606,12 +1626,13 @@
       train.phase = 'p2_fire';
       train.phaseAt = nowMs();
       host.persist();
-    } else if (train.phase === 'p2_fire' && el >= (train.p2Won ? 1900 : 1450)) {
+    } else if (train.phase === 'p2_fire' && el >= p2FireDuration(train.p2Won)) {
       train.phase = 'p2_result';
       train.phaseAt = nowMs();
-    } else if (train.phase === 'p2_result' && el >= 1400) {
+    } else if (train.phase === 'p2_result' && el >= TRAIN_P2_RESULT_MS) {
       train.on = false;
       host.setView('play');
+      if (host.setSel) host.setSel(-1);
       if (train.p2Won) setPose('happy', POSE_HAPPY_MS, 'sun');
     }
   }
@@ -1623,6 +1644,7 @@
       if (train.phase !== 'p2_fire' && train.phase !== 'p2_result' && train.phase !== 'p1_fail') {
         train.on = false;
         host.setView('play');
+        if (host.setSel) host.setSel(-1);
         return true;
       }
       return true;
@@ -1630,6 +1652,7 @@
     if (train.phase === 'p1_wave' && (btn === 'A' || btn === 'B')) {
       var chosen = (btn === 'A') ? 0 : 1; // A = High, B = Low
       train.shotHeight = chosen;
+      train.timedOut = false;
       var target = train.waves[train.wave];
       if (chosen === target) {
         beep(host, 1500, 45);
@@ -1639,6 +1662,7 @@
         beep(host, 360, 120);
         var rFail = Eng.applyTrainPhase1Fail(host.state);
         train.gDelta = rFail.gDelta || -2;
+        train.timedOut = false;
         train.phase = 'p1_fail';
         train.phaseAt = nowMs();
         host.persist();
@@ -1678,12 +1702,12 @@
       return;
     }
     if (train.phase === 'p1_wave') {
-      // Real hardware: Anti-G weapon on left, monster on far right, zero progress dots
+      // Real hardware (iB6qfXZjFYc 02:23.5-02:31.5, 03:43.5): Anti-G weapon stays at fixed left col x=2
+      // (high y=1, low y=8), monster on far right, zero progress dots
       var target = train.waves[train.wave];
-      var wx = Math.min(10, Math.floor((el / 1800) * 10));
       var wy = target === 0 ? 1 : 8;
       var wId = target === 0 ? 'dmgz_antig_high' : 'dmgz_antig_low';
-      drawMon(host, wId, wx, wy, 'idle0', false);
+      drawMon(host, wId, TRAIN_P1_WEAPON_X, wy, beat ? 'idle1' : 'idle0', false);
       drawMon(host, s.mon, 22, 0, 'idle1', false);
       return;
     }
@@ -1704,16 +1728,19 @@
       return;
     }
     if (train.phase === 'p1_fail') {
-      // Real hardware (manual p.13): missed shot across wrong lane -> hurt monster + blue gloom mark
-      if (el < 600) {
+      // Real hardware (manual p.13):
+      // - Wrong lane press (timedOut === false): 600ms missed shot across wrong lane -> 2000ms hurt + blue gloom mark
+      // - Timeout (timedOut === true): skip missed shot (no stray shot from prior wave) -> directly 2000ms hurt + blue gloom mark
+      if (!train.timedOut && el < TRAIN_P1_MISS_SHOT_MS) {
         var tgtY = (train.waves[train.wave] || 0) === 0 ? 1 : 8;
         var missY = train.shotHeight === 0 ? 0 : 7;
         var tgtId = (train.waves[train.wave] || 0) === 0 ? 'dmgz_antig_high' : 'dmgz_antig_low';
-        drawMon(host, tgtId, 2, tgtY, 'idle0', false);
+        drawMon(host, tgtId, TRAIN_P1_WEAPON_X, tgtY, 'idle0', false);
         drawMon(host, s.mon, 22, 0, 'attack', false);
         drawShot(host, shot, Math.max(0, 15 - Math.floor((el / 550) * 15)), missY, false);
       } else {
-        var gBeat = Math.floor(Math.max(0, el - 600) / (host.ANIM_MS || 500));
+        var gElapsed = train.timedOut ? Math.max(0, el) : Math.max(0, el - TRAIN_P1_MISS_SHOT_MS);
+        var gBeat = Math.floor(gElapsed / (host.ANIM_MS || 500));
         drawMon(host, s.mon, 8, 0, 'hurt', false);
         drawBits(host, GLOOM_ICON, 24, 1, (gBeat % 2 === 1) ? '#2040a8' : '#182870');
       }
@@ -1731,11 +1758,12 @@
       return;
     }
     if (train.phase === 'p2_mash') {
-      // Real hardware (video 02:38 & manual p.13): red '!' stays on far left while 1..4 black
-      // stepped-trapezoid units stack to its right at x=10 (y=13,9,5,1), monster on right (x=18)
+      // Real hardware (video 02:38.0, 03:46.0 & manual p.13): red '!' stays visible on far left
+      // even at full 4 bars until cutting into the fire animation; 1..4 black stepped-trapezoid units
+      // stack to its right at x=10 (y=13,9,5,1), monster on right (x=18)
       var segs = Math.min(4, Math.floor(train.mash / 3));
       var rowsY = [13, 9, 5, 1];
-      if (segs < 4) drawBits(host, RED_BANG, 2, 1, '#e82020');
+      drawBits(host, RED_BANG, 2, 1, '#e82020');
       for (var sg = 0; sg < segs; sg++) {
         drawBits(host, CHARGE_UNIT, 10, rowsY[sg], INK);
       }
@@ -1743,22 +1771,26 @@
       return;
     }
     if (train.phase === 'p2_fire') {
-      // Real hardware two-cut fire sequence:
-      // 1) Brief 4-bar full flash on win (video 02:39, no '!')
-      // 2) Monster alone on right firing double shot (win) or single shot (lose) leftward (manual p.13)
-      // 3) Cut to M.O.G.E.R.A. alone on left facing right as shot(s) enter from right edge (video 02:41)
-      if (train.p2Won && el < 250) {
+      // Real hardware two-cut fire sequence (iB6qfXZjFYc 02:38.0-02:42.625, 03:46.0-03:49.0):
+      // 1) Brief 4-bar full hold on win (with red '!' still visible until Cut 1 begins)
+      // 2) Cut 1 (~900ms): monster alone on right firing double shot (win) or single shot (partial) leftward
+      // 3) Cut 2 (~800ms): M.O.G.E.R.A. alone on left facing right as shot(s) fly in from right edge
+      // 4) Win impact (750ms = 125ms x 6): full-screen 2-frame inverse hit burst
+      var holdMs = train.p2Won ? TRAIN_P2_FULL_HOLD_MS : 0;
+      var cut1End = holdMs + TRAIN_P2_CUT1_MS;
+      var cut2End = cut1End + TRAIN_P2_CUT2_MS;
+      if (train.p2Won && el < holdMs) {
         var fRows = [13, 9, 5, 1];
+        drawBits(host, RED_BANG, 2, 1, '#e82020');
         for (var fg = 0; fg < 4; fg++) {
           drawBits(host, CHARGE_UNIT, 10, fRows[fg], INK);
         }
         drawMon(host, s.mon, 18, 0, 'attack', false);
         return;
       }
-      var cutSplit = train.p2Won ? 800 : 550;
-      if (el < cutSplit) {
-        var t1 = train.p2Won ? (el - 250) / 550 : el / 550;
-        var sx1 = Math.max(0, 12 - Math.floor(t1 * 14));
+      if (el < cut1End) {
+        var t1 = Math.min(1, Math.max(0, el - holdMs) / TRAIN_P2_CUT1_MS);
+        var sx1 = Math.round(12 - t1 * 20);
         drawMon(host, s.mon, 16, 0, 'attack', false);
         if (train.p2Won) {
           drawShot(host, shot, sx1, 0, false);
@@ -1766,31 +1798,31 @@
         } else {
           drawShot(host, shot, sx1, 4, false);
         }
-      } else {
-        var t2 = (el - cutSplit) / (1450 - cutSplit);
-        var sx2 = Math.max(6, 28 - Math.floor(t2 * 22));
-        var impact = train.p2Won && el >= 1150;
-        if (impact) {
-          // iB6qfXZjFYc 02:42.000-02:42.625: full-screen 2-frame inverse burst (125ms x 6 = 750ms)
-          drawFullHitBurst(host, Math.floor((el - 1150) / 125));
+      } else if (el < cut2End) {
+        var t2 = Math.min(1, Math.max(0, el - cut1End) / TRAIN_P2_CUT2_MS);
+        var sx2 = Math.max(6, Math.round(28 - t2 * 22));
+        drawMon(host, 'dmgz_mogera', 2, 0, 'idle0', false);
+        if (train.p2Won) {
+          drawShot(host, shot, sx2, 0, false);
+          drawShot(host, shot, sx2, 8, false);
         } else {
-          drawMon(host, 'dmgz_mogera', 2, 0, 'idle0', false);
-          if (train.p2Won) {
-            drawShot(host, shot, sx2, 0, false);
-            drawShot(host, shot, sx2, 8, false);
-          } else {
-            drawShot(host, shot, sx2, 4, false);
-          }
+          drawShot(host, shot, sx2, 4, false);
         }
+      } else if (train.p2Won) {
+        // iB6qfXZjFYc 02:42.000-02:42.625: full-screen 2-frame inverse burst (125ms x 6 = 750ms)
+        drawFullHitBurst(host, Math.floor((el - cut2End) / 125));
+      } else {
+        drawMon(host, 'dmgz_mogera', 2, 0, 'idle0', false);
       }
       return;
     }
     if (train.phase === 'p2_result') {
       if (train.p2Won) {
-        // Real hardware (video 02:42 & manual p.13): collapsed/split M.O.G.E.R.A. on ground
+        // Real hardware (video 02:42.75-02:43.75 & manual p.13): collapsed/split M.O.G.E.R.A. on ground
         drawPalSprite(host, MOGERA_DEFEATED, MOGERA_DEFEATED_PAL, 2, 4);
       } else {
-        // Real hardware (nhoko): M.O.G.E.R.A. stands intact, no counterattack
+        // Partial Phase 2 ending (<4 bars) not captured in reference videos yet (pending real-device
+        // verification); keep safe intact M.O.G.E.R.A. without counterattack or extra reaction pose.
         drawMon(host, 'dmgz_mogera', 2, 0, beat ? 'idle1' : 'idle0', false);
       }
     }
@@ -2777,6 +2809,7 @@
     poseFx = { name: null, until: 0, startedAt: 0, badge: null };
     train.on = false;
     train.phase = 'idle';
+    train.timedOut = false;
     battle.on = false;
     battle.phase = 'idle';
     lastEncounterPlayed = 0;
@@ -2825,7 +2858,18 @@
     SKULL_LOSE_COLOR: SKULL_LOSE_COLOR,
     POSE_HAPPY_MS: POSE_HAPPY_MS,
     POSE_REFUSE_MS: POSE_REFUSE_MS,
+    TRAIN_P1_WEAPON_X: TRAIN_P1_WEAPON_X,
+    TRAIN_P1_MISS_SHOT_MS: TRAIN_P1_MISS_SHOT_MS,
+    TRAIN_P1_GLOOM_MS: TRAIN_P1_GLOOM_MS,
     TRAIN_P1_FAIL_MS: TRAIN_P1_FAIL_MS,
+    TRAIN_P2_INTRO_MS: TRAIN_P2_INTRO_MS,
+    TRAIN_P2_READY_MS: TRAIN_P2_READY_MS,
+    TRAIN_P2_MASH_MS: TRAIN_P2_MASH_MS,
+    TRAIN_P2_FULL_HOLD_MS: TRAIN_P2_FULL_HOLD_MS,
+    TRAIN_P2_CUT1_MS: TRAIN_P2_CUT1_MS,
+    TRAIN_P2_CUT2_MS: TRAIN_P2_CUT2_MS,
+    TRAIN_P2_BURST_MS: TRAIN_P2_BURST_MS,
+    TRAIN_P2_RESULT_MS: TRAIN_P2_RESULT_MS,
     LINK_OPPONENTS: LINK_OPPONENTS,
     BATTLE_WARN_MS: BATTLE_WARN_MS,
     BATTLE_CUTIN_MS: BATTLE_CUTIN_MS,

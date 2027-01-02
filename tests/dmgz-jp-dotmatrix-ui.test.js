@@ -434,6 +434,7 @@ console.log('5) Live runtime render audit across every screen & navigation flow'
     }
     if (ph === 'p2_mash') {
       ok(ops.some((o) => o[0] === 'rect' && o[5] === '#1a1c16'), 'train p2_mash renders black stacked charge gauge');
+      ok(ops.some((o) => o[0] === 'rect' && o[5] === '#e82020'), 'train p2_mash keeps red "!" visible even at full 4 bars');
       tr.mash = 6;
       const midOps = renderAndCheck(host, 'train p2_mash mid', false);
       ok(midOps.some((o) => o[0] === 'rect' && o[5] === '#e82020'), 'train p2_mash keeps red "!" visible while charging (<4 bars)');
