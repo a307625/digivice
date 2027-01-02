@@ -233,7 +233,7 @@ console.log('4) Empty flush (0 poop) and sleeping flush (no happy pose, no sleep
     drawSnap(hS);
     ok(!UI._state().flushFx.on && hS.getSel() === -1 && !UI._state().poseFx.name,
       'sleeping flush ends at 1200ms without happy pose and clears sel=-1');
-    ok(hS.ops.some(o => o.w === 128 && o.h === 64 && o.color === '#000000') && hS.ops.some(o => o.color === '#d8ecff'),
+    ok(hS.ops.some(o => o.w === 128 && o.h === 64 && o.color === '#000000') && hS.ops.some(o => o.color === UI.SLEEP_Z_DARK_COLOR),
       'after sleeping lights-off flush ends, dark sleeping screen with Zz resumes cleanly');
   } finally {
     performance.now = realNow;

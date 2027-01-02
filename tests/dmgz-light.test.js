@@ -139,8 +139,68 @@ for (const w of ['デンキ', 'コールド', 'イレカエ']) ok(UI.dotTextWidt
 adv(h, 60);
 ok(h.state.sleeping, 'falls asleep at its own bedtime (23:00)');
 ok(!E.isCallLit(h.state), 'pre-emptively turning lights off prevents sleep call');
-ok(dark(h), 'sleeping with lights off is dark');
-ok(h.ops.some(o => o.color === '#d8ecff'), 'sleeping dark screen shows Z');
+ok(dark(h), 'sleeping dark screen is dark');
+ok(h.ops.some(o => o.color === UI.SLEEP_Z_DARK_COLOR), 'sleeping dark screen draws official DMC 537/538 Z (#3155adff)');
+
+// v366: Official DMC 8x8 sleep Z (535-538) verbatim match, 2Hz alternation (lit & dark), and blitItem read-only path
+{
+  const uiSrc = fs.readFileSync(path.join(ROOT, 'js/ui.js'), 'utf8');
+  function extractIdle0(key) {
+    const m = uiSrc.match(new RegExp(key + ':\\s*\\{[^}]*idle0:\\s*(\\[[\\s\\S]*?\\])'));
+    return m ? eval(m[1]) : null; // eslint-disable-line no-eval
+  }
+  eq(UI.SLEEP_Z_A, extractIdle0('sleepZ97_a'), 'SLEEP_Z_A matches official sleepZ97_a (dmc-color-535) verbatim');
+  eq(UI.SLEEP_Z_B, extractIdle0('sleepZ97_b'), 'SLEEP_Z_B matches official sleepZ97_b (dmc-color-536) verbatim');
+  eq(UI.SLEEP_Z_A, extractIdle0('sleepZ97_dark_a'), 'SLEEP_Z_A matches official sleepZ97_dark_a (dmc-color-537) verbatim');
+  eq(UI.SLEEP_Z_B, extractIdle0('sleepZ97_dark_b'), 'SLEEP_Z_B matches official sleepZ97_dark_b (dmc-color-538) verbatim');
+
+  // Dark lights-off sleep: 2Hz alternation at (20, 4+beat) in #3155adff
+  let zt = 0;
+  const origTick = h.animTick;
+  h.animTick = () => zt;
+  zt = 0;
+  render(h);
+  const darkB0 = h.ops.filter(o => o.color === '#3155adff').map(o => o.x + ',' + o.y).sort().join('|');
+  zt = 1;
+  render(h);
+  const darkB1 = h.ops.filter(o => o.color === '#3155adff').map(o => o.x + ',' + o.y).sort().join('|');
+  ok(darkB0.length > 0 && darkB1.length > 0 && darkB0 !== darkB1,
+    'lights-off sleeping Z alternates between sleepZ97_dark_b (beat 0) and sleepZ97_dark_a (beat 1) at 2Hz');
+
+  // Browser ITEMS read-only blitItem path (when sleepZ97_* are registered in ITEMS)
+  const blits = [];
+  const origBlitItem = h.blitItem;
+  const origItems = h.items;
+  h.items = () => ({ ITEMS: { sleepZ97_a: {}, sleepZ97_b: {}, sleepZ97_dark_a: {}, sleepZ97_dark_b: {} } });
+  h.blitItem = (name, x, y) => blits.push([name, x, y]);
+  zt = 0; render(h);
+  zt = 1; render(h);
+  eq(blits, [['sleepZ97_dark_b', 20 * 4, 4 * 4], ['sleepZ97_dark_a', 20 * 4, 5 * 4]],
+    'lights-off sleep prefers read-only host.blitItem(sleepZ97_dark_b/a) at (20, 4+beat)');
+
+  // Lit sleep (lights=true, sleeping=true): 2Hz alternation at (24, 0) in #081c5aff
+  blits.length = 0;
+  h.state.lights = true;
+  zt = 0; render(h);
+  zt = 1; render(h);
+  eq(blits, [['sleepZ97_b', 24 * 4, 0], ['sleepZ97_a', 24 * 4, 0]],
+    'lights-on sleep prefers read-only host.blitItem(sleepZ97_b/a) at (24, 0)');
+
+  // Fallback path when ITEMS lacks sleepZ97_* still draws official #081c5aff pixels at (24, 0)
+  h.items = origItems;
+  h.blitItem = origBlitItem;
+  zt = 0; render(h);
+  const litB0 = h.ops.filter(o => o.color === '#081c5aff').map(o => o.x + ',' + o.y).sort().join('|');
+  zt = 1; render(h);
+  const litB1 = h.ops.filter(o => o.color === '#081c5aff').map(o => o.x + ',' + o.y).sort().join('|');
+  ok(litB0.length > 0 && litB1.length > 0 && litB0 !== litB1,
+    'lights-on sleep fallback draws official #081c5aff 2Hz Z sprites');
+  ok(h.ops.filter(o => o.color === '#081c5aff').every(o => o.x >= 24 * 4 && o.y < 8 * 4),
+    'lights-on sleep Z sits cleanly at top-right (24, 0) without overlapping monster');
+
+  h.state.lights = false;
+  h.animTick = origTick;
+}
 
 // Turning lights on does not wake the monster.
 icon(h,'LIGHT'); UI.pressB(h);
@@ -303,7 +363,7 @@ ok(!h.state.dmgz.coldMode,'same cold submenu unfreezes monster');
     ok(hs.state.dmgz.coldMode && hs.state.sleeping && !hs.state.lights,
       'freezing sleeping/lights-off monster preserves sleeping and lights=false');
     ok(!dark(hs), 'coldMode takes priority over !lights dark screen');
-    ok(hs.ops.some(o => o.color === '#e6f3f7') && !hs.ops.some(o => o.color === '#d8ecff'),
+    ok(hs.ops.some(o => o.color === '#e6f3f7') && !hs.ops.some(o => o.color === UI.SLEEP_Z_DARK_COLOR),
       'coldMode while sleeping/lights-off renders FRIDGE_CLOSED with no Zz overlay');
 
     // Unfreezing while still sleeping + lights off plays fridge open, skips daytime happy pose, restores lights-off sleep screen
@@ -318,7 +378,7 @@ ok(!h.state.dmgz.coldMode,'same cold submenu unfreezes monster');
     UI.tickMinigame(hs);
     ok(!UI._state().unfreezeFx.on && !UI._state().poseFx.name,
       'unfreezing sleeping monster skips daytime happy pose');
-    ok(dark(hs) && hs.ops.some(o => o.color === '#d8ecff'),
+    ok(dark(hs) && hs.ops.some(o => o.color === UI.SLEEP_Z_DARK_COLOR),
       'after unfreeze finishes while sleeping with lights off, restores dark screen with Zz');
   } finally {
     performance.now = realNow;

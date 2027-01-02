@@ -634,19 +634,29 @@
     '1223221233313321',
     '1111111111111111'
   ];
-  var SLEEP_Z_BIG = [
-    '11111',
-    '00010',
-    '00100',
-    '01000',
-    '11111'
+  // Official DMC 8x8 sleep Z sprites copied verbatim from js/ui.js (dmc-color-535..538, read-only reuse)
+  var SLEEP_Z_A = [
+    '00000000',
+    '00000000',
+    '00001111',
+    '00000010',
+    '00000100',
+    '01101111',
+    '00100000',
+    '10000000'
   ];
-  var SLEEP_Z_SMALL = [
-    '1111',
-    '0010',
-    '0100',
-    '1111'
+  var SLEEP_Z_B = [
+    '00000000',
+    '00000000',
+    '01111100',
+    '00001000',
+    '00010000',
+    '00100000',
+    '01000000',
+    '11111000'
   ];
+  var SLEEP_Z_LIT_COLOR = '#081c5aff';  // Official dmc-color-535 / 536
+  var SLEEP_Z_DARK_COLOR = '#3155adff'; // Official dmc-color-537 / 538
   var SNOW_ICON = [
     '10101',
     '01110',
@@ -1026,6 +1036,21 @@
     drawBits(host, DM20_SUN_8X8, col, row, SUN_COLOR);
   }
 
+  function drawSleepZ(host, darkMode, beat) {
+    var b = beat ? 1 : 0;
+    var key = darkMode
+      ? (b ? 'sleepZ97_dark_a' : 'sleepZ97_dark_b')
+      : (b ? 'sleepZ97_a' : 'sleepZ97_b');
+    var col = darkMode ? 20 : 24;
+    var row = darkMode ? (4 + b) : 0;
+    var I = (host.items && typeof host.items === 'function') ? host.items() : (root.VpetItems || null);
+    if (I && I.ITEMS && I.ITEMS[key] && typeof host.blitItem === 'function') {
+      host.blitItem(key, host.fx(col), host.fy(row), host.ITEM);
+      return;
+    }
+    drawBits(host, b ? SLEEP_Z_A : SLEEP_Z_B, col, row, darkMode ? SLEEP_Z_DARK_COLOR : SLEEP_Z_LIT_COLOR);
+  }
+
   function drawLoseSkull(host, col, row) {
     // Same right-alignment inside 8-dot slot as js/devices/dm20/ui.js (col+1..col+7)
     drawBits(host, DM20_SKULL_7X8, col + 1, row, SKULL_LOSE_COLOR);
@@ -1228,13 +1253,12 @@
       return;
     }
 
-    // Lights off: completely dark glass, whether awake or asleep; Z/z only while asleep.
+    // Lights off: completely dark glass, whether awake or asleep; official DMC 537/538 Z/z only while asleep.
     if (!s.lights) {
       ctx.fillStyle = '#000000';
       ctx.fillRect(0, 0, host.LCD_W, host.LCD_H);
       if (s.sleeping) {
-        var zBeat = host.animTick() % 2;
-        drawBits(host, zBeat ? SLEEP_Z_BIG : SLEEP_Z_SMALL, zBeat ? 22 : 20, zBeat ? 2 : 4, '#d8ecff');
+        drawSleepZ(host, true, host.animTick() % 2);
       }
       return;
     }
@@ -1284,9 +1308,9 @@
       drawBits(host, GLOOM_ICON, 24, 1, gb % 2 === 1 ? '#2040a8' : '#182870');
     }
 
-    // Sleep Z when lights are still on (2Hz pixel Z/z)
-    if (s.sleeping) {
-      drawBits(host, beat ? SLEEP_Z_BIG : SLEEP_Z_SMALL, beat ? 25 : 24, beat ? 1 : 2, INK);
+    // Sleep Z when lights are still on (2Hz official DMC 535/536 beside monster at (24, 0), no overlap)
+    if (s.sleeping && !pActive) {
+      drawSleepZ(host, false, beat);
     }
 
     // Poop piles (up to 8, stacked right-to-left; 2Hz official DMC 533 / 578 without mirroring)
@@ -3041,6 +3065,10 @@
     POOP_DMC_B: POOP_DMC_B,
     WAVE_DMC_PAL: WAVE_DMC_PAL,
     WAVE_DMC: WAVE_DMC,
+    SLEEP_Z_A: SLEEP_Z_A,
+    SLEEP_Z_B: SLEEP_Z_B,
+    SLEEP_Z_LIT_COLOR: SLEEP_Z_LIT_COLOR,
+    SLEEP_Z_DARK_COLOR: SLEEP_Z_DARK_COLOR,
     FLUSH_MS: FLUSH_MS,
     SUN_COLOR: SUN_COLOR,
     SKULL_LOSE_COLOR: SKULL_LOSE_COLOR,
