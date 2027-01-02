@@ -230,15 +230,19 @@ function questClash(playerHit) {
     'battle_banner draws green BATTLE lettering and red/orange borders');
 
   // Battle round_end (3000ms / 6 beats from phaseAt):
-  // Win: idle0 <-> happy + 4-corner official DMC 540 sun; Lose: idle0 <-> hurt + 4-corner official DMC 544 skull
+  // Win: idle0 <-> happy + 4-corner official DMC 540 sun;
+  // Lose: idle0 <-> hurt + 4-corner official dark indigo DMC 543 skull (Bandai p.15, uWH2Bx1oDgk 1785.75s, XVxYI_acd4U 36-40.5s, MJmjo2MbNQ8 1802.57s)
   // No duplicate post-battle setPose when returning to play.
   const sunColors = UI.SUN_540_PAL.filter(Boolean);
-  const skullColors = UI.SKULL_544_PAL.filter(Boolean);
+  const skull543Colors = UI.SKULL_543_PAL.filter(Boolean);
+  const skull544Colors = UI.SKULL_544_PAL.filter(Boolean);
   eq(sunColors.length, 4, 'SUN_540_PAL has 4 official colors');
-  eq(skullColors.length, 8, 'SKULL_544_PAL has 8 opaque colors (+ transparent = 9 entries)');
+  eq(skull543Colors.length, 6, 'SKULL_543_PAL has 6 opaque colors (+ transparent = 7 entries)');
+  eq(skull544Colors.length, 8, 'SKULL_544_PAL has 8 opaque colors (+ transparent = 9 entries)');
   ok(typeof UI.DM20_SKULL_7X8 === 'undefined' && typeof UI.SKULL_LOSE_COLOR === 'undefined',
     'DM20_SKULL_7X8 and SKULL_LOSE_COLOR removed from Godzilla UI');
   eq(UI.BATTLE_ROUND_END_MS, 3000, 'BATTLE_ROUND_END_MS is 3000ms (6 beats)');
+  eq(UI.BATTLE_CLEAR_MS, 3000, 'BATTLE_CLEAR_MS is 3000ms (6 beats)');
 
   // Win beat 0 (idle0, no suns) & beat 1 (happy + 4-corner official 540 suns)
   b.phase = 'round_end';
@@ -260,24 +264,24 @@ function questClash(playerHit) {
   ok(sunOps.some(o => o.x >= 96 && o.y >= 32), 'round_end win draws bottom-right sun (24,8)');
   for (const c of sunColors) ok(sunOps.some(o => o.color === c), 'round_end win uses official 540 color ' + c);
 
-  // Defeat beat 0 (idle0, no skulls) & beat 1 (hurt + 4-corner official 544 skulls)
+  // Defeat beat 0 (idle0, no skulls) & beat 1 (hurt + 4-corner official dark 543 skulls)
   b.result = { won: false, injured: false, rounds: [] };
   b.phaseAt = performance.now() - 100; // beat 0
   mons.length = 0; h.ops.length = 0;
   UI.draw(h);
   ok(mons.some(m => m.id === 'dmgz_godzilla_1954' && m.frame === 'idle0'), 'round_end lose beat 0 draws idle0');
-  ok(!h.ops.some(o => skullColors.includes(o.color)), 'round_end lose beat 0 draws no skulls');
+  ok(!h.ops.some(o => skull543Colors.includes(o.color)), 'round_end lose beat 0 draws no skulls');
 
   b.phaseAt = performance.now() - 600; // beat 1
   mons.length = 0; h.ops.length = 0;
   UI.draw(h);
   ok(mons.some(m => m.id === 'dmgz_godzilla_1954' && m.frame === 'hurt'), 'round_end lose beat 1 draws hurt');
-  const skullOps = h.ops.filter(o => skullColors.includes(o.color));
-  ok(skullOps.some(o => o.x < 32 && o.y < 32), 'round_end lose draws top-left skull (0,0)');
-  ok(skullOps.some(o => o.x < 32 && o.y >= 32), 'round_end lose draws bottom-left skull (0,8)');
-  ok(skullOps.some(o => o.x >= 96 && o.y < 32), 'round_end lose draws top-right skull (24,0)');
-  ok(skullOps.some(o => o.x >= 96 && o.y >= 32), 'round_end lose draws bottom-right skull (24,8)');
-  for (const c of skullColors) ok(skullOps.some(o => o.color === c), 'round_end lose uses official 544 color ' + c);
+  const skullOps = h.ops.filter(o => skull543Colors.includes(o.color));
+  ok(skullOps.some(o => o.x < 32 && o.y < 32), 'round_end lose draws top-left 543 skull (0,0)');
+  ok(skullOps.some(o => o.x < 32 && o.y >= 32), 'round_end lose draws bottom-left 543 skull (0,8)');
+  ok(skullOps.some(o => o.x >= 96 && o.y < 32), 'round_end lose draws top-right 543 skull (24,0)');
+  ok(skullOps.some(o => o.x >= 96 && o.y >= 32), 'round_end lose draws bottom-right 543 skull (24,8)');
+  for (const c of skull543Colors) ok(skullOps.some(o => o.color === c), 'round_end lose uses official dark 543 color ' + c);
 
   // round_end lasts full 3000ms, then returns straight to play with NO duplicate setPose
   b.phaseAt = performance.now() - 2800;
@@ -289,15 +293,46 @@ function questClash(playerHit) {
   ok(!UI._state().poseFx.name || UI._state().poseFx.until <= performance.now(),
     'round_end exit does NOT replay a duplicate post-battle setPose');
 
-  // area_clear returns directly to play with NO redundant happy setPose
+  // area_clear lasts BATTLE_CLEAR_MS (3000ms) and returns directly to play with NO redundant happy setPose
   UI.startQuestArea(h, 0);
   const b2 = UI._state().battle;
   b2.phase = 'area_clear';
-  b2.phaseAt = performance.now() - 1900;
+  b2.phaseAt = performance.now() - 2800;
   UI.tickMinigame(h);
-  eq(h.view, 'play', 'area_clear exits cleanly back to play');
+  eq(b2.phase, 'area_clear', 'area_clear stays visible through 2800ms (BATTLE_CLEAR_MS = 3000ms)');
+  b2.phaseAt = performance.now() - (UI.BATTLE_CLEAR_MS + 50);
+  UI.tickMinigame(h);
+  eq(h.view, 'play', 'area_clear exits cleanly back to play after 3000ms');
   ok(!UI._state().poseFx.name || UI._state().poseFx.until <= performance.now(),
     'area_clear does NOT schedule an extra post-CLEAR happy pose');
+
+  // v382: Link Battle Round 4 win shows own double-shot + burst -> incoming foe shot -> player dodge (Bandai p.18)
+  UI.startLinkBattle(h);
+  const lb = UI._state().battle;
+  lb.phase = 'clash';
+  lb.clashIdx = 0;
+  lb.result = { won: true, rounds: [{ round: 4, playerHit: true, foeHit: false, bothHit: false, doubleShot: true, pHp: 1, eHp: 0 }] };
+  lb.phaseAt = performance.now() - (UI.ATK_SHOOT_MS + UI.ATK_BURST_MS + UI.ATK_MISS_FLY_MS + 100);
+  mons.length = 0; shots.length = 0; h.ops.length = 0;
+  UI.draw(h);
+  ok(mons.some(m => m.id === 'dmgz_godzilla_1954' && m.frame === 'idle1' && m.x === 64 && m.flip === true),
+    'Link Round 4 win shows player dodging opponent shot in idle1 facing right (Bandai p.18)');
+  ok(shots.length === 0 && !(h.ops.length === 512 && h.ops.some(o => o.color === '#ffd700')),
+    'Link Round 4 win dodge has no projectile or burst');
+  // Link Round 4 loss: player shoots first (no burst), then opponent double-shot -> burst (Bandai p.18)
+  lb.result = { won: false, rounds: [{ round: 4, playerHit: false, foeHit: true, bothHit: false, doubleShot: true, pHp: 0, eHp: 1 }] };
+  lb.phaseAt = performance.now() - 200;
+  mons.length = 0; shots.length = 0;
+  UI.draw(h);
+  ok(mons.some(m => m.frame === 'attack' && m.x === 64) && shots.length === 1,
+    'Link Round 4 loss starts with own single shot');
+  lb.phaseAt = performance.now() - (UI.ATK_SHOOT_MS + 200);
+  mons.length = 0; shots.length = 0;
+  UI.draw(h);
+  ok(shots.length === 2, 'Link Round 4 loss follows with opponent double-shot');
+  lb.phaseAt = performance.now() - (UI.ATK_SHOOT_MS + UI.ATK_TARGET_MS + 50);
+  h.ops.length = 0; UI.draw(h);
+  ok(h.ops.some(o => o.color === '#ffd700') && h.ops.length === 512, 'Link Round 4 loss ends with hit burst on player');
 }
 
 console.log('Attack FX test: ' + passed + ' passed, ' + failed + ' failed');

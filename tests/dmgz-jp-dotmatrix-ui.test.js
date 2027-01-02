@@ -435,7 +435,7 @@ console.log('5) Live runtime render audit across every screen & navigation flow'
       ok(!ops.some((o) => o[0] === 'rect' && (o[5] === '#28e068' || o[5] === '#f8d818')), 'train p1_wave has no colored progress dots');
     }
     if (ph === 'p1_fail') {
-      tr.phaseAt -= 700;
+      tr.phaseAt -= (UI.TRAIN_P1_MISS_SHOT_MS + UI.TRAIN_P1_BURST_MS + 100);
       const failOps = renderAndCheck(host, 'train p1_fail gloom', false);
       ok(failOps.some((o) => o[0] === 'rect' && o[5] === '#081c5a'), 'train p1_fail renders official 541/542 dark-blue gloom icon');
     }
@@ -449,7 +449,7 @@ console.log('5) Live runtime render audit across every screen & navigation flow'
     if (ph === 'p2_result') {
       tr.p2Won = true;
       const resOps = renderAndCheck(host, 'train p2_result win', false);
-      ok(resOps.some((o) => o[0] === 'rect' && o[5] === '#7894b8'), 'train p2_result win renders collapsed M.O.G.E.R.A. sprite');
+      ok(!resOps.some((o) => o[0] === 'rect' && o[5] === '#7894b8'), 'train p2_result win uses official dmgz_mogera_hurt pack sprite (no hand-drawn MOGERA_DEFEATED rects)');
     }
   }
   UI._state().train.on = false;

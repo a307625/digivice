@@ -146,7 +146,7 @@ tr.phaseAt = performance.now() - (p2Cut2End + UI.TRAIN_P2_BURST_MS + 50);
 UI.tickMinigame(h);
 ok(tr.phase === 'p2_result', 'Phase 2 win advances to p2_result after hold + Cut 1 + Cut 2 + 750ms burst');
 
-// Phase 2 partial (<4 bars): Cut 1 (single shot) -> Cut 2 (single shot) -> p2_result (no burst)
+// v382: Phase 2 partial (<4 bars): Cut 1 (single shot) -> Cut 2 (single shot) -> 750ms full-screen burst -> p2_result (wcaiWFnHg4M 06:23-06:26)
 tr.phase = 'p2_fire'; tr.p2Won = false;
 tr.phaseAt = performance.now() - Math.floor(UI.TRAIN_P2_CUT1_MS / 2);
 shots.length = 0; UI.draw(h);
@@ -155,9 +155,29 @@ tr.phaseAt = performance.now() - (UI.TRAIN_P2_CUT1_MS + Math.floor(UI.TRAIN_P2_C
 shots.length = 0; mons.length = 0; UI.draw(h);
 ok(shots.length === 1 && mons.some(m => m.id === 'dmgz_mogera'),
   'Phase 2 partial Cut 2 draws M.O.G.E.R.A. with single incoming projectile');
-tr.phaseAt = performance.now() - (UI.TRAIN_P2_CUT1_MS + UI.TRAIN_P2_CUT2_MS + 50);
+tr.phaseAt = performance.now() - (UI.TRAIN_P2_CUT1_MS + UI.TRAIN_P2_CUT2_MS + 100);
+h.ops.length = 0; UI.draw(h);
+ok(h.ops.some(o => o.color === '#ffd700') && h.ops.length === 512,
+  'Phase 2 partial plays 750ms full-screen hit burst after Cut 2 (wcaiWFnHg4M 06:25-06:26)');
 UI.tickMinigame(h);
-ok(tr.phase === 'p2_result', 'Phase 2 partial advances to p2_result after Cut 1 + Cut 2 without burst');
+ok(tr.phase === 'p2_fire', 'Phase 2 partial stays in p2_fire during 750ms hit burst');
+tr.phaseAt = performance.now() - (UI.TRAIN_P2_CUT1_MS + UI.TRAIN_P2_CUT2_MS + UI.TRAIN_P2_BURST_MS + 50);
+UI.tickMinigame(h);
+ok(tr.phase === 'p2_result', 'Phase 2 partial advances to p2_result after Cut 1 + Cut 2 + 750ms burst');
+
+// v382: Phase 2 win uses official dmgz_mogera 'hurt' sprite from dmc-godzilla.pack (no hand-drawn MOGERA_DEFEATED)
+const uiSrc = require('fs').readFileSync(require('path').join(__dirname, '../js/devices/dmc-godzilla/ui.js'), 'utf8');
+ok(!uiSrc.includes('MOGERA_DEFEATED'), 'hand-drawn MOGERA_DEFEATED removed from ui.js');
+tr.phase = 'p2_result'; tr.p2Won = true;
+mons.length = 0; UI.draw(h);
+ok(mons.some(m => m.id === 'dmgz_mogera' && m.frame === 'hurt' && m.x === 8 && m.y === 0),
+  'Phase 2 win p2_result draws official dmgz_mogera_hurt sprite at (2,0)');
+
+// v382: Phase 1 wave stands monster at x=16 (64px) while waiting (MJmjo2MbNQ8 15:37-15:40, yy2CyRgX2zk 06:16)
+tr.phase = 'p1_wave'; tr.phaseAt = performance.now() - 100;
+mons.length = 0; UI.draw(h);
+ok(mons.some(m => m.id === st.mon && m.x === 64 && m.y === 0 && m.flip === false),
+  'Phase 1 p1_wave stands monster at x=16 facing left while waiting');
 
 // v374: Official DMC 541 & 542 2-frame 8x8 gloom icon (#081c5a), alternating every 500ms (541 first)
 const expGloomPal = [null, '#081c5a'];
@@ -181,7 +201,6 @@ const expGloom542 = [
   '01110000',
   '00100000'
 ];
-const uiSrc = require('fs').readFileSync(require('path').join(__dirname, '../js/devices/dmc-godzilla/ui.js'), 'utf8');
 ok(!uiSrc.includes('GLOOM_ICON') && !uiSrc.includes('#2040a8') && !uiSrc.includes('#182870'),
   'hand-drawn GLOOM_ICON and invented #2040a8/#182870 removed from ui.js');
 ok(!uiSrc.includes('ANGRY_ICON') && !uiSrc.includes('#e02020') && !uiSrc.includes('#f08820'),
@@ -205,34 +224,42 @@ function expectGloomPixels(ops, grid, label) {
   ok(gloomOps.length === expCount, label + ' draws exact pixel count ' + expCount + ' (got ' + gloomOps.length + ')');
 }
 
-// v358/v359/v374: Phase 1 wrong-lane failure (timedOut=false): 600ms missed shot -> 2000ms hurt + 541/542 gloom -> play
+// v382: Phase 1 wrong-lane failure (yy2CyRgX2zk 06:16-06:25): 600ms missed shot -> 750ms full-screen hit burst -> 4000ms (8 beats) idle0/angry + 541/542 -> play keeping TRAIN lit (sel=2)
 h.setSel(2);
 tr.phase = 'p1_fail'; tr.timedOut = false; tr.shotHeight = 0; tr.waves[tr.wave] = 1;
 tr.phaseAt = performance.now() - 150;
 shots.length = 0; UI.draw(h);
 ok(shots.length === 1, 'p1_fail wrong-lane press draws missed shot during first 600ms');
-// Gloom beat 0 (gElapsed=100ms): frame 541 first
+// Full-screen hit burst (600..1350ms)
 tr.phaseAt = performance.now() - (UI.TRAIN_P1_MISS_SHOT_MS + 100);
 h.ops.length = 0; UI.draw(h);
+ok(h.ops.some(o => o.color === '#ffd700') && h.ops.length === 512, 'p1_fail wrong-lane draws 750ms full-screen hit burst before fail reaction');
+// Gloom beat 0 (gElapsed=100ms): idle0 + frame 541
+const p1GloomBase = UI.TRAIN_P1_MISS_SHOT_MS + UI.TRAIN_P1_BURST_MS;
+tr.phaseAt = performance.now() - (p1GloomBase + 100);
+mons.length = 0; h.ops.length = 0; UI.draw(h);
+ok(mons.some(m => m.frame === 'idle0' && m.x === 32), 'p1_fail wrong-lane beat 0 draws idle0 at (8,0)');
 expectGloomPixels(h.ops, expGloom541, 'p1_fail wrong-lane beat 0 (541)');
-// Gloom beat 1 (gElapsed=600ms): frame 542
-tr.phaseAt = performance.now() - (UI.TRAIN_P1_MISS_SHOT_MS + 600);
-h.ops.length = 0; UI.draw(h);
+// Gloom beat 1 (gElapsed=600ms): angry + frame 542
+tr.phaseAt = performance.now() - (p1GloomBase + 600);
+mons.length = 0; h.ops.length = 0; UI.draw(h);
+ok(mons.some(m => m.frame === 'angry' && m.x === 32), 'p1_fail wrong-lane beat 1 draws angry at (8,0)');
 expectGloomPixels(h.ops, expGloom542, 'p1_fail wrong-lane beat 1 (542)');
-// Gloom beat 2 (gElapsed=1100ms): frame 541
-tr.phaseAt = performance.now() - (UI.TRAIN_P1_MISS_SHOT_MS + 1100);
-h.ops.length = 0; UI.draw(h);
+// Gloom beat 2 (gElapsed=1100ms): idle0 + frame 541
+tr.phaseAt = performance.now() - (p1GloomBase + 1100);
+mons.length = 0; h.ops.length = 0; UI.draw(h);
+ok(mons.some(m => m.frame === 'idle0' && m.x === 32), 'p1_fail wrong-lane beat 2 draws idle0 at (8,0)');
 expectGloomPixels(h.ops, expGloom541, 'p1_fail wrong-lane beat 2 (541)');
-tr.phaseAt = performance.now() - 2000;
+tr.phaseAt = performance.now() - (UI.TRAIN_P1_FAIL_MS - 100);
 UI.tickMinigame(h);
-ok(tr.on && tr.phase === 'p1_fail', 'p1_fail wrong-lane stays active through unified gloom duration');
+ok(tr.on && tr.phase === 'p1_fail', 'p1_fail wrong-lane stays active through full 5350ms duration');
 tr.phaseAt = performance.now() - (UI.TRAIN_P1_FAIL_MS + 50);
 UI.tickMinigame(h);
-ok(!tr.on && h.view === 'play' && h.getSel() === -1, 'p1_fail exits directly to play after TRAIN_P1_FAIL_MS and clears sel');
+ok(!tr.on && h.view === 'play' && h.getSel() === 2, 'p1_fail exits directly to play after TRAIN_P1_FAIL_MS keeping TRAIN icon lit (sel=2)');
 ok(!UI._state().poseFx.name || UI._state().poseFx.until <= performance.now(),
   'p1_fail does NOT replay a duplicate gloom pose on play');
 
-// v359/v374: Phase 1 timeout failure skips missed shot and goes straight to 2000ms hurt + 541/542 gloom (541 first)
+// v382: Phase 1 timeout skips missed shot -> 750ms full-screen hit burst -> 4000ms (8 beats) idle0/angry + 541/542 -> play (sel=2)
 st.weight = 25; st.dmgz.gCells = 20; st.dp = 0;
 const encBeforeTo = st.dmgz.encIdx;
 h.setSel(2);
@@ -247,18 +274,23 @@ ok(st.weight === 24 && st.dmgz.gCells === 18 && st.dmgz.encIdx === (encBeforeTo 
 trTo.phaseAt = performance.now() - 150;
 shots.length = 0; h.ops.length = 0; mons.length = 0; UI.draw(h);
 ok(shots.length === 0, 'Phase 1 timeout skips missed-shot segment and fires ZERO bullets (got ' + shots.length + ')');
-ok(mons.some(m => m.frame === 'hurt' && m.x === 32), 'Phase 1 timeout immediately renders hurt');
+ok(h.ops.some(o => o.color === '#ffd700') && h.ops.length === 512, 'Phase 1 timeout immediately plays 750ms full-screen hit burst');
+trTo.phaseAt = performance.now() - (UI.TRAIN_P1_BURST_MS + 100);
+mons.length = 0; h.ops.length = 0; UI.draw(h);
+ok(mons.some(m => m.frame === 'idle0' && m.x === 32), 'Phase 1 timeout gloom beat 0 renders idle0 at (8,0)');
 expectGloomPixels(h.ops, expGloom541, 'p1_fail timeout beat 0 (541)');
-trTo.phaseAt = performance.now() - 650;
-h.ops.length = 0; UI.draw(h);
+trTo.phaseAt = performance.now() - (UI.TRAIN_P1_BURST_MS + 600);
+mons.length = 0; h.ops.length = 0; UI.draw(h);
+ok(mons.some(m => m.frame === 'angry' && m.x === 32), 'Phase 1 timeout gloom beat 1 renders angry at (8,0)');
 expectGloomPixels(h.ops, expGloom542, 'p1_fail timeout beat 1 (542)');
-trTo.phaseAt = performance.now() - (UI.TRAIN_P1_GLOOM_MS - 100);
+const toTotalMs = UI.TRAIN_P1_BURST_MS + UI.TRAIN_P1_GLOOM_MS;
+trTo.phaseAt = performance.now() - (toTotalMs - 100);
 UI.tickMinigame(h);
-ok(trTo.on && trTo.phase === 'p1_fail', 'Phase 1 timeout stays in gloom until TRAIN_P1_GLOOM_MS');
-trTo.phaseAt = performance.now() - (UI.TRAIN_P1_GLOOM_MS + 50);
+ok(trTo.on && trTo.phase === 'p1_fail', 'Phase 1 timeout stays in gloom until burst + TRAIN_P1_GLOOM_MS');
+trTo.phaseAt = performance.now() - (toTotalMs + 50);
 UI.tickMinigame(h);
-ok(!trTo.on && h.view === 'play' && h.getSel() === -1,
-  'Phase 1 timeout exits directly to play after TRAIN_P1_GLOOM_MS (2000ms) and clears sel');
+ok(!trTo.on && h.view === 'play' && h.getSel() === 2,
+  'Phase 1 timeout exits directly to play after burst + TRAIN_P1_GLOOM_MS (4750ms) keeping TRAIN icon lit (sel=2)');
 
 // v374/v380: Low-mood gloom pose on play screen alternates 541 -> 542 every 500ms at (24, 0)
 const pfGloom = UI._state().poseFx;
@@ -271,7 +303,7 @@ h.ops.length = 0; UI.draw(h);
 expectGloomPixels(h.ops, expGloom542, 'low-mood gloom pose beat 1 (542)');
 pfGloom.name = null; pfGloom.badge = null; pfGloom.until = 0;
 
-// v358/v359: Phase 2 big win clears sel=-1 and triggers 3000ms (6 beats) single top-right (24, 0) sun happy pose
+// v358/v382: Phase 2 big win keeps TRAIN icon lit (sel=2) and triggers 3000ms (6 beats) single top-right (24, 0) sun happy pose
 h.setSel(2);
 UI.startTraining(h);
 const trW = UI._state().train;
@@ -281,22 +313,29 @@ UI.tickMinigame(h);
 ok(trW.on && trW.phase === 'p2_result', 'p2_result stays on wreckage until TRAIN_P2_RESULT_MS');
 trW.phaseAt = performance.now() - (UI.TRAIN_P2_RESULT_MS + 50);
 UI.tickMinigame(h);
-ok(h.view === 'play' && h.getSel() === -1 && UI._state().poseFx.name === 'happy' && UI._state().poseFx.badge === 'sun',
-  'p2_result win clears sel=-1 and starts everyday happy sun pose');
+ok(h.view === 'play' && h.getSel() === 2 && UI._state().poseFx.name === 'happy' && UI._state().poseFx.badge === 'sun',
+  'p2_result win keeps TRAIN icon lit (sel=2) and starts everyday happy sun pose');
 
-// v359: Phase 2 partial finish and C cancel also clear sel=-1
+// v382: Phase 2 partial (<4 bars) plays 4000ms 541/542 reaction pose (wcaiWFnHg4M 06:27-06:31) and keeps TRAIN lit;
+// C cancel keeps TRAIN lit (wcaiWFnHg4M 05:20) and advances encIdx (Humulos & nhoko)
 h.setSel(2);
 UI.startTraining(h);
 const trL = UI._state().train;
 trL.phase = 'p2_result'; trL.p2Won = false;
 trL.phaseAt = performance.now() - (UI.TRAIN_P2_RESULT_MS + 50);
 UI.tickMinigame(h);
-ok(h.view === 'play' && h.getSel() === -1, 'p2_result partial clears sel=-1 on return to play');
+const partPf = UI._state().poseFx;
+ok(h.view === 'play' && h.getSel() === 2 && partPf.name === 'angry' && partPf.badge === 'heal' && Math.abs((partPf.until - partPf.startedAt) - 4000) <= 20,
+  'p2_result partial keeps TRAIN lit (sel=2) and triggers 4000ms 541/542 angry/heal reaction');
+partPf.name = null; partPf.badge = null; partPf.until = 0;
+
+const encBeforeC = st.dmgz.encIdx;
 h.setSel(2);
 UI.startTraining(h);
 UI._state().train.phase = 'p1_wave';
 UI.pressC(h);
-ok(h.view === 'play' && h.getSel() === -1, 'pressing C to cancel training clears sel=-1');
+ok(h.view === 'play' && h.getSel() === 2 && st.dmgz.encIdx === (encBeforeC + 1) % 16,
+  'pressing C to cancel training keeps TRAIN icon lit (sel=2) and advances encIdx');
 // Restore happy sun pose assertions below
 UI.startTraining(h);
 const trSun = UI._state().train;

@@ -115,20 +115,22 @@ console.log('1) Two-Phase Training (Anti-G Weapons Phase 1 + M.O.G.E.R.A. Phase 
   tr.phase = 'p2_result';
   tr.phaseAt -= (UI.TRAIN_P2_RESULT_MS + 50);
   UI.tickMinigame(host);
-  eq([host.view, host.getSel()], ['play', -1], 'p2_result completion returns to play and clears icon selection');
+  eq([host.view, host.getSel()], ['play', 2], 'p2_result completion returns to play keeping TRAIN icon lit');
 
-  // C cancel during Phase 1 or Phase 2 mash returns to play, clears sel=-1, with zero stat changes
+  // C cancel during Phase 1 or Phase 2 mash returns to play keeping TRAIN icon lit, awards no stat changes, and advances encIdx
   const stCancel = E.defaultState('dmgz_egg_black');
   E.enterForm(stCancel, 'dmgz_botamon', false);
   stCancel.strength = 1; stCancel.weight = 10; stCancel.dp = 0; E.addGCells(stCancel, 10);
+  const encBeforeCancel = stCancel.dmgz.encIdx;
   const hCancel = makeHost(stCancel);
   hCancel.setSel(2);
   UI.startTraining(hCancel);
   UI._state().train.phase = 'p1_wave';
   UI.pressC(hCancel);
-  eq([hCancel.view, hCancel.getSel()], ['play', -1], 'C cancels Phase 1 back to play and clears icon selection');
-  eq([stCancel.strength, stCancel.dmgz.gCells, stCancel.weight, stCancel.dp], [1, 10, 10, 0],
-    'C cancel awards no stat changes');
+  eq([hCancel.view, hCancel.getSel()], ['play', 2], 'C cancels Phase 1 back to play keeping TRAIN icon lit');
+  eq([stCancel.strength, stCancel.dmgz.gCells, stCancel.weight, stCancel.dp, stCancel.dmgz.encIdx],
+    [1, 10, 10, 0, (encBeforeCancel + 1) % 16],
+    'C cancel awards no stat changes and advances encIdx');
 
   // Phase 2 mash window is 4000ms (manual p.13 約4秒間): at 3600ms still mashing, at 4000ms resolves
   hCancel.setSel(2);
@@ -148,7 +150,7 @@ console.log('1) Two-Phase Training (Anti-G Weapons Phase 1 + M.O.G.E.R.A. Phase 
   tr4.phase = 'p2_result';
   tr4.phaseAt -= (UI.TRAIN_P2_RESULT_MS + 50);
   UI.tickMinigame(hCancel);
-  eq([hCancel.view, hCancel.getSel()], ['play', -1], 'Phase 2 lose p2_result clears icon selection');
+  eq([hCancel.view, hCancel.getSel()], ['play', 2], 'Phase 2 lose p2_result keeps TRAIN icon lit');
 }
 
 console.log('2) Quest Mode (10 Areas, hitRate attribute triangle, G-Cells +6/-4, Area 1/4/7/F unlocks)');
@@ -215,18 +217,15 @@ console.log('3) Random Encounter (怪獸襲來): scheduled trigger, CALL, Cut-in
   eq(st.dmgz.encounter, null, 'pressing C declines Random Encounter');
   eq(UI.isCallLit(st), false, 'CALL remains off after declining');
 
-  // Trigger another encounter and accept with A -> full real-device Raid intro (no charge!):
-  // warn (2800ms) -> cutin_foe -> intro_foe -> cutin_self -> intro_self -> battle_banner -> clash
+  // Trigger another encounter and accept with A -> Bandai p.24 & MJmjo2MbNQ8 1770.61s-1776.12s:
+  // goes straight to cutin_foe -> intro_foe -> cutin_self -> intro_self -> battle_banner -> clash (no WARNING!)
   E.triggerEncounterNow(st, 'dmgz_godzilla_1954');
   ok(!!st.dmgz.encounter, 'encounter active');
   const gBeforeEnc = st.dmgz.gCells;
   UI.pressA(host);
   eq(host.view, 'battle', 'pressing A accepts Random Encounter into battle view');
   const bt = UI._state().battle;
-  ok(bt.isEncounter && bt.phase === 'warn', 'Raid starts with WARNING banner');
-  bt.phaseAt -= (UI.BATTLE_WARN_MS + 50);
-  UI.tickMinigame(host);
-  eq(bt.phase, 'cutin_foe', 'transitions from WARNING (~2.8s) to enemy 32x16 Cut-in');
+  ok(bt.isEncounter && bt.phase === 'cutin_foe', 'Raid starts directly at enemy 32x16 Cut-in (no WARNING, Bandai p.24 & MJmjo2MbNQ8)');
   bt.phaseAt -= (UI.BATTLE_CUTIN_MS + 50);
   UI.tickMinigame(host);
   eq(bt.phase, 'intro_foe', 'transitions to enemy standing showcase');
@@ -285,6 +284,14 @@ console.log('3) Random Encounter (怪獸襲來): scheduled trigger, CALL, Cut-in
     UI.draw(host);
   }
   ok(true, 'all DmgzUI views render cleanly without throwing');
+
+  // Humulos & nhoko: Power Off (デンゲン) resets Random Encounter opponent index encIdx to 0
+  st.dmgz.encIdx = 7;
+  host.setView('settings');
+  UI.pressA(host); UI.pressA(host); UI.pressA(host); // select デンゲン (index 3)
+  UI.pressB(host);
+  eq([st.dmgz.encIdx, st.dmgz.encounter], [0, null], 'デンゲン power-off resets encIdx to 0 and clears active encounter');
+  UI.resetUi();
 }
 
 console.log('\nGodzilla Phase 3 test: ' + passed + ' passed, ' + failed + ' failed');

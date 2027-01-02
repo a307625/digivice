@@ -1287,6 +1287,7 @@
     resolveLinkBattle: resolveLinkBattle,
     unlockedQuestAreas: unlockedQuestAreas,
     completeQuestArea: completeQuestArea,
+    advanceEncounterIndex: advanceEncounterIndex,
     triggerEncounterNow: triggerEncounterNow,
     declineEncounter: declineEncounter,
     isAsleep: isAsleep,

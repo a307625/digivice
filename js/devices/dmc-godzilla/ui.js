@@ -658,7 +658,20 @@
     '01000001',
     '00010100'
   ];
-  // Official DMC sprite 544 (24x24 = 8x8 at 3x; 9-entry light skull for 4-corner defeat & 2nd beat of home injured skull)
+  // Official DMC sprite 543 (24x24 = 8x8 at 3x; 7-entry dark indigo skull for 4-corner battle defeat
+  // & beat 0 of home injured skull, copied verbatim from js/items.js ITEMS.skull)
+  var SKULL_543_PAL = [null, '#101042', '#3a358c', '#9c96e6', '#e6ebad', '#191863', '#8c8e84'];
+  var SKULL_543 = [
+    '00000000',
+    '00111120',
+    '01333112',
+    '01445442',
+    '01112112',
+    '02516152',
+    '00515120',
+    '00202020'
+  ];
+  // Official DMC sprite 544 (24x24 = 8x8 at 3x; 9-entry light skull for 2nd beat of home injured skull)
   var SKULL_544_PAL = [
     null,
     '#9c9eb5', '#c5c2de', '#7b7dc5', '#f7f7ff',
@@ -680,9 +693,10 @@
   var UNFREEZE_OPEN_MS = 750;       // Unfreeze stage 2: open fridge FRIDGE_OPEN (~750ms)
   var UNFREEZE_IDLE_MS = 1600;      // Unfreeze stage 3: monster appears idle before happy sun (~1500-1750ms)
   var UNFREEZE_TOTAL_MS = UNFREEZE_CLOSED_MS + UNFREEZE_OPEN_MS + UNFREEZE_IDLE_MS; // 2700ms -> 3000ms happy sun
-  var TRAIN_P1_MISS_SHOT_MS = 600;  // Wrong-lane missed projectile before gloom
-  var TRAIN_P1_GLOOM_MS = 2000;     // Hurt + blue gloom mark duration (timeout skips missed shot)
-  var TRAIN_P1_FAIL_MS = TRAIN_P1_MISS_SHOT_MS + TRAIN_P1_GLOOM_MS; // 2600ms total on wrong-lane press
+  var TRAIN_P1_MISS_SHOT_MS = 600;  // Wrong-lane missed projectile before hit burst
+  var TRAIN_P1_BURST_MS = 750;      // Full-screen hit burst on Phase 1 fail (yy2CyRgX2zk 06:18, DyiMr7WvLzc 02:24.5)
+  var TRAIN_P1_GLOOM_MS = 4000;     // 8x500ms idle0/angry + DMC 541/542 fail reaction (yy2CyRgX2zk 06:18-06:24, DM1997)
+  var TRAIN_P1_FAIL_MS = TRAIN_P1_MISS_SHOT_MS + TRAIN_P1_BURST_MS + TRAIN_P1_GLOOM_MS; // 5350ms on wrong-lane press
   var TRAIN_P2_INTRO_MS = 1500;     // M.O.G.E.R.A. solo intro (~1400-1500ms, 3 beats at 2Hz)
   var TRAIN_P2_READY_MS = 650;      // Red '!' cue before mash window
   var TRAIN_P2_MASH_MS = 4000;      // 4-second mash window (Bandai manual p.13)
@@ -712,22 +726,6 @@
     '00100000',
     '01110000',
     '00100000'
-  ];
-  // Collapsed/broken M.O.G.E.R.A. sprite (real-device video 02:42 & Bandai manual p.13)
-  var MOGERA_DEFEATED_PAL = [null, '#14181e', '#dce4ec', '#7894b8', '#f0d838'];
-  var MOGERA_DEFEATED = [
-    '0001100000000000',
-    '0012210000000000',
-    '0121231000000000',
-    '0132221001111000',
-    '1244231012212100',
-    '1344321123313210',
-    '1212331233313321',
-    '1323121233313321',
-    '1231231223313321',
-    '1323321233313321',
-    '1223221233313321',
-    '1111111111111111'
   ];
   // Official DMC 8x8 sleep Z sprites copied verbatim from js/ui.js (dmc-color-535..538, read-only reuse)
   var SLEEP_Z_A = [
@@ -1328,6 +1326,10 @@
     drawPalSprite(host, SKULL_544, SKULL_544_PAL, col, row);
   }
 
+  function drawDefeatSkull(host, col, row) {
+    drawPalSprite(host, SKULL_543, SKULL_543_PAL, col, row);
+  }
+
   function drawGloom(host, col, row, beat) {
     drawPalSprite(host, (beat % 2 === 1) ? GLOOM_542 : GLOOM_541, GLOOM_541_542_PAL, col, row);
   }
@@ -1339,11 +1341,13 @@
     drawSun(host, 24, 8);
   }
 
+  // Real hardware (Bandai p.15, uWH2Bx1oDgk 1785.75s, XVxYI_acd4U 36.03s-40.55s, MJmjo2MbNQ8 1802.57s):
+  // 4-corner battle defeat skulls are official dark indigo DMC 543 (while home injured skull alternates 543/544).
   function drawFourCornerSkulls(host) {
-    drawLoseSkull(host, 0, 0);
-    drawLoseSkull(host, 0, 8);
-    drawLoseSkull(host, 24, 0);
-    drawLoseSkull(host, 24, 8);
+    drawDefeatSkull(host, 0, 0);
+    drawDefeatSkull(host, 0, 8);
+    drawDefeatSkull(host, 24, 0);
+    drawDefeatSkull(host, 24, 8);
   }
 
   function setPose(name, ms, badge) {
@@ -2076,9 +2080,8 @@
   }
 
   function p2FireDuration(won) {
-    return won
-      ? (TRAIN_P2_FULL_HOLD_MS + TRAIN_P2_CUT1_MS + TRAIN_P2_CUT2_MS + TRAIN_P2_BURST_MS)
-      : (TRAIN_P2_CUT1_MS + TRAIN_P2_CUT2_MS);
+    // Both 4-bar win (iB6qfXZjFYc 02:40-02:42) and <4-bar partial (wcaiWFnHg4M 06:25-06:26) play the 750ms hit burst
+    return (won ? TRAIN_P2_FULL_HOLD_MS : 0) + TRAIN_P2_CUT1_MS + TRAIN_P2_CUT2_MS + TRAIN_P2_BURST_MS;
   }
 
   function tickTraining(host) {
@@ -2105,11 +2108,12 @@
         train.phase = 'p1_wave';
         train.phaseAt = nowMs();
       }
-    } else if (train.phase === 'p1_fail' && el >= (train.timedOut ? TRAIN_P1_GLOOM_MS : TRAIN_P1_FAIL_MS)) {
-      // Single unified gloom sequence inside p1_fail; return directly to play without replaying a second gloom pose
+    } else if (train.phase === 'p1_fail' && el >= (train.timedOut ? (TRAIN_P1_BURST_MS + TRAIN_P1_GLOOM_MS) : TRAIN_P1_FAIL_MS)) {
+      // Single unified burst + 8-beat fail reaction inside p1_fail; return directly to play keeping TRAIN icon lit
+      // (confirmed in yy2CyRgX2zk 06:21-06:25, DyiMr7WvLzc 02:55, MJmjo2MbNQ8 16:07, H5FWQTiehJY 08:30, wcaiWFnHg4M 05:20)
       train.on = false;
       host.setView('play');
-      if (host.setSel) host.setSel(-1);
+      if (host.setSel) host.setSel(SELECTABLE.indexOf('TRAIN'));
     } else if (train.phase === 'p2_intro' && el >= TRAIN_P2_INTRO_MS) {
       train.phase = 'p2_ready';
       train.phaseAt = nowMs();
@@ -2131,8 +2135,10 @@
     } else if (train.phase === 'p2_result' && el >= TRAIN_P2_RESULT_MS) {
       train.on = false;
       host.setView('play');
-      if (host.setSel) host.setSel(-1);
+      if (host.setSel) host.setSel(SELECTABLE.indexOf('TRAIN'));
       if (train.p2Won) setPose('happy', POSE_HAPPY_MS, 'sun');
+      // Real device (wcaiWFnHg4M 06:27-06:31): <4-bar partial plays 8-beat idle0/angry + 541/542 reaction
+      else setPose('angry', 4000, 'heal');
     }
   }
 
@@ -2142,8 +2148,12 @@
     if (btn === 'C') {
       if (train.phase !== 'p2_fire' && train.phase !== 'p2_result' && train.phase !== 'p1_fail') {
         train.on = false;
+        // Humulos & nhoko: entering Training advances encounter opponent index even when canceled
+        if (Eng && Eng.advanceEncounterIndex) Eng.advanceEncounterIndex(host.state);
         host.setView('play');
-        if (host.setSel) host.setSel(-1);
+        // Real device (wcaiWFnHg4M 05:20): C cancel returns to home with TRAIN icon still lit
+        if (host.setSel) host.setSel(SELECTABLE.indexOf('TRAIN'));
+        if (host.persist) host.persist();
         return true;
       }
       return true;
@@ -2196,20 +2206,20 @@
     clearGlass(host);
 
     if (train.phase === 'p1_intro') {
-      // Monster enters on far right over COLOR background
-      var introX = Math.max(22, 30 - Math.floor((el / 600) * 8));
+      // Real hardware (MJmjo2MbNQ8 15:37-15:40, yy2CyRgX2zk 06:16): monster enters to right half x=16
+      var introX = Math.max(16, 30 - Math.floor((el / 600) * 14));
       drawMon(host, s.mon, introX, 0, beat ? 'idle1' : 'idle0', false);
       return;
     }
     if (train.phase === 'p1_wave') {
-      // Real hardware (real_train_lcds.png, manual p.13): Anti-G weapon advances rightward x=0..10 over 1800ms
-      // (high y=1, low y=8), monster on far right, zero progress dots
+      // Real hardware (MJmjo2MbNQ8 15:37-15:40, yy2CyRgX2zk 06:16, manual p.13):
+      // Anti-G weapon advances x=0..10 over 1800ms (high y=1, low y=8); monster waits at x=16 (shifts to x=22 on attack)
       var target = train.waves[train.wave];
       var wx = Math.min(10, Math.floor((Math.max(0, el) / 1800) * 10));
       var wy = target === 0 ? 1 : 8;
       var wId = target === 0 ? 'dmgz_antig_high' : 'dmgz_antig_low';
       drawMon(host, wId, wx, wy, beat ? 'idle1' : 'idle0', false);
-      drawMon(host, s.mon, 22, 0, 'idle1', false);
+      drawMon(host, s.mon, 16, 0, beat ? 'idle1' : 'idle0', false);
       return;
     }
     if (train.phase === 'p1_hit') {
@@ -2229,10 +2239,11 @@
       return;
     }
     if (train.phase === 'p1_fail') {
-      // Real hardware (manual p.13):
-      // - Wrong lane press (timedOut === false): 600ms missed shot across wrong lane -> 2000ms hurt + blue gloom mark
-      // - Timeout (timedOut === true): skip missed shot (no stray shot from prior wave) -> directly 2000ms hurt + blue gloom mark
-      if (!train.timedOut && el < TRAIN_P1_MISS_SHOT_MS) {
+      // Real hardware (yy2CyRgX2zk 06:16-06:25, DyiMr7WvLzc 02:24.5-02:29.3, manual p.13):
+      // - Wrong lane press (timedOut === false): 600ms missed shot -> 750ms full-screen hit burst -> 4000ms (8 beats) idle0/angry + 541/542 at (24,0)
+      // - Timeout (timedOut === true): skip missed shot -> 750ms full-screen hit burst -> 4000ms (8 beats) idle0/angry + 541/542 at (24,0)
+      var missMs = train.timedOut ? 0 : TRAIN_P1_MISS_SHOT_MS;
+      if (!train.timedOut && el < missMs) {
         var tgtY = (train.waves[train.wave] || 0) === 0 ? 1 : 8;
         var tgtX = (typeof train.failWeaponX === 'number') ? train.failWeaponX : 0;
         var missY = train.shotHeight === 0 ? 0 : 7;
@@ -2240,11 +2251,13 @@
         drawMon(host, tgtId, tgtX, tgtY, 'idle0', false);
         drawMon(host, s.mon, 22, 0, 'attack', false);
         drawShot(host, shot, Math.max(0, 15 - Math.floor((el / 550) * 15)), missY, false);
+      } else if (el < missMs + TRAIN_P1_BURST_MS) {
+        drawFullHitBurst(host, Math.floor(Math.max(0, el - missMs) / 125));
       } else {
-        var gElapsed = train.timedOut ? Math.max(0, el) : Math.max(0, el - TRAIN_P1_MISS_SHOT_MS);
+        var gElapsed = Math.max(0, el - missMs - TRAIN_P1_BURST_MS);
         var gBeat = Math.floor(gElapsed / (host.ANIM_MS || 500));
-        drawMon(host, s.mon, 8, 0, 'hurt', false);
-        drawGloom(host, 24, 0, gBeat);
+        drawMon(host, s.mon, 8, 0, (gBeat % 2 === 1) ? 'angry' : 'idle0', false);
+        if (gBeat < 8) drawGloom(host, 24, 0, gBeat);
       }
       return;
     }
@@ -2309,21 +2322,19 @@
         } else {
           drawShot(host, shot, sx2, 4, false);
         }
-      } else if (train.p2Won) {
-        // iB6qfXZjFYc 02:42.000-02:42.625: full-screen 2-frame inverse burst (125ms x 6 = 750ms)
-        drawFullHitBurst(host, Math.floor((el - cut2End) / 125));
       } else {
-        drawMon(host, 'dmgz_mogera', 2, 0, 'idle0', false);
+        // Real hardware: both 4-bar win (iB6qfXZjFYc 02:42.0-02:42.625) and <4-bar partial (wcaiWFnHg4M 06:25-06:26)
+        // play the 750ms full-screen 2-frame inverse hit burst (125ms x 6)
+        drawFullHitBurst(host, Math.floor((el - cut2End) / 125));
       }
       return;
     }
     if (train.phase === 'p2_result') {
       if (train.p2Won) {
-        // Real hardware (video 02:42.75-02:43.75 & manual p.13): collapsed/split M.O.G.E.R.A. on ground
-        drawPalSprite(host, MOGERA_DEFEATED, MOGERA_DEFEATED_PAL, 2, 4);
+        // Official dmgz_mogera_hurt.png from dmc-godzilla.pack (Spriters Resource 628317)
+        drawMon(host, 'dmgz_mogera', 2, 0, 'hurt', false);
       } else {
-        // Partial Phase 2 ending (<4 bars) not captured in reference videos yet (pending real-device
-        // verification); keep safe intact M.O.G.E.R.A. without counterattack or extra reaction pose.
+        // Real hardware (wcaiWFnHg4M 06:26): undamaged M.O.G.E.R.A. stands intact, followed by 8-beat 541/542 reaction
         drawMon(host, 'dmgz_mogera', 2, 0, beat ? 'idle1' : 'idle0', false);
       }
     }
@@ -2372,6 +2383,7 @@
   var BATTLE_INTRO_MS = 1300;     // Standing monster showcase ~1.2-1.5s
   var BATTLE_BANNER_MS = 1000;    // Full-screen BATTLE banner ~1.0s
   var BATTLE_ROUND_END_MS = 3000; // Win/lose celebration: 6 beats x 500ms (iB6qfXZjFYc 04:35-04:37.75, XVxYI_acd4U)
+  var BATTLE_CLEAR_MS = 3000;     // Stage CLEAR banner: 6 beats x 500ms (uWH2Bx1oDgk 1674.28s-1677.30s, MJmjo2MbNQ8 1444.64s+)
 
   var ATK_SHOOT_MS = 650;       // Shooter cut ~0.5-0.75s (iB6qfXZjFYc)
   var ATK_TARGET_MS = 700;      // Target cut ~0.5-0.75s (shoot+target = 1.35s)
@@ -2409,7 +2421,12 @@
     if (isMissRound(b, rd)) return ATK_SHOOT_MS + ATK_MISS_FLY_MS + ATK_DODGE_MS;
     if (rd && rd.bothHit) return ATK_SHOOT_MS + ATK_BURST_MS + ATK_TARGET_MS + ATK_BURST_MS;
     if (b && b.isLink && rd && rd.doubleShot) {
-      return (rd.playerHit ? ATK_SHOOT_MS : ATK_TARGET_MS) + ATK_BURST_MS;
+      // Bandai p.18 Turn 4:
+      // - Win: own double-shot + burst -> incoming shot -> player dodge (idle1 facing away)
+      // - Loss: own shot (misses on foe side) -> incoming double-shot -> hit burst
+      return rd.playerHit
+        ? (ATK_SHOOT_MS + ATK_BURST_MS + ATK_MISS_FLY_MS + ATK_DODGE_MS)
+        : (ATK_SHOOT_MS + ATK_TARGET_MS + ATK_BURST_MS);
     }
     return ATK_SHOOT_MS + ATK_TARGET_MS + ATK_BURST_MS;
   }
@@ -2496,22 +2513,42 @@
 
     if (battle.isLink && dbl) {
       if (pHit) {
+        // Bandai p.18 Turn 4 win: own double-shot + burst, then opponent shot dodged by player (idle1 facing right)
         if (el < ATK_SHOOT_MS) {
           var df = Math.min(1, el / ATK_SHOOT_MS);
           drawMon(host, s.mon, 16, 0, 'attack', false);
           drawAttackShots(host, selfShot, Math.round(12 - df * 20), true, false);
           return;
         }
-        burstAt(ATK_SHOOT_MS);
+        if (el < ATK_SHOOT_MS + ATK_BURST_MS) {
+          burstAt(ATK_SHOOT_MS);
+          return;
+        }
+        var dMissEl = el - ATK_SHOOT_MS - ATK_BURST_MS;
+        if (dMissEl < ATK_MISS_FLY_MS) {
+          var dmt = dMissEl / ATK_MISS_FLY_MS;
+          drawMon(host, s.mon, 16, 0, 'idle1', false);
+          drawAttackShots(host, foeShot, Math.round(-4 + dmt * 8), false, true);
+        } else {
+          drawMon(host, s.mon, 16, 0, 'idle1', true);
+        }
         return;
       }
-      if (el < ATK_TARGET_MS) {
-        var dtf = Math.min(1, el / ATK_TARGET_MS);
+      // Bandai p.18 Turn 4 loss: own shot (no burst), then opponent double-shot lands + burst
+      if (el < ATK_SHOOT_MS) {
+        var dlf = Math.min(1, el / ATK_SHOOT_MS);
+        drawMon(host, s.mon, 16, 0, 'attack', false);
+        drawAttackShots(host, selfShot, Math.round(12 - dlf * 20), false, false);
+        return;
+      }
+      var dInEl = el - ATK_SHOOT_MS;
+      if (dInEl < ATK_TARGET_MS) {
+        var dtf = Math.min(1, dInEl / ATK_TARGET_MS);
         drawMon(host, s.mon, 16, 0, 'idle1', false);
         drawAttackShots(host, foeShot, Math.round(-8 + dtf * 16), true, true);
         return;
       }
-      burstAt(ATK_TARGET_MS);
+      burstAt(ATK_SHOOT_MS + ATK_TARGET_MS);
       return;
     }
 
@@ -2594,13 +2631,15 @@
     var s = host.state, Da = D(), Eng = E();
     if (!s.dmgz || !s.dmgz.encounter || !Eng.canBattle(s)) return false;
     var foeMon = Da.monster(s.dmgz.encounter.foe) || Da.monster('dmgz_godzilla_1954');
+    // Real hardware (Bandai manual p.24, MJmjo2MbNQ8 1770.61s-1776.12s):
+    // Accepting a Random Encounter goes straight to foe cut-in -> foe stand -> self cut-in -> self stand -> BATTLE (no WARNING)
     battle = {
       on: true,
       isLink: false,
       isEncounter: true,
       areaIdx: -1,
       roundIdx: 0,
-      phase: 'warn',
+      phase: 'cutin_foe',
       phaseAt: nowMs(),
       foe: { mon: foeMon.id, attr: foeMon.attr, power: foeMon.power },
       result: null,
@@ -2729,8 +2768,9 @@
       battle.on = false;
       lastView = 'play';
       host.setView('play');
-    } else if (battle.phase === 'area_clear' && el >= 1800) {
-      // Real device (iB6qfXZjFYc 05:39-05:44): after CLEAR banner return directly to home screen
+    } else if (battle.phase === 'area_clear' && el >= BATTLE_CLEAR_MS) {
+      // Real device (uWH2Bx1oDgk 1674.28s-1677.30s, MJmjo2MbNQ8 1444.64s+, iB6qfXZjFYc 05:39-05:44):
+      // ~3.0s (6 beats) CLEAR banner, then straight to home screen keeping BATTLE icon lit
       battle.on = false;
       lastView = 'play';
       host.setView('play');
@@ -3201,7 +3241,12 @@
           };
           settingsSub = 'sound';
         } else {
-          // デンゲン: save then blank LCD until any key or wake event (evo/call/poop) wakes it
+          // デンゲン: save then blank LCD until any key or wake event (evo/call/poop) wakes it.
+          // Humulos & nhoko: powering off resets the Random Encounter opponent list index to 0.
+          if (s.dmgz) {
+            s.dmgz.encIdx = 0;
+            s.dmgz.encounter = null;
+          }
           host.persist();
           poweredOff = true;
           callStateRef = s;
@@ -3646,6 +3691,8 @@
     SHOT_UN_PAL: SHOT_UN_PAL,
     SUN_540: SUN_540,
     SUN_540_PAL: SUN_540_PAL,
+    SKULL_543: SKULL_543,
+    SKULL_543_PAL: SKULL_543_PAL,
     SKULL_544: SKULL_544,
     SKULL_544_PAL: SKULL_544_PAL,
     GLOOM_541: GLOOM_541,
@@ -3669,6 +3716,7 @@
     UNFREEZE_IDLE_MS: UNFREEZE_IDLE_MS,
     UNFREEZE_TOTAL_MS: UNFREEZE_TOTAL_MS,
     TRAIN_P1_MISS_SHOT_MS: TRAIN_P1_MISS_SHOT_MS,
+    TRAIN_P1_BURST_MS: TRAIN_P1_BURST_MS,
     TRAIN_P1_GLOOM_MS: TRAIN_P1_GLOOM_MS,
     TRAIN_P1_FAIL_MS: TRAIN_P1_FAIL_MS,
     TRAIN_P2_INTRO_MS: TRAIN_P2_INTRO_MS,
@@ -3685,6 +3733,7 @@
     BATTLE_INTRO_MS: BATTLE_INTRO_MS,
     BATTLE_BANNER_MS: BATTLE_BANNER_MS,
     BATTLE_ROUND_END_MS: BATTLE_ROUND_END_MS,
+    BATTLE_CLEAR_MS: BATTLE_CLEAR_MS,
     ATK_SHOOT_MS: ATK_SHOOT_MS,
     ATK_TARGET_MS: ATK_TARGET_MS,
     ATK_BURST_MS: ATK_BURST_MS,
