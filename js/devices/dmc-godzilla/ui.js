@@ -543,6 +543,10 @@
   var SKULL_LOSE_COLOR = '#c8e4ff'; // Light blue/white defeat corner skull (DMC link XVxYI_acd4U)
   var POSE_HAPPY_MS = 3000;         // Everyday single-sun happy: 6 beats x 500ms (iB6qfXZjFYc 02:44-02:46.25)
   var POSE_REFUSE_MS = 4000;        // Refuse head-shake: 8 beats x 500ms (DyiMr7WvLzc 05:00.75-05:04.75)
+  var UNFREEZE_CLOSED_MS = 350;     // Unfreeze stage 1: closed fridge hold (~250-500ms, DMC sqEwkyWSXZ8)
+  var UNFREEZE_OPEN_MS = 750;       // Unfreeze stage 2: open fridge FRIDGE_OPEN (~750ms)
+  var UNFREEZE_IDLE_MS = 1600;      // Unfreeze stage 3: monster appears idle before happy sun (~1500-1750ms)
+  var UNFREEZE_TOTAL_MS = UNFREEZE_CLOSED_MS + UNFREEZE_OPEN_MS + UNFREEZE_IDLE_MS; // 2700ms -> 3000ms happy sun
   var TRAIN_P1_WEAPON_X = 2;        // Phase 1 Anti-G weapon fixed left col (iB6qfXZjFYc 02:23.5-02:31.5)
   var TRAIN_P1_MISS_SHOT_MS = 600;  // Wrong-lane missed projectile before gloom
   var TRAIN_P1_GLOOM_MS = 2000;     // Hurt + blue gloom mark duration (timeout skips missed shot)
@@ -638,6 +642,7 @@
   var walk = { x: 8, dir: -1, lastTick: -1 };
   var eatFx = { on: false, kind: 'meat', t: 0, startedAt: 0, lastBeepBeat: -1 };
   var flushFx = { on: false, startedAt: 0, hadPoop: false, asleep: false };
+  var unfreezeFx = { on: false, startedAt: 0 };
   var poseFx = { name: null, until: 0, startedAt: 0, badge: null };
 
   // Two-phase training state
@@ -972,6 +977,17 @@
     }
   }
 
+  function settleUnfreeze(host) {
+    if (!unfreezeFx.on) return;
+    if ((nowMs() - unfreezeFx.startedAt) >= UNFREEZE_TOTAL_MS) {
+      unfreezeFx.on = false;
+      var s = host && host.state;
+      if (s && !s.dead && !s.sleeping && s.lights && s.stage !== 'egg') {
+        setPose('happy', POSE_HAPPY_MS, 'sun');
+      }
+    }
+  }
+
   function poseActive() {
     return !!(poseFx.name && nowMs() < poseFx.until);
   }
@@ -981,7 +997,7 @@
     if (tk === walk.lastTick) return;
     walk.lastTick = tk;
     if (!state || state.dead || state.sleeping || state.injured || state.stage === 'egg' ||
-        state.dmgz.coldMode || eatFx.on || flushFx.on || poseActive() || state.dmgz.encounter) {
+        state.dmgz.coldMode || eatFx.on || flushFx.on || unfreezeFx.on || poseActive() || state.dmgz.encounter) {
       return;
     }
     var pCols = Math.ceil((state.poop || 0) / 2);
@@ -1089,6 +1105,31 @@
       return;
     }
 
+    // Cold Mode (Bandai p.21, nhoko digicolor.html, sqEwkyWSXZ8): prioritized above !s.lights
+    // so freezing a sleeping/lights-off monster still shows the official 16x16 refrigerator over COLOR bg.
+    if (s.dmgz.coldMode) {
+      drawPalSprite(host, FRIDGE_CLOSED, FRIDGE_CLOSED_PAL, 8, 0);
+      return;
+    }
+
+    // Unfreeze cutscene (DMC sqEwkyWSXZ8 00:36.25-00:43.25):
+    // FRIDGE_CLOSED (350ms) -> FRIDGE_OPEN aligned at x=6 (750ms) -> monster idle (1600ms) -> 3000ms happy sun
+    settleUnfreeze(host);
+    if (unfreezeFx.on) {
+      var uEl = Math.max(0, nowMs() - unfreezeFx.startedAt);
+      if (uEl < UNFREEZE_CLOSED_MS) {
+        drawPalSprite(host, FRIDGE_CLOSED, FRIDGE_CLOSED_PAL, 8, 0);
+      } else if (uEl < UNFREEZE_CLOSED_MS + UNFREEZE_OPEN_MS) {
+        // FRIDGE_OPEN cabinet sits at cols 4..15 (vs FRIDGE_CLOSED cols 2..13); x=6 keeps cabinet locked at screen cols 10..21
+        drawPalSprite(host, FRIDGE_OPEN, FRIDGE_OPEN_PAL, 6, 0);
+      } else {
+        var uBeat = Math.floor((uEl - UNFREEZE_CLOSED_MS - UNFREEZE_OPEN_MS) / (host.ANIM_MS || 500)) % 2;
+        var uFr = s.sleeping ? (uBeat ? 'sleep1' : 'sleep0') : (uBeat ? 'idle1' : 'idle0');
+        drawMon(host, s.mon, 8, 0, uFr, false);
+      }
+      return;
+    }
+
     // Lights off: completely dark glass, whether awake or asleep; Z/z only while asleep.
     if (!s.lights) {
       ctx.fillStyle = '#000000';
@@ -1097,12 +1138,6 @@
         var zBeat = host.animTick() % 2;
         drawBits(host, zBeat ? SLEEP_Z_BIG : SLEEP_Z_SMALL, zBeat ? 22 : 20, zBeat ? 2 : 4, '#d8ecff');
       }
-      return;
-    }
-
-    // Cold Mode (Bandai p.21, sqEwkyWSXZ8): official 16x16 refrigerator over COLOR background (no monster, snow, wash, or text)
-    if (s.dmgz.coldMode) {
-      drawPalSprite(host, FRIDGE_CLOSED, FRIDGE_CLOSED_PAL, 8, 0);
       return;
     }
 
@@ -1393,7 +1428,7 @@
     var s = host.state;
     if ((host.view || 'play') !== 'play') return false;
     if (host.getSel && host.getSel() >= 0) return false;
-    if (s.dead || s.stage === 'egg' || eatFx.on || flushFx.on) return false;
+    if (s.dead || s.stage === 'egg' || eatFx.on || flushFx.on || unfreezeFx.on) return false;
     if (s.dmgz && s.dmgz.encounter) return false;
     return true;
   }
@@ -2462,7 +2497,7 @@
     if (v === 'evo' || v === 'dying') return true;
     if (v === 'train' && train.on) return handleTrainPress(host, 'A');
     if (v === 'battle' && battle.on) return handleBattlePress(host, 'A');
-    if (eatFx.on || flushFx.on) return true;
+    if (eatFx.on || flushFx.on || unfreezeFx.on) return true;
 
     if (v === 'clock') {
       if (clockSet.on) {
@@ -2528,7 +2563,7 @@
     if (v === 'evo' || v === 'dying') return true;
     if (v === 'train' && train.on) return handleTrainPress(host, 'B');
     if (v === 'battle' && battle.on) return handleBattlePress(host, 'B');
-    if (eatFx.on || flushFx.on) return true;
+    if (eatFx.on || flushFx.on || unfreezeFx.on) return true;
 
     if (v === 'clock') {
       if (clockSet.on) {
@@ -2611,10 +2646,19 @@
         return true;
       }
       if (lightSub === 'cold') {
-        if (lightSel === 0) Eng.setColdMode(s, !s.dmgz.coldMode);
-        else {
+        if (lightSel === 0) {
+          var wasCold = !!(s.dmgz && s.dmgz.coldMode);
+          Eng.setColdMode(s, !wasCold);
+          if (wasCold && s.dmgz && !s.dmgz.coldMode) {
+            unfreezeFx = { on: true, startedAt: nowMs() };
+            poseFx = { name: null, until: 0, startedAt: 0, badge: null };
+          } else if (s.dmgz && s.dmgz.coldMode) {
+            unfreezeFx.on = false;
+          }
+        } else {
           var swapped = Eng.swapBackup(s);
           if (swapped && swapped.ok) {
+            unfreezeFx.on = false;
             poseFx = { name: null, until: 0, startedAt: 0, badge: null };
             lastEncounterPlayed = 0;
           }
@@ -2704,7 +2748,7 @@
     if (v === 'evo' || v === 'dying') return true;
     if (v === 'train' && train.on) return handleTrainPress(host, 'C');
     if (v === 'battle' && battle.on) return handleBattlePress(host, 'C');
-    if (eatFx.on || flushFx.on) return true;
+    if (eatFx.on || flushFx.on || unfreezeFx.on) return true;
 
     if (v === 'clock' && clockSet.on) {
       var sec = clockSet.h * 3600 + clockSet.m * 60;
@@ -2726,6 +2770,11 @@
       }
       host.setView('play');
       host.setSel(-1);
+      return true;
+    }
+    if (v === 'lightMenu' && lightSub === 'cold') {
+      lightSub = 'menu';
+      lightSel = 1;
       return true;
     }
     if (v === 'battleMenu' && battleSub === 'quest') {
@@ -2816,6 +2865,7 @@
     walk = { x: 8, dir: -1, lastTick: -1 };
     eatFx = { on: false, kind: 'meat', t: 0, startedAt: 0, lastBeepBeat: -1 };
     flushFx = { on: false, startedAt: 0, hadPoop: false, asleep: false };
+    unfreezeFx = { on: false, startedAt: 0 };
     poseFx = { name: null, until: 0, startedAt: 0, badge: null };
     train.on = false;
     train.phase = 'idle';
@@ -2831,11 +2881,13 @@
     lastActiveAt = nowMs();
     bindLongPressC();
     settlePose(host);
+    settleUnfreeze(host);
     if (host.view === 'evo' || host.view === 'dying') {
       train.on = false;
       battle.on = false;
       eatFx.on = false;
       flushFx.on = false;
+      unfreezeFx.on = false;
       if (host.getSel && host.getSel() >= 0 && host.setSel) host.setSel(-1);
       return;
     }
@@ -2868,6 +2920,10 @@
     SKULL_LOSE_COLOR: SKULL_LOSE_COLOR,
     POSE_HAPPY_MS: POSE_HAPPY_MS,
     POSE_REFUSE_MS: POSE_REFUSE_MS,
+    UNFREEZE_CLOSED_MS: UNFREEZE_CLOSED_MS,
+    UNFREEZE_OPEN_MS: UNFREEZE_OPEN_MS,
+    UNFREEZE_IDLE_MS: UNFREEZE_IDLE_MS,
+    UNFREEZE_TOTAL_MS: UNFREEZE_TOTAL_MS,
     TRAIN_P1_WEAPON_X: TRAIN_P1_WEAPON_X,
     TRAIN_P1_MISS_SHOT_MS: TRAIN_P1_MISS_SHOT_MS,
     TRAIN_P1_GLOOM_MS: TRAIN_P1_GLOOM_MS,
@@ -2931,7 +2987,8 @@
         battle: battle,
         poseFx: poseFx,
         eatFx: eatFx,
-        flushFx: flushFx
+        flushFx: flushFx,
+        unfreezeFx: unfreezeFx
       };
     }
   };

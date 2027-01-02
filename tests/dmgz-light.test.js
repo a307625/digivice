@@ -125,8 +125,14 @@ for (const w of ['デンキ', 'コールド', 'イレカエ']) ok(UI.dotTextWidt
   UI.pressA(m); UI.pressB(m);
   eq([m.view, UI._state().lightSub], ['lightMenu','cold'], 'コールド opens cold submenu');
   eq(actual(m), expected(['コールド','イレカエ']), 'submenu text is コールド / イレカエ');
+  // v362: 2-step C back from cold submenu (DyiMr7WvLzc 04:43-04:49)
   UI.pressC(m);
-  eq([m.view, m.state.lights, m.state.dmgz.coldMode], ['play',true,false], 'C cancels back home unchanged');
+  eq([m.view, UI._state().lightSub, UI._state().lightSel, m.state.lights, m.state.dmgz.coldMode],
+    ['lightMenu', 'menu', 1, true, false], 'first C returns from コールド/イレカエ to デンキ/コールド with cursor on コールド');
+  eq(actual(m), expected(['デンキ','コールド']), 'first C renders デンキ / コールド menu again');
+  UI.pressC(m);
+  eq([m.view, m.getSel(), m.state.lights, m.state.dmgz.coldMode],
+    ['play', -1, true, false], 'second C exits lightMenu back home unchanged and clears sel');
 }
 
 // Pre-turning lights off: falling asleep causes no call.
@@ -221,6 +227,104 @@ for(const name of ['STATUS','FEED','TRAIN','BATTLE','FLUSH','MEDIC']) {
 }
 icon(h,'LIGHT'); UI.pressA(h); UI.pressB(h); UI.pressB(h);
 ok(!h.state.dmgz.coldMode,'same cold submenu unfreezes monster');
+
+// v362: Unfreeze cutscene (FRIDGE_CLOSED -> FRIDGE_OPEN aligned at x=6 -> monster idle -> 3000ms single-sun happy -> play)
+{
+  const Sp = require(path.join(ROOT, 'js/devices/dmc-godzilla/sprites.js'));
+  const origBlit = Sp.blit;
+  const monDraws = [];
+  Sp.blit = function (ctx, id, frame, x, y, sc, flip) {
+    monDraws.push({ id, frame, x, y, flip: !!flip });
+    return true;
+  };
+  const realNow = performance.now.bind(performance);
+  try {
+    const hu = fresh(12);
+    icon(hu, 'LIGHT'); UI.pressA(hu); UI.pressB(hu); UI.pressB(hu);
+    ok(hu.state.dmgz.coldMode, 'awake monster enters cold mode');
+    icon(hu, 'LIGHT'); UI.pressA(hu); UI.pressB(hu); UI.pressB(hu);
+    const uf = UI._state().unfreezeFx;
+    ok(!hu.state.dmgz.coldMode && hu.view === 'play' && hu.getSel() === -1 && uf.on,
+      'unfreezing immediately clears coldMode, returns to play, clears sel, and starts unfreezeFx');
+    // Inputs are locked while unfreezeFx plays
+    UI.pressA(hu); UI.pressB(hu); UI.pressC(hu);
+    eq([hu.view, hu.getSel(), UI._state().unfreezeFx.on], ['play', -1, true],
+      'inputs do not interrupt unfreezeFx');
+
+    const t0 = uf.startedAt;
+    // Stage 1: FRIDGE_CLOSED (0..350ms)
+    performance.now = () => t0 + 100;
+    render(hu);
+    ok(hu.ops.some(o => o.color === '#e6f3f7') && !hu.ops.some(o => o.color === '#84dbef'),
+      'unfreeze stage 1 draws FRIDGE_CLOSED (no open-fridge cyan interior yet)');
+
+    // Stage 2: FRIDGE_OPEN aligned at x=6 (350..1100ms; cabinet cols 10..21, door cols 7..9)
+    performance.now = () => t0 + UI.UNFREEZE_CLOSED_MS + 100;
+    render(hu);
+    ok(hu.ops.some(o => o.color === '#84dbef') && hu.ops.some(o => o.color === '#5ab2c5'),
+      'unfreeze stage 2 draws official FRIDGE_OPEN sprite');
+    ok(hu.ops.some(o => o.x === 7 * 4) && Math.max(...hu.ops.map(o => o.x)) === 21 * 4,
+      'FRIDGE_OPEN aligns cabinet at cols 10..21 with open door swinging left to col 7');
+
+    // Stage 3: Fridge disappears, monster appears centered at (8, 0) (1100..2700ms)
+    performance.now = () => t0 + UI.UNFREEZE_CLOSED_MS + UI.UNFREEZE_OPEN_MS + 100;
+    monDraws.length = 0;
+    render(hu);
+    ok(!hu.ops.some(o => o.color === '#84dbef' || o.color === '#e6f3f7'),
+      'unfreeze stage 3 removes fridge sprite');
+    ok(monDraws.some(m => m.id === 'dmgz_godzilla_1954' && m.x === 32 && (m.frame === 'idle0' || m.frame === 'idle1')),
+      'unfreeze stage 3 shows monster centered idle at (8,0)');
+
+    // Stage 4: Transitions to 3000ms single top-right sun happy pose at UNFREEZE_TOTAL_MS
+    performance.now = () => t0 + UI.UNFREEZE_TOTAL_MS + 20;
+    render(hu);
+    const pf = UI._state().poseFx;
+    ok(!UI._state().unfreezeFx.on && pf.name === 'happy' && pf.badge === 'sun',
+      'unfreeze completion triggers single-sun happy pose');
+    ok(Math.abs((pf.until - pf.startedAt) - UI.POSE_HAPPY_MS) < 1e-6,
+      'unfreeze happy pose lasts POSE_HAPPY_MS (3000ms, got ' + (pf.until - pf.startedAt) + ')');
+    performance.now = () => pf.startedAt + 600;
+    render(hu);
+    const sunPx = hu.ops.filter(o => o.color === UI.SUN_COLOR);
+    ok(sunPx.length > 0 && sunPx.every(o => o.x >= 96 && o.y < 32),
+      'unfreeze happy pose draws DM20_SUN_8X8 at top-right (24,0)');
+
+    // Stage 5: After 3000ms happy pose, returns to normal play
+    performance.now = () => pf.startedAt + UI.POSE_HAPPY_MS + 50;
+    UI.tickMinigame(hu);
+    ok(!UI._state().poseFx.name && hu.view === 'play', 'after happy pose ends, returns to normal play idle');
+
+    // v362: Sleeping + lights off + Cold Mode shows fridge (NOT dark screen or Zz), and preserves lights=false on unfreeze
+    const hs = fresh(22, 59);
+    adv(hs, 60);
+    E.setLights(hs.state, false);
+    ok(hs.state.sleeping && !hs.state.lights && dark(hs), 'sleeping with lights off renders dark screen before cold mode');
+    icon(hs, 'LIGHT'); UI.pressA(hs); UI.pressB(hs); UI.pressB(hs);
+    ok(hs.state.dmgz.coldMode && hs.state.sleeping && !hs.state.lights,
+      'freezing sleeping/lights-off monster preserves sleeping and lights=false');
+    ok(!dark(hs), 'coldMode takes priority over !lights dark screen');
+    ok(hs.ops.some(o => o.color === '#e6f3f7') && !hs.ops.some(o => o.color === '#d8ecff'),
+      'coldMode while sleeping/lights-off renders FRIDGE_CLOSED with no Zz overlay');
+
+    // Unfreezing while still sleeping + lights off plays fridge open, skips daytime happy pose, restores lights-off sleep screen
+    icon(hs, 'LIGHT'); UI.pressA(hs); UI.pressB(hs); UI.pressB(hs);
+    const ufs = UI._state().unfreezeFx;
+    ok(!hs.state.dmgz.coldMode && ufs.on && hs.state.sleeping && !hs.state.lights,
+      'unfreezing sleeping/lights-off monster starts unfreezeFx without mutating lights/sleeping');
+    performance.now = () => ufs.startedAt + UI.UNFREEZE_CLOSED_MS + 100;
+    ok(!dark(hs) && hs.ops.some(o => o.color === '#84dbef'),
+      'unfreezeFx FRIDGE_OPEN still renders above !lights');
+    performance.now = () => ufs.startedAt + UI.UNFREEZE_TOTAL_MS + 50;
+    UI.tickMinigame(hs);
+    ok(!UI._state().unfreezeFx.on && !UI._state().poseFx.name,
+      'unfreezing sleeping monster skips daytime happy pose');
+    ok(dark(hs) && hs.ops.some(o => o.color === '#d8ecff'),
+      'after unfreeze finishes while sleeping with lights off, restores dark screen with Zz');
+  } finally {
+    performance.now = realNow;
+    Sp.blit = origBlit;
+  }
+}
 
 // Backup and swap.
 function backup(hh){ icon(hh,'LIGHT'); UI.pressA(hh); UI.pressB(hh); UI.pressA(hh); UI.pressB(hh); }
