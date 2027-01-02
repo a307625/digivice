@@ -323,10 +323,10 @@ console.log('5) Live runtime render audit across every screen & navigation flow'
   eq([host.view, UI._state().settingsSub, UI._state().settingsSel], ['settings', 'menu', 0],
     'Settings opens at menu item 0 (ハイケイ)');
   renderAndCheck(host, 'settings menu (ハイケイ/アカルサ)', false);
-  // Page 1 shows all 3 rows simultaneously (y = 0, 5.5, 11 -> pixel rows 0, 22, 44)
+  // Page 1 shows all 3 rows simultaneously at integer dot rows (y = 0, 6, 11 -> pixel rows 0, 24, 44)
   const menuP1Ops = renderAndCheck(host, 'settings menu page 1 (3 rows)', false);
   ok(menuP1Ops.some((o) => o[0] === 'rect' && o[2] === 0 && o[5] === '#1a1c16'), 'Settings page 1 draws row 1 (ハイケイ) at y=0');
-  ok(menuP1Ops.some((o) => o[0] === 'rect' && o[2] === 22 && o[5] === '#1a1c16'), 'Settings page 1 draws row 2 (アカルサ) at y=22');
+  ok(menuP1Ops.some((o) => o[0] === 'rect' && o[2] === 24 && o[5] === '#1a1c16'), 'Settings page 1 draws row 2 (アカルサ) at y=24');
   ok(menuP1Ops.some((o) => o[0] === 'rect' && o[2] === 44 && o[5] === '#1a1c16'), 'Settings page 1 draws row 3 (オンリョウ) at y=44');
 
   // ハイケイ sub-view: transparent background + right arrow only (no wash, no text on left)
@@ -463,13 +463,14 @@ console.log('5) Live runtime render audit across every screen & navigation flow'
   eq([bt.roundIdx, bt.phase], [2, 'warn'], 'advancing to Quest Area final Boss triggers WARNING phase');
   const warnOps = renderAndCheck(host, 'battle boss WARNING', false);
   const warnColors = new Set(warnOps.filter((o) => o[0] === 'rect').map((o) => o[5]));
-  ok(warnColors.has('#f8d818') && warnColors.has('#141414') && (warnColors.has('#d81414') || warnColors.has('#b81010')),
-    'WARNING banner draws yellow/black hazard stripes and red WARNING text');
+  ok(warnColors.has('#ffd700') && warnColors.has('#000000') && (warnColors.has('#ff2000') || warnColors.has('#6b1408')),
+    'WARNING banner draws official DMC 125/126 yellow/black hazard stripes and flashing WARNING text');
 
   bt.phase = 'area_clear';
   const clearOps = renderAndCheck(host, 'battle stage CLEAR', false);
   const clearColors = new Set(clearOps.filter((o) => o[0] === 'rect').map((o) => o[5]));
-  ok(clearColors.has('#38a8f8') && clearColors.has('#101418'), 'CLEAR banner draws blue/black borders and cyan CLEAR text');
+  ok(clearColors.has('#000000') && (clearColors.has('#00bee6') || clearColors.has('#007d94')),
+    'CLEAR banner draws official DMC 127/128 black/cyan borders and CLEAR text');
   global.DmgzSprites = origSprites;
 }
 

@@ -387,8 +387,15 @@ ok(!h.state.dmgz.coldMode,'same cold submenu unfreezes monster');
   }
 }
 
-// Backup and swap.
-function backup(hh){ icon(hh,'LIGHT'); UI.pressA(hh); UI.pressB(hh); UI.pressA(hh); UI.pressB(hh); }
+// Backup and swap (with official 1000ms DMC 556 yellow folder cutscene).
+function finishSwap(hh) {
+  const sf = UI._state().swapFx;
+  if (sf && sf.on) {
+    sf.startedAt = performance.now() - UI.SWAP_FOLDER_MS - 50;
+    UI.tickMinigame(hh);
+  }
+}
+function backup(hh){ finishSwap(hh); icon(hh,'LIGHT'); UI.pressA(hh); UI.pressB(hh); UI.pressA(hh); UI.pressB(hh); }
 h=fresh(12);
 h.state.dmgz.coldMode=false;
 h.state.train=7;
@@ -399,6 +406,11 @@ h.state.dp=11;
 const clockBefore=E.clockSeconds(h.state);
 backup(h);
 eq([h.state.stage,h.view],['egg','play'],'first backup stores monster and starts new egg');
+ok(UI._state().swapFx.on,'first backup triggers 1000ms folder cutscene');
+render(h);
+ok(h.ops.some(o=>o.color==='#efdb94') && h.ops.some(o=>o.color==='#bdb273'),'folder 556 renders yellow folder during swap');
+finishSwap(h);
+ok(!UI._state().swapFx.on && !UI._state().poseFx.name,'first backup settles cleanly into normal egg state (no happy sun)');
 eq(E.clockSeconds(h.state),clockBefore,'backup keeps device clock');
 ok(h.state.dmgz.backup && h.state.dmgz.backup.top.mon==='dmgz_godzilla_1954','backup contains original monster');
 for(let i=0;i<8;i++){E.tick(h.state,h.state.lastReal+1000);}
@@ -411,17 +423,22 @@ const remainingBefore=20*3600;
 backup(h);
 eq([h.state.mon,h.state.train,h.state.weight,h.state.dp],['dmgz_godzilla_1954',7,63,11],'swapping restores stored monster');
 eq([h.state.hunger,h.state.strength],[0,0],'restored hunger and strength are zero');
+ok(UI._state().swapFx.on,'restore triggers 1000ms folder cutscene');
+finishSwap(h);
+ok(UI._state().poseFx.name==='happy' && UI._state().poseFx.badge==='sun','restore finishes with happy sun pose');
 ok(Math.abs((h.state.evoDueAt*3600-h.state.gameTime)-remainingBefore)<0.001,'stored monster evolution timer was paused');
 eq(h.state.dmgz.backup.top.mon,replacement,'previous active monster moved into backup');
 ok(!h.state.dmgz.backup.gz.backup,'backup snapshots are not nested');
 
 // Death of the active monster must not delete the stored backup.
 backup(h);
+finishSwap(h);
 const savedMon=h.state.dmgz.backup.top.mon;
 E.hatchNext(h.state);
 ok(h.state.dmgz.backup && h.state.dmgz.backup.top.mon===savedMon,'new egg after death preserves backup');
 E.enterForm(h.state,'dmgz_godzilla_1954',false);
 backup(h);
+finishSwap(h);
 eq(h.state.mon,savedMon,'preserved backup can still be restored');
 
 console.log('Godzilla light test: '+passed+' passed, '+failed+' failed');

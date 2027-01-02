@@ -348,24 +348,110 @@
     '改': ['110010', '010111', '110010', '100101', '100010', '111101', '000000']
   };
 
-  // Real-hardware WARNING (30x5) & CLEAR (26x7) pixel banner lettering
-  var WARNING_ART = [
-    '100010010011101001010100100111',
-    '100010101010101101010110101000',
-    '101010111011001011010101101011',
-    '101010101010101001010100101001',
-    '010100101010101001010100100110'
+  // Official DMC banners (96x48 = 32x16 at 3x; /workspace/dmc-ref/v1/125..128.png, matching Bandai manual p.15 & G5.png)
+  var WARNING_125_PAL = [null, '#ffd700', '#000000', '#ff2000'];
+  var WARNING_125 = [
+    '11222112221122211222112221122211',
+    '12221122211222112221122211222112',
+    '22211222112221122211222112221122',
+    '11111111111111111111111111111111',
+    '31313113311333113113131311311331',
+    '31313133331333313313131331313333',
+    '31313131131311313313131331313113',
+    '33333131131311313313131331313111',
+    '33333133331333113133131313313133',
+    '13131131131311313133131313313113',
+    '13131131131311313133131313313113',
+    '13131131131311313113131311311331',
+    '11111111111111111111111111111111',
+    '22112221122211222112221122211222',
+    '21122211222112221122211222112221',
+    '11222112221122211222112221122211'
+  ];
+  var WARNING_126_PAL = [null, '#000000', '#ffd700', '#6b1408'];
+  var WARNING_126 = [
+    '11221112211122111221112211122111',
+    '12211122111221112211122111221112',
+    '22111221112211122111221112211122',
+    '22222222222222222222222222222222',
+    '32323223322333223223232322322332',
+    '32323233332333323323232332323333',
+    '32323232232322323323232332323223',
+    '33333232232322323323232332323222',
+    '33333233332333223233232323323233',
+    '23232232232322323233232323323223',
+    '23232232232322323233232323323223',
+    '23232232232322323223232322322332',
+    '22222222222222222222222222222222',
+    '22111221112211122111221112211122',
+    '21112211122111221112211122111221',
+    '11122111221112211122111221112211'
+  ];
+  var CLEAR_127_PAL = [null, '#000000', '#00bee6'];
+  var CLEAR_128_PAL = [null, '#000000', '#007d94'];
+  var CLEAR_127 = [
+    '12221222122212221222122212221222',
+    '22122212221222122212221222122212',
+    '11111111111111111111111111111111',
+    '11111111111111111111111111111111',
+    '11122111211111222211122111222111',
+    '11222211211111222211222211222211',
+    '11211211211111211111211211211211',
+    '11211111211111222111211211211211',
+    '11211111211111211111222211222111',
+    '11211211211111211111211211222211',
+    '11222211222211222211211211211211',
+    '11122111222211222211211211211211',
+    '11111111111111111111111111111111',
+    '11111111111111111111111111111111',
+    '22122212221222122212221222122212',
+    '12221222122212221222122212221222'
   ];
 
-  var CLEAR_ART = [
-    '0111001000001111000110001110',
-    '1000101000001000001001001001',
-    '1000001000001000001001001001',
-    '1000001000001110001111001110',
-    '1000001000001000001001001010',
-    '1000101000001000001001001001',
-    '0111001111001111001001001001'
+  // Official DMC brightness boxes (18x24 = 6x8 at 3x; /workspace/dmc-ref/v1/518.png hollow, 519.png solid)
+  var BRIGHT_518_519_PAL = [null, '#000000'];
+  var BRIGHT_518 = [
+    '000000',
+    '111110',
+    '100010',
+    '100010',
+    '100010',
+    '111110',
+    '000000',
+    '000000'
   ];
+  var BRIGHT_519 = [
+    '000000',
+    '111110',
+    '111110',
+    '111110',
+    '111110',
+    '111110',
+    '000000',
+    '000000'
+  ];
+
+  // Official DMC backup/swap folder (48x48 = 16x16 at 3x; /workspace/dmc-ref/v1/556.png, Bandai manual p.22)
+  var FOLDER_556_PAL = [null, '#000000', '#bdb273', '#d6cea5', '#efdb94', '#adaaad', '#8c8a84'];
+  var FOLDER_556 = [
+    '0000000000000000',
+    '0000000000000000',
+    '0111100000000000',
+    '0122211111111100',
+    '0133333334444210',
+    '0156565656565610',
+    '0135656565656510',
+    '0134444444464210',
+    '0134444444466210',
+    '0134444444466210',
+    '0144444444444210',
+    '0144444444444210',
+    '0111111111111110',
+    '0000000000000000',
+    '0000000000000000',
+    '0000000000000000'
+  ];
+  var SWAP_FOLDER_MS = 1000;
 
   // Godzilla-exclusive Green Monster Meat (8x8, isolated from shared ITEMS.meat!)
   var GREEN_MEAT_PAL = [
@@ -716,6 +802,7 @@
   var eatFx = { on: false, kind: 'meat', t: 0, startedAt: 0, lastBeepBeat: -1 };
   var flushFx = { on: false, startedAt: 0, hadPoop: false, asleep: false, poopCount: 0, poopPhase: 0, monX: 8, monFlip: false, monFrame: 'idle0', trig: 32 };
   var unfreezeFx = { on: false, startedAt: 0 };
+  var swapFx = { on: false, startedAt: 0, restored: false };
   var poseFx = { name: null, until: 0, startedAt: 0, badge: null };
 
   // Two-phase training state
@@ -890,7 +977,7 @@
   function isLightsOffHome(state) {
     if (!state || state.lights || state.dead || state.stage === 'egg') return false;
     if (state.dmgz && state.dmgz.coldMode) return false;
-    if (unfreezeFx.on) return false;
+    if (unfreezeFx.on || swapFx.on) return false;
     if (lastView && lastView !== 'play') return false;
     return true;
   }
@@ -1143,7 +1230,7 @@
     '.242222.',
     '.222222.'
   ];
-  var SHOT_UN_PAL = [null, '#aa823c', '#28140a', '#000000', '#e6dcd2'];
+  var SHOT_UN_PAL = POOP_DMC_PAL;
 
   function drawShot(host, shotName, col, row, flip) {
     if (shotName === 'un') {
@@ -1229,6 +1316,42 @@
     }
   }
 
+  function settleSwap(host) {
+    if (!swapFx.on) return;
+    if ((nowMs() - swapFx.startedAt) >= SWAP_FOLDER_MS) {
+      var wasRestored = !!swapFx.restored;
+      swapFx.on = false;
+      swapFx.restored = false;
+      var s = host && host.state;
+      if (wasRestored && s && !s.dead && s.stage !== 'egg') {
+        setPose('happy', POSE_HAPPY_MS, 'sun');
+      }
+    }
+  }
+
+  // Full-screen TFT backlight dimming scoped strictly to Godzilla (#device[data-model="dmc-godzilla"])
+  // so top/bottom icon rows (#screen97 + .face-icon) and middle playfield (#lcd-window) dim together.
+  function syncBrightnessDom() {
+    if (typeof document === 'undefined' || !document.head || !document.createElement || !document.head.appendChild) return;
+    var el = document.getElementById ? document.getElementById('dmgz-brightness-style') : null;
+    if (brightnessLv >= 5) {
+      if (el) el.textContent = '';
+      return;
+    }
+    if (!el) {
+      el = document.createElement('style');
+      el.id = 'dmgz-brightness-style';
+      document.head.appendChild(el);
+    }
+    var bVal = (1 - (5 - brightnessLv) * 0.14).toFixed(2);
+    el.textContent =
+      '#device[data-model="dmc-godzilla"] #screen97,' +
+      '#device[data-model="dmc-godzilla"] #lcd-window,' +
+      '#device[data-model="dmc-godzilla"] .face-icon{' +
+      'filter:brightness(' + bVal + ');' +
+      '}';
+  }
+
   function settleFlush(host) {
     if (!flushFx.on) return;
     if ((nowMs() - flushFx.startedAt) >= FLUSH_MS) {
@@ -1251,7 +1374,7 @@
     var EngW = E();
     var asleepW = (EngW && EngW.isAsleep) ? EngW.isAsleep(state) : !!(state && state.sleeping);
     if (!state || state.dead || asleepW || state.injured || state.stage === 'egg' ||
-        state.dmgz.coldMode || eatFx.on || flushFx.on || unfreezeFx.on || poseActive() || state.dmgz.encounter) {
+        state.dmgz.coldMode || eatFx.on || flushFx.on || unfreezeFx.on || swapFx.on || poseActive() || state.dmgz.encounter) {
       return;
     }
     var pCols = Math.ceil((state.poop || 0) / 2);
@@ -1290,6 +1413,13 @@
       } else {
         host.blitItem('grave', host.fx(8), host.fy(0), host.ITEM);
       }
+      return;
+    }
+
+    // Backup/swap folder cutscene (Bandai manual p.22; official DMC 556 centered at (8, 0) for 1000ms)
+    settleSwap(host);
+    if (swapFx.on) {
+      drawPalSprite(host, FOLDER_556, FOLDER_556_PAL, 8, 0);
       return;
     }
 
@@ -1411,9 +1541,11 @@
       else if (poseFx.name === 'angry') fr = (pb % 2 === 1) ? 'angry' : 'idle0';
       else fr = poseFx.name;
     } else if (s.dmgz.encounter) {
-      monCol = 8;
+      // Real hardware (Bandai manual p.24, MJmjo2MbNQ8 28:41.5-28:49.5):
+      // monster stands on right (col 16, facing left) alternating idle0 <-> angry every 500ms
+      monCol = 16;
       flip = false;
-      fr = beat ? 'attack' : 'idle1';
+      fr = beat ? 'angry' : 'idle0';
     } else if (sleepingNow) {
       monCol = 8;
       flip = false;
@@ -1456,20 +1588,9 @@
       else host.blitItem('skull', host.fx(24), host.fy(0), host.ITEM);
     }
 
-    // Random Encounter dot-matrix alert (red pixel '!' + yellow/black hazard pip strip)
-    if (s.dmgz.encounter && !pActive) {
-      for (var hx = 0; hx < 32; hx++) {
-        ctx.fillStyle = ((hx + beat * 2) % 4 < 2) ? '#f8d818' : '#141414';
-        ctx.fillRect(host.fx(hx), host.fy(0), d, d);
-      }
-      if (beat) drawBits(host, RED_BANG, 2, 3, '#e82020');
-    }
-
-    // Subtle G-Cell tier corner pip on home screen
-    if (Da && !s.dmgz.encounter && !pActive) {
-      var ti = Da.GCELL.TIERS[(s.dmgz.gTier || 1) - 1];
-      ctx.fillStyle = ti.color;
-      ctx.fillRect(host.fx(0), host.fy(15), 3 * d, d);
+    // Random Encounter alert (Bandai manual p.24): clean COLOR background, red '!' only on angry frames at (10, 1)
+    if (s.dmgz.encounter && !pActive && beat) {
+      drawBits(host, RED_BANG, 10, 1, '#e82020');
     }
   }
 
@@ -1676,7 +1797,7 @@
     var s = host.state;
     if ((host.view || 'play') !== 'play') return false;
     if (host.getSel && host.getSel() >= 0) return false;
-    if (s.dead || s.stage === 'egg' || eatFx.on || flushFx.on || unfreezeFx.on) return false;
+    if (s.dead || s.stage === 'egg' || eatFx.on || flushFx.on || unfreezeFx.on || swapFx.on) return false;
     if (s.dmgz && s.dmgz.encounter) return false;
     return true;
   }
@@ -1741,9 +1862,9 @@
     clearGlass(host);
 
     if (settingsSub === 'menu') {
-      // Page 1 (sel 0..2): 3 rows simultaneously (ハイケイ / アカルサ / オンリョウ)
+      // Page 1 (sel 0..2): 3 rows simultaneously at integer dot coordinates (ハイケイ / アカルサ / オンリョウ)
       if (settingsSel < 3) {
-        var ys = [0, 5.5, 11];
+        var ys = [0, 6, 11];
         for (var i = 0; i < 3; i++) {
           if (i === settingsSel) drawBits(host, ARROW_RIGHT_SM, 0, ys[i], INK);
           drawBits(host, SETTINGS_ROW_ARTS[SETTINGS_ITEMS[i]], 6, ys[i], INK);
@@ -1759,13 +1880,7 @@
     if (settingsSub === 'bright') {
       drawDotText(host, 'アカルサ', 1, 1, INK);
       for (var b = 0; b < 5; b++) {
-        var bx = 3 + b * 5;
-        ctx.fillStyle = INK;
-        ctx.fillRect(host.fx(bx), host.fy(10), 4 * d, 5 * d);
-        if (b >= brightnessLv) {
-          ctx.fillStyle = '#e8eef2';
-          ctx.fillRect(host.fx(bx + 1), host.fy(11), 2 * d, 3 * d);
-        }
+        drawPalSprite(host, (b < brightnessLv) ? BRIGHT_519 : BRIGHT_518, BRIGHT_518_519_PAL, 1 + b * 6, 9);
       }
       return;
     }
@@ -2255,9 +2370,10 @@
           drawAttackShots(host, foeShot, Math.round(-4 + mt * 8), false, true);
         }
       } else if (missSelfShoots) {
-        if (foeId) drawMon(host, foeId, 0, 0, 'hurt', true);
+        // Real hardware (Bandai manual p.15/18, iB6qfXZjFYc 04:08.75): dodger uses idle1 facing AWAY from shooter
+        if (foeId) drawMon(host, foeId, 0, 0, 'idle1', false);
       } else {
-        drawMon(host, s.mon, 16, 0, 'hurt', false);
+        drawMon(host, s.mon, 16, 0, 'idle1', true);
       }
       return;
     }
@@ -2572,55 +2688,13 @@
   }
 
   function drawWarningBanner(host) {
-    var ctx = host.ctx;
-    var d = dotScale(host);
-    var shift = (host.animTick() % 2) * 2;
-    var x, y;
-    // Top diagonal yellow/black hazard stripes (rows 0..3)
-    for (y = 0; y < 4; y++) {
-      for (x = 0; x < 32; x++) {
-        ctx.fillStyle = (((x + y + shift) % 6) < 3) ? '#f8d818' : '#141414';
-        ctx.fillRect(host.fx(x), host.fy(y), d, d);
-      }
-    }
-    // Row 4 & Row 12 black horizontal separator lines
-    ctx.fillStyle = '#141414';
-    ctx.fillRect(host.fx(0), host.fy(4), 32 * d, d);
-    ctx.fillRect(host.fx(0), host.fy(12), 32 * d, d);
-    // Center bright yellow band (rows 5..11) + bold red pixel WARNING
-    ctx.fillStyle = '#f8d818';
-    ctx.fillRect(host.fx(0), host.fy(5), 32 * d, 7 * d);
-    drawBits(host, WARNING_ART, 1, 6, (host.animTick() % 2) ? '#d81414' : '#b81010');
-    // Bottom diagonal yellow/black hazard stripes (rows 13..15)
-    for (y = 13; y < 16; y++) {
-      for (x = 0; x < 32; x++) {
-        ctx.fillStyle = (((x + y + shift) % 6) < 3) ? '#f8d818' : '#141414';
-        ctx.fillRect(host.fx(x), host.fy(y), d, d);
-      }
-    }
+    var beat = host.animTick() % 2;
+    drawPalSprite(host, beat ? WARNING_126 : WARNING_125, beat ? WARNING_126_PAL : WARNING_125_PAL, 0, 0);
   }
 
   function drawClearBanner(host) {
-    var ctx = host.ctx;
-    var d = dotScale(host);
-    var x;
-    var blue = '#38a8f8';
-    var dark = '#101418';
-    // Top & bottom cyan-blue / black checkered filmstrip borders (rows 0..2, 13..15)
-    ctx.fillStyle = blue;
-    ctx.fillRect(host.fx(0), host.fy(0), 32 * d, d);
-    ctx.fillRect(host.fx(0), host.fy(2), 32 * d, d);
-    ctx.fillRect(host.fx(0), host.fy(13), 32 * d, d);
-    ctx.fillRect(host.fx(0), host.fy(15), 32 * d, d);
-    for (x = 0; x < 32; x++) {
-      ctx.fillStyle = (x % 2 === 0) ? dark : blue;
-      ctx.fillRect(host.fx(x), host.fy(1), d, d);
-      ctx.fillRect(host.fx(x), host.fy(14), d, d);
-    }
-    // Center black band (rows 3..12) + crisp cyan-blue pixel CLEAR
-    ctx.fillStyle = dark;
-    ctx.fillRect(host.fx(0), host.fy(3), 32 * d, 10 * d);
-    drawBits(host, CLEAR_ART, 2, 4, (host.animTick() % 2) ? '#58c8ff' : '#38a8f8');
+    var beat = host.animTick() % 2;
+    drawPalSprite(host, CLEAR_127, beat ? CLEAR_128_PAL : CLEAR_127_PAL, 0, 0);
   }
 
   function drawBattle(host) {
@@ -2806,8 +2880,6 @@
     }
 
     if (t < 6) {
-      ctx.fillStyle = beat ? 'rgba(64, 200, 255, 0.35)' : 'rgba(255, 64, 64, 0.25)';
-      ctx.fillRect(0, 0, host.LCD_W, host.LCD_H);
       drawMon(host, beat ? toId : fromId, 8, 0, 'idle0', false);
     } else {
       drawMon(host, toId, 8, 0, beat ? 'attack' : 'happy', false);
@@ -2819,12 +2891,9 @@
 
   function drawDying(host) {
     var s = host.state, Sp = S();
-    var ctx = host.ctx;
     if (Sp && !Sp.isLoaded()) Sp.load();
     clearGlass(host);
     var beat = host.animTick() % 2;
-    ctx.fillStyle = beat ? 'rgba(18, 10, 14, 0.55)' : 'rgba(36, 12, 16, 0.35)';
-    ctx.fillRect(0, 0, host.LCD_W, host.LCD_H);
     if (!beat) drawMon(host, s.mon, 8, 0, 'hurt', false);
     host.blitItem('skull', host.fx(24), host.fy(0), host.ITEM);
   }
@@ -2861,10 +2930,7 @@
     else if (v === 'lightMenu') drawLightMenu(host);
     else if (v === 'battleMenu') drawQuestMenu(host);
     else drawPlay(host);
-    if (brightnessLv < 5 && host.ctx) {
-      host.ctx.fillStyle = 'rgba(0, 0, 0, ' + ((5 - brightnessLv) * 0.14).toFixed(2) + ')';
-      host.ctx.fillRect(0, 0, host.LCD_W, host.LCD_H);
-    }
+    syncBrightnessDom();
   }
 
   // ---- Input Handlers (A / B / C / Chords) ----
@@ -2886,7 +2952,7 @@
     if (v === 'evo' || v === 'dying') return true;
     if (v === 'train' && train.on) return handleTrainPress(host, 'A');
     if (v === 'battle' && battle.on) return handleBattlePress(host, 'A');
-    if (eatFx.on || flushFx.on || unfreezeFx.on) return true;
+    if (eatFx.on || flushFx.on || unfreezeFx.on || swapFx.on) return true;
 
     if (v === 'clock') {
       if (clockSet.on) {
@@ -2902,6 +2968,7 @@
         host.persist();
       } else if (settingsSub === 'bright') {
         brightnessLv = (brightnessLv % 5) + 1;
+        syncBrightnessDom();
       } else if (settingsSub === 'sound') {
         // 2 (大) -> 1 (小) -> 0 (オフ) -> 2 (大)
         soundLv = (soundLv + 2) % 3;
@@ -2952,7 +3019,7 @@
     if (v === 'evo' || v === 'dying') return true;
     if (v === 'train' && train.on) return handleTrainPress(host, 'B');
     if (v === 'battle' && battle.on) return handleBattlePress(host, 'B');
-    if (eatFx.on || flushFx.on || unfreezeFx.on) return true;
+    if (eatFx.on || flushFx.on || unfreezeFx.on || swapFx.on) return true;
 
     if (v === 'clock') {
       if (clockSet.on) {
@@ -3048,6 +3115,7 @@
           if (swapped && swapped.ok) {
             unfreezeFx.on = false;
             poseFx = { name: null, until: 0, startedAt: 0, badge: null };
+            swapFx = { on: true, startedAt: nowMs(), restored: !!swapped.restored };
             lastEncounterPlayed = 0;
           }
         }
@@ -3161,7 +3229,7 @@
     if (v === 'evo' || v === 'dying') return true;
     if (v === 'train' && train.on) return handleTrainPress(host, 'C');
     if (v === 'battle' && battle.on) return handleBattlePress(host, 'C');
-    if (eatFx.on || flushFx.on || unfreezeFx.on) return true;
+    if (eatFx.on || flushFx.on || unfreezeFx.on || swapFx.on) return true;
 
     if (v === 'clock' && clockSet.on) {
       var sec = clockSet.h * 3600 + clockSet.m * 60;
@@ -3288,7 +3356,9 @@
     eatFx = { on: false, kind: 'meat', t: 0, startedAt: 0, lastBeepBeat: -1 };
     flushFx = { on: false, startedAt: 0, hadPoop: false, asleep: false, poopCount: 0, poopPhase: 0, monX: 8, monFlip: false, monFrame: 'idle0', trig: 32 };
     unfreezeFx = { on: false, startedAt: 0 };
+    swapFx = { on: false, startedAt: 0, restored: false };
     poseFx = { name: null, until: 0, startedAt: 0, badge: null };
+    syncBrightnessDom();
     train.on = false;
     train.phase = 'idle';
     train.failWeaponX = 0;
@@ -3318,12 +3388,14 @@
     settlePose(host);
     settleFlush(host);
     settleUnfreeze(host);
+    settleSwap(host);
     if (host.view === 'evo' || host.view === 'dying') {
       train.on = false;
       battle.on = false;
       eatFx.on = false;
       flushFx.on = false;
       unfreezeFx.on = false;
+      swapFx.on = false;
       if (host.getSel && host.getSel() >= 0 && host.setSel) host.setSel(-1);
       return;
     }
@@ -3350,6 +3422,20 @@
     GREEN_MEAT_FRAMES: GREEN_MEAT_FRAMES,
     EXTRA_GLYPHS: EXTRA_GLYPHS,
     WORD_ARTS: WORD_ARTS,
+    WARNING_125: WARNING_125,
+    WARNING_125_PAL: WARNING_125_PAL,
+    WARNING_126: WARNING_126,
+    WARNING_126_PAL: WARNING_126_PAL,
+    CLEAR_127: CLEAR_127,
+    CLEAR_127_PAL: CLEAR_127_PAL,
+    CLEAR_128_PAL: CLEAR_128_PAL,
+    BRIGHT_518: BRIGHT_518,
+    BRIGHT_519: BRIGHT_519,
+    BRIGHT_518_519_PAL: BRIGHT_518_519_PAL,
+    FOLDER_556: FOLDER_556,
+    FOLDER_556_PAL: FOLDER_556_PAL,
+    SWAP_FOLDER_MS: SWAP_FOLDER_MS,
+    SHOT_UN_PAL: SHOT_UN_PAL,
     SUN_540: SUN_540,
     SUN_540_PAL: SUN_540_PAL,
     SKULL_544: SKULL_544,
@@ -3436,7 +3522,8 @@
         poseFx: poseFx,
         eatFx: eatFx,
         flushFx: flushFx,
-        unfreezeFx: unfreezeFx
+        unfreezeFx: unfreezeFx,
+        swapFx: swapFx
       };
     }
   };

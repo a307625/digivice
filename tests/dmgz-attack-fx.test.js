@@ -133,7 +133,8 @@ function questClash(playerHit) {
   b.phaseAt = performance.now() - (UI.ATK_SHOOT_MS + UI.ATK_MISS_FLY_MS + 200);
   mons.length = 0; shots.length = 0; h.ops.length = 0;
   UI.draw(h);
-  ok(mons.some(m => m.id === 'dmgz_agumon' && m.frame === 'hurt'), 'engine player miss shows foe dodge pose');
+  ok(mons.some(m => m.id === 'dmgz_agumon' && m.frame === 'idle1' && m.x === 0 && m.flip === false),
+    'engine player miss shows foe dodge idle1 facing away (left, flip=false)');
   ok(shots.length === 0, 'engine miss has no projectile during dodge');
   ok(!(h.ops.length === 512 && h.ops.some(o => o.color === '#ffd700')), 'engine miss has no full-screen burst');
 
@@ -142,7 +143,8 @@ function questClash(playerHit) {
   b.phaseAt = performance.now() - (UI.ATK_SHOOT_MS + UI.ATK_MISS_FLY_MS + 200);
   mons.length = 0; shots.length = 0; h.ops.length = 0;
   UI.draw(h);
-  ok(mons.some(m => m.id === 'dmgz_godzilla_1954' && m.frame === 'hurt'), 'engine foe miss shows self dodge pose');
+  ok(mons.some(m => m.id === 'dmgz_godzilla_1954' && m.frame === 'idle1' && m.x === 64 && m.flip === true),
+    'engine foe miss shows self dodge idle1 facing away (right, flip=true)');
   ok(shots.length === 0, 'engine foe miss has no projectile during dodge');
 }
 
@@ -161,7 +163,9 @@ function questClash(playerHit) {
   b.phaseAt = performance.now() - 300;
   h.ops.length = 0;
   UI.draw(h);
-  ok(h.ops.some(o => o.color === '#28140a' || o.color === '#aa823c'), 'Raremon sludge uses nhoko c-un colours');
+  ok(h.ops.some(o => o.color === '#211408' || o.color === '#6b5931') &&
+     !h.ops.some(o => o.color === '#28140a' || o.color === '#aa823c'),
+    'Raremon sludge uses official POOP_DMC_PAL colours');
 }
 
 {
