@@ -442,8 +442,10 @@ console.log('2) Live DOM + js/ui.js end-to-end runtime harness for dmc-godzilla'
   ok(sandbox.DmgzUI._state().battle.on, 'Godzilla battle still active after >4s');
 
   // Verify live death flow: DmgzEngine.tick() reports died=true -> view='dying' -> key lock -> view='grave'
+  // Use explicit daytime clock (09:00) so sleep-pause (v372) does not pause the 6h awake injury timer
   const stDeath = sandbox.DmgzEngine.defaultState('dmgz_egg_black', { now: fakeNow });
   sandbox.DmgzEngine.enterForm(stDeath, 'dmgz_agumon', false);
+  stDeath.clockOffset = 9 * 3600;
   stDeath.injured = true;
   stDeath.dmgz.injuredSince = stDeath.gameTime;
   const rDie = sandbox.DmgzEngine.tick(stDeath, fakeNow + 6 * 3600 * 1000 + 60000);
@@ -451,7 +453,7 @@ console.log('2) Live DOM + js/ui.js end-to-end runtime harness for dmc-godzilla'
 
   // Exercise live js/ui.js death transition (play -> dying -> locked A/B/C -> grave)
   sandbox.DmgzUI._state().battle.on = false;
-  sandbox.VpetDebug.renderView('play', { state: { injured: true, evoDueAt: 99999 } });
+  sandbox.VpetDebug.renderView('play', { state: { injured: true, evoDueAt: 99999, clockOffset: 9 * 3600 } });
   // First short frame establishes injuredSince; then 6h + 2m triggers died=true -> startDyingFx() -> view='dying'
   stepFrame(60000);
   stepFrame(6 * 3600 * 1000 + 60000);

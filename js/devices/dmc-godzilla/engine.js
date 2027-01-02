@@ -63,6 +63,7 @@
       callHungerMissed: false,
       callStrengthMissed: false,
       callLightsMissed: false,
+      inSleepCycle: false,
       area7Cleared: false,
       questCleared: {},
       unlockedBgs: {},
@@ -208,6 +209,14 @@
     return h >= mon.sleepHour || h < WAKE_HOUR;
   }
 
+  function isAsleep(state) {
+    if (!state || state.dead || state.stage === 'egg' || (state.dmgz && state.dmgz.coldMode)) return false;
+    if (state.sleeping) return true;
+    // Shared js/ui.js clears state.sleeping when state.injured (1997/DM20 rule),
+    // but Godzilla monsters remain in their sleep cycle (gz.inSleepCycle) until wake-up.
+    return !!(state.dmgz && state.dmgz.inSleepCycle);
+  }
+
   function enterForm(state, monId, preserveStats) {
     var D = dataMod();
     var m = D ? D.monster(monId) : null;
@@ -288,6 +297,7 @@
     state.dead = true;
     state.sleeping = false;
     state.injured = false;
+    gz.inSleepCycle = false;
     gz.encounter = null;
     gz.pendingFragment = false;
     gz.pendingTraited = false;
@@ -505,14 +515,15 @@
       shouldSleep = false;
     }
     if (shouldSleep) {
-      if (!state.sleeping) {
-        state.sleeping = true;
+      if (!state.sleeping && !gz.inSleepCycle) {
         gz.sleepContinuousSec = 0;
         if (state.lights) {
           gz.callLightsAt = state.gameTime;
           gz.callLightsMissed = false;
         }
       }
+      state.sleeping = true;
+      gz.inSleepCycle = true;
       var sleptBefore = gz.sleepContinuousSec || 0;
       gz.sleepContinuousSec = sleptBefore + dt;
       // Full Energy after 4 continuous hours of sleep, regardless of the lights.
@@ -525,8 +536,9 @@
         recordCareMistake(state);
       }
     } else {
-      if (state.sleeping) {
+      if (state.sleeping || gz.inSleepCycle) {
         state.sleeping = false;
+        gz.inSleepCycle = false;
         state.lights = true;
         gz.callLightsAt = null;
         gz.callLightsMissed = false;
@@ -534,8 +546,15 @@
       }
     }
 
-    // Care decay (paused while sleeping)
-    if (!state.sleeping) {
+    // Care decay & active timers (paused while sleeping per nhoko digicolor.html & Humulos DMGZ Manual)
+    if (state.sleeping) {
+      // Shift start timestamps forward by dt so injury (6h), empty-heart (12h), and
+      // pending hunger/strength call (10m) timers pause during sleep and resume cleanly at wake-up.
+      if (gz.injuredSince != null) gz.injuredSince += dt;
+      if (gz.emptySince != null) gz.emptySince += dt;
+      if (gz.callHungerAt != null) gz.callHungerAt += dt;
+      if (gz.callStrengthAt != null) gz.callStrengthAt += dt;
+    } else {
       var lossSec = (m.lossMin || 48) * 60;
       // Overfeed delays only the next hunger drop; buffer pauses during sleep like normal care decay
       var hungerDt = dt;
@@ -548,13 +567,25 @@
       while (gz.hungerAccum >= lossSec) {
         gz.hungerAccum -= lossSec;
         gz.hungerOverfeedActive = false;
-        if (state.hunger > 0) state.hunger--;
+        if (state.hunger > 0) {
+          state.hunger--;
+        } else if (gz.callHungerMissed) {
+          // Humulos DMGZ Manual: an empty hunger meter calls again each heart-loss cycle
+          gz.callHungerAt = state.gameTime;
+          gz.callHungerMissed = false;
+        }
         if (state.hunger < 4) gz.meatOverfeedCount = 0;
       }
       gz.strengthAccum = (gz.strengthAccum || 0) + dt;
       while (gz.strengthAccum >= lossSec) {
         gz.strengthAccum -= lossSec;
-        if (state.strength > 0) state.strength--;
+        if (state.strength > 0) {
+          state.strength--;
+        } else if (gz.callStrengthMissed) {
+          // Humulos DMGZ Manual: an empty strength meter calls again each heart-loss cycle
+          gz.callStrengthAt = state.gameTime;
+          gz.callStrengthMissed = false;
+        }
       }
       var poopSec = D.POOP_SEC[m.stage];
       if (poopSec) {
@@ -594,7 +625,7 @@
         gz.callStrengthMissed = false;
       }
 
-      // 12 consecutive hours empty hunger/strength -> death
+      // 12 consecutive awake hours empty hunger/strength -> death
       if (state.hunger <= 0 || (state.strength <= 0 && m.stage !== 'I')) {
         if (gz.emptySince == null) gz.emptySince = state.gameTime;
         else if ((state.gameTime - gz.emptySince) >= EMPTY_DEATH_SEC) {
@@ -604,17 +635,17 @@
       } else {
         gz.emptySince = null;
       }
-    }
 
-    // 6 consecutive hours injured -> death
-    if (state.injured) {
-      if (gz.injuredSince == null) gz.injuredSince = state.gameTime;
-      else if ((state.gameTime - gz.injuredSince) >= INJURED_DEATH_SEC) {
-        triggerDeath(state, rng);
-        return;
+      // 6 consecutive awake hours injured -> death (paused during sleep per nhoko digicolor.html)
+      if (state.injured) {
+        if (gz.injuredSince == null) gz.injuredSince = state.gameTime;
+        else if ((state.gameTime - gz.injuredSince) >= INJURED_DEATH_SEC) {
+          triggerDeath(state, rng);
+          return;
+        }
+      } else {
+        gz.injuredSince = null;
       }
-    } else {
-      gz.injuredSince = null;
     }
 
     // Scheduled Random Encounter check
@@ -680,9 +711,12 @@
   }
 
   function wakeTemporarilyIfSleeping(state) {
-    if (state.sleeping) {
+    if (state.sleeping || (state.dmgz && state.dmgz.inSleepCycle)) {
       state.sleeping = false;
-      state.dmgz.sleepContinuousSec = 0;
+      if (state.dmgz) {
+        state.dmgz.inSleepCycle = false;
+        state.dmgz.sleepContinuousSec = 0;
+      }
       state.lights = true;
       state.wakeUntilGame = (state.gameTime || 0) + WAKE_CARE_SEC;
     }
@@ -690,7 +724,7 @@
 
   // Bandai p.21 + nhoko: confirming Feed, Training or Battle disturbs sleep immediately.
   function disturbSleep(state) {
-    if (!state || state.dead || !state.dmgz || state.dmgz.coldMode || !state.sleeping) return false;
+    if (!state || state.dead || !state.dmgz || state.dmgz.coldMode || (!state.sleeping && !state.dmgz.inSleepCycle)) return false;
     wakeTemporarilyIfSleeping(state);
     return true;
   }
@@ -1154,7 +1188,7 @@
     // Bandai manual 2756901.pdf, nhoko gozimon.html & Humulos DMGZ manual:
     // Random Encounter does NOT light the bottom-right Call icon; empty hunger/strength calls
     // turn off after the 10-min timeout (call*Missed) and do not light while sleeping.
-    if (state.sleeping) {
+    if (isAsleep(state)) {
       return !!(state.lights && gz.callLightsAt != null && !gz.callLightsMissed);
     }
     if (state.hunger <= 0 && !gz.callHungerMissed) return true;
@@ -1218,6 +1252,7 @@
     completeQuestArea: completeQuestArea,
     triggerEncounterNow: triggerEncounterNow,
     declineEncounter: declineEncounter,
+    isAsleep: isAsleep,
     isCallLit: isCallLit,
     cycleActiveBg: cycleActiveBg
   };

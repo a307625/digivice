@@ -688,6 +688,8 @@
 
   // Long-press C state for real-hardware Settings menu (strictly isolated to dmc-godzilla)
   var lastHost = null;
+  var lastView = 'play';
+  var darkBgCache = {};
   var lastActiveAt = 0;
   var cHoldTimer = null;
   var ignoreNextCClickUntil = 0;
@@ -867,6 +869,42 @@
     return 'night';
   }
 
+  function isLightsOffHome(state) {
+    if (!state || state.lights || state.dead || state.stage === 'egg') return false;
+    if (state.dmgz && state.dmgz.coldMode) return false;
+    if (unfreezeFx.on) return false;
+    if (lastView && lastView !== 'play') return false;
+    return true;
+  }
+
+  // Composite 96x96 lights-off glass matching real Digital Monster COLOR (n4eL02YS1-w 0:06):
+  // top/bottom icon strips (rows 0..23, 72..95) preserve the background artwork behind the icons,
+  // while the middle playfield band (rows 24..71) is full-width solid #000000 (no left/right sky bleed).
+  function darkBandCanvas(cacheKey, baseImg) {
+    if (typeof document === 'undefined') return null;
+    var tag = cacheKey + (baseImg ? ':img' : ':none');
+    if (darkBgCache[tag]) return darkBgCache[tag];
+    var cv = document.createElement('canvas');
+    cv.width = 96;
+    cv.height = 96;
+    cv.naturalWidth = 96;
+    cv.naturalHeight = 96;
+    var g = cv.getContext('2d');
+    if (g) {
+      g.imageSmoothingEnabled = false;
+      if (baseImg && (baseImg.naturalWidth || baseImg.width) > 0) {
+        g.drawImage(baseImg, 0, 0, 96, 96);
+      } else {
+        g.fillStyle = '#141c28';
+        g.fillRect(0, 0, 96, 96);
+      }
+      g.fillStyle = '#000000';
+      g.fillRect(0, 24, 96, 48);
+    }
+    darkBgCache[tag] = cv;
+    return cv;
+  }
+
   // Exposed to js/ui.js updateScreen97() for #screen97 96x96 COLOR glass rendering
   function backdropFor(state) {
     var Da = D(), Sp = S();
@@ -883,11 +921,20 @@
     var tod = todOf(state);
     var fn = Sp.bgFileName(bgKey, tod);
     var key = fn.replace(/\.png$/i, '');
+    var baseImg = Sp.bgImage(bgKey, tod);
+    if (isLightsOffHome(state)) {
+      return {
+        key: key + (baseImg ? '_dark' : '_dark_pending'),
+        bgKey: bgKey,
+        tod: tod,
+        img: darkBandCanvas(key, baseImg)
+      };
+    }
     return {
       key: key,
       bgKey: bgKey,
       tod: tod,
-      img: Sp.bgImage(bgKey, tod)
+      img: baseImg
     };
   }
 
@@ -1177,7 +1224,9 @@
     var tk = host.animTick();
     if (tk === walk.lastTick) return;
     walk.lastTick = tk;
-    if (!state || state.dead || state.sleeping || state.injured || state.stage === 'egg' ||
+    var EngW = E();
+    var asleepW = (EngW && EngW.isAsleep) ? EngW.isAsleep(state) : !!(state && state.sleeping);
+    if (!state || state.dead || asleepW || state.injured || state.stage === 'egg' ||
         state.dmgz.coldMode || eatFx.on || flushFx.on || unfreezeFx.on || poseActive() || state.dmgz.encounter) {
       return;
     }
@@ -1290,6 +1339,9 @@
       return;
     }
 
+    var EngP = E();
+    var sleepingNow = (EngP && EngP.isAsleep) ? EngP.isAsleep(s) : !!s.sleeping;
+
     // Unfreeze cutscene (DMC sqEwkyWSXZ8 00:36.25-00:43.25):
     // FRIDGE_CLOSED (350ms) -> FRIDGE_OPEN aligned at x=6 (750ms) -> monster idle (1600ms) -> 3000ms happy sun
     settleUnfreeze(host);
@@ -1302,17 +1354,17 @@
         drawPalSprite(host, FRIDGE_OPEN, FRIDGE_OPEN_PAL, 6, 0);
       } else {
         var uBeat = Math.floor((uEl - UNFREEZE_CLOSED_MS - UNFREEZE_OPEN_MS) / (host.ANIM_MS || 500)) % 2;
-        var uFr = s.sleeping ? (uBeat ? 'sleep1' : 'sleep0') : (uBeat ? 'idle1' : 'idle0');
+        var uFr = sleepingNow ? (uBeat ? 'sleep1' : 'sleep0') : (uBeat ? 'idle1' : 'idle0');
         drawMon(host, s.mon, 8, 0, uFr, false);
       }
       return;
     }
 
-    // Lights off: completely dark glass, whether awake or asleep; official DMC 537/538 Z/z only while asleep.
+    // Lights off: completely dark playfield, whether awake or asleep; official DMC 537/538 Z/z while asleep.
     if (!s.lights) {
       ctx.fillStyle = '#000000';
       ctx.fillRect(0, 0, host.LCD_W, host.LCD_H);
-      if (s.sleeping) {
+      if (sleepingNow) {
         drawSleepZ(host, true, host.animTick() % 2);
       }
       return;
@@ -1338,7 +1390,7 @@
       monCol = 8;
       flip = false;
       fr = beat ? 'attack' : 'idle1';
-    } else if (s.sleeping) {
+    } else if (sleepingNow) {
       monCol = 8;
       flip = false;
       fr = beat ? 'sleep1' : 'sleep0';
@@ -1364,7 +1416,7 @@
     }
 
     // Sleep Z when lights are still on (2Hz official DMC 535/536 beside monster at (24, 0), no overlap)
-    if (s.sleeping && !pActive) {
+    if (sleepingNow && !pActive) {
       drawSleepZ(host, false, beat);
     }
 
@@ -1610,6 +1662,7 @@
     settingsSub = 'menu';
     settingsSel = 0;
     if (host.setSel) host.setSel(-1);
+    lastView = 'settings';
     if (host.setView) host.setView('settings');
     beep(host, 1400, 45);
     return true;
@@ -2358,6 +2411,22 @@
       battle.phase = 'battle_banner';
       battle.phaseAt = nowMs();
     } else if (battle.phase === 'battle_banner' && el >= BATTLE_BANNER_MS) {
+      if (host.state && host.state.dead) {
+        battle.on = false;
+        lastView = 'dying';
+        if (host.setSel) host.setSel(-1);
+        host.setView('dying');
+        host.persist();
+        return;
+      }
+      if (!battle.isEncounter && !battle.isLink && host.state && host.state.injured) {
+        battle.on = false;
+        lastView = 'play';
+        if (host.setSel) host.setSel(-1);
+        host.setView('play');
+        host.persist();
+        return;
+      }
       battle.result = Eng.resolveBattle(host.state, battle.foe, {
         isEncounter: battle.isEncounter,
         chargeCost: battle.isEncounter ? true : (battle.roundIdx === 0)
@@ -2376,6 +2445,25 @@
       }
     } else if (battle.phase === 'round_end' && el >= BATTLE_ROUND_END_MS) {
       var won = !!(battle.result && battle.result.won);
+      var bs = host.state;
+      // Death during battle (e.g. 15th injury in form): enter dying flow immediately; never continue Quest or clear Area.
+      if (bs && bs.dead) {
+        battle.on = false;
+        lastView = 'dying';
+        if (host.setSel) host.setSel(-1);
+        host.setView('dying');
+        host.persist();
+        return;
+      }
+      // Injury during a Quest round: end Quest immediately (injured monsters cannot battle; never grant Area Clear).
+      if (!battle.isEncounter && !battle.isLink && bs && bs.injured) {
+        battle.on = false;
+        lastView = 'play';
+        if (host.setSel) host.setSel(-1);
+        host.setView('play');
+        host.persist();
+        return;
+      }
       if (!battle.isEncounter && !battle.isLink && won) {
         var area = Da.QUEST_AREAS[battle.areaIdx];
         if (area && battle.roundIdx + 1 < area.rounds.length) {
@@ -2399,10 +2487,12 @@
       // Real device (XVxYI_acd4U 00:36.5-00:40.5): after 3000ms round_end return directly to play
       // with no duplicate post-battle setPose (if injured, drawPlay enters injured idle naturally).
       battle.on = false;
+      lastView = 'play';
       host.setView('play');
     } else if (battle.phase === 'area_clear' && el >= 1800) {
       // Real device (iB6qfXZjFYc 05:39-05:44): after CLEAR banner return directly to home screen
       battle.on = false;
+      lastView = 'play';
       host.setView('play');
     }
   }
@@ -2413,6 +2503,7 @@
       if (btn === 'C') {
         battle.on = false;
         battleSub = 'mode';
+        lastView = 'battleMenu';
         host.setView('battleMenu');
         return true;
       }
@@ -2424,6 +2515,31 @@
         return true;
       }
       return true;
+    }
+    // Bandai manual p.14/16: in Quest mode, pressing C at/before the Battle Start screen of any round
+    // (warn / cutin_foe / intro_foe / cutin_self / intro_self / battle_banner — round 0 cancels before DP cost)
+    // or on the post-battle win/loss screen (round_end) cancels Quest and returns to the home screen,
+    // EXCEPT on the Stage Boss victory screen (where C cannot cancel).
+    if (!battle.isLink && !battle.isEncounter && btn === 'C') {
+      var ph = battle.phase;
+      var canCancelPre = (ph === 'warn' || ph === 'cutin_foe' || ph === 'intro_foe' ||
+                          ph === 'cutin_self' || ph === 'intro_self' || ph === 'battle_banner');
+      var canCancelEnd = false;
+      if (ph === 'round_end') {
+        var Da = D();
+        var area = (Da && Da.QUEST_AREAS) ? Da.QUEST_AREAS[battle.areaIdx] : null;
+        var isBossRound = !!(area && battle.roundIdx >= area.rounds.length - 1);
+        var won = !!(battle.result && battle.result.won);
+        canCancelEnd = !(isBossRound && won);
+      }
+      if (canCancelPre || canCancelEnd) {
+        battle.on = false;
+        var targetView = (host.state && host.state.dead) ? 'dying' : 'play';
+        lastView = targetView;
+        if (host.setSel) host.setSel(-1);
+        host.setView(targetView);
+        return true;
+      }
     }
     return true;
   }
@@ -2690,6 +2806,7 @@
   function draw(host) {
     if (!host || !host.state) return;
     lastHost = host;
+    lastView = host.view || 'play';
     lastActiveAt = nowMs();
     bindLongPressC();
     var wasOffInSettings = poweredOff && host.view === 'settings';
@@ -2912,6 +3029,7 @@
       }
       lightSub = 'menu';
       lightSel = 0;
+      lastView = 'play';
       host.setView('play');
       host.setSel(-1);
       host.persist();
@@ -2934,6 +3052,7 @@
     var cur = host.getSel();
     if (cur < 0) {
       clockSet.on = false;
+      lastView = 'clock';
       host.setView('clock');
       return true;
     }
@@ -2945,16 +3064,18 @@
       statusSub = 'menu';
       statusPage = 0;
       albumCutin = false;
+      lastView = 'status';
       host.setView('status');
     } else if (icon === 'FEED') {
       if (Eng.disturbSleep(s)) host.persist();
-      foodSel = 0; host.setView('food');
+      foodSel = 0; lastView = 'food'; host.setView('food');
     } else if (icon === 'TRAIN') { startTraining(host); }
     else if (icon === 'BATTLE') {
       if (!Eng.canBattle(s)) { setPose('refuse', POSE_REFUSE_MS); return true; }
       if (Eng.disturbSleep(s)) host.persist();
       battleSub = 'mode';
       battleModeSel = 0;
+      lastView = 'battleMenu';
       host.setView('battleMenu');
     } else if (icon === 'FLUSH') {
       // Snapshot poop count, frozen poop frame, and monster position/pose BEFORE Eng.flush clears state.poop
@@ -2984,6 +3105,7 @@
     } else if (icon === 'LIGHT') {
       lightSub = 'menu';
       lightSel = 0;
+      lastView = 'lightMenu';
       host.setView('lightMenu');
     } else if (icon === 'MEDIC') {
       var hr = Eng.heal(s);
@@ -3032,6 +3154,7 @@
         settingsSub = 'menu';
         return true;
       }
+      lastView = 'play';
       host.setView('play');
       host.setSel(-1);
       return true;
@@ -3057,10 +3180,12 @@
       return true;
     }
     if (s.dead) {
+      lastView = 'grave';
       host.setView('grave');
       host.setSel(-1);
       return true;
     }
+    lastView = 'play';
     host.setView('play');
     host.setSel(-1);
     return true;
@@ -3121,6 +3246,8 @@
     soundLv = 2;
     lastNonZeroSoundLv = 2;
     poweredOff = false;
+    lastView = 'play';
+    darkBgCache = {};
     bgBeforeEdit = null;
     foodSel = 0;
     lightSel = 0;
@@ -3150,6 +3277,7 @@
   function tickMinigame(host) {
     if (!host || !host.state) return;
     lastHost = host;
+    lastView = host.view || 'play';
     lastActiveAt = nowMs();
     bindLongPressC();
     callAlarmStep(host);
