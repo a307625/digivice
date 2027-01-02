@@ -433,11 +433,11 @@ console.log('5) Live runtime render audit across every screen & navigation flow'
     if (ph === 'p1_fail') {
       tr.phaseAt -= 700;
       const failOps = renderAndCheck(host, 'train p1_fail gloom', false);
-      ok(failOps.some((o) => o[0] === 'rect' && (o[5] === '#2040a8' || o[5] === '#182870')), 'train p1_fail renders blue gloom mark');
+      ok(failOps.some((o) => o[0] === 'rect' && o[5] === '#081c5a'), 'train p1_fail renders official 541/542 dark-blue gloom icon');
     }
     if (ph === 'p2_mash') {
       ok(ops.some((o) => o[0] === 'rect' && o[5] === '#1a1c16'), 'train p2_mash renders black stacked charge gauge');
-      ok(ops.some((o) => o[0] === 'rect' && o[5] === '#e82020'), 'train p2_mash keeps red "!" visible even at full 4 bars');
+      ok(!ops.some((o) => o[0] === 'rect' && o[5] === '#e82020'), 'train p2_mash hides red "!" at full 4 bars');
       tr.mash = 6;
       const midOps = renderAndCheck(host, 'train p2_mash mid', false);
       ok(midOps.some((o) => o[0] === 'rect' && o[5] === '#e82020'), 'train p2_mash keeps red "!" visible while charging (<4 bars)');

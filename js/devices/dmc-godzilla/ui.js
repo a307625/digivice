@@ -600,7 +600,7 @@
   var TRAIN_P2_INTRO_MS = 1500;     // M.O.G.E.R.A. solo intro (~1400-1500ms, 3 beats at 2Hz)
   var TRAIN_P2_READY_MS = 650;      // Red '!' cue before mash window
   var TRAIN_P2_MASH_MS = 4000;      // 4-second mash window (Bandai manual p.13)
-  var TRAIN_P2_FULL_HOLD_MS = 250;  // Brief full 4-bar hold with red '!' before Cut 1
+  var TRAIN_P2_FULL_HOLD_MS = 250;  // Brief full 4-bar hold (no red '!') before Cut 1
   var TRAIN_P2_CUT1_MS = 900;       // Cut 1: monster on right firing leftward (~800-1000ms)
   var TRAIN_P2_CUT2_MS = 800;       // Cut 2: M.O.G.E.R.A. on left as shot(s) fly in (~750-900ms)
   var TRAIN_P2_BURST_MS = 750;      // Full-screen 2-frame inverse hit burst: 125ms x 6 (02:42.0-02:42.625)
@@ -613,14 +613,27 @@
     '110011',
     '010010'
   ];
-  // Blue gloom/depression mark (Bandai manual p.13 トレーニング失敗！)
-  var GLOOM_ICON = [
-    '0000110',
-    '0001111',
-    '0001111',
-    '0100110',
-    '1110000',
-    '0100000'
+  // Official DMC sprites 541 & 542 (24x24 = 8x8 at 3x; 2-frame gloom/failure icon, #081c5a)
+  var GLOOM_541_542_PAL = [null, '#081c5a'];
+  var GLOOM_541 = [
+    '00000000',
+    '00000000',
+    '00000000',
+    '00000000',
+    '00000000',
+    '00011000',
+    '00011000',
+    '00100000'
+  ];
+  var GLOOM_542 = [
+    '00001100',
+    '00001111',
+    '00011111',
+    '00011110',
+    '00000110',
+    '00100000',
+    '01110000',
+    '00100000'
   ];
   // Collapsed/broken M.O.G.E.R.A. sprite (real-device video 02:42 & Bandai manual p.13)
   var MOGERA_DEFEATED_PAL = [null, '#14181e', '#dce4ec', '#7894b8', '#f0d838'];
@@ -1173,6 +1186,10 @@
     drawPalSprite(host, SKULL_544, SKULL_544_PAL, col, row);
   }
 
+  function drawGloom(host, col, row, beat) {
+    drawPalSprite(host, (beat % 2 === 1) ? GLOOM_542 : GLOOM_541, GLOOM_541_542_PAL, col, row);
+  }
+
   function drawFourCornerSuns(host) {
     drawSun(host, 0, 0);
     drawSun(host, 0, 8);
@@ -1419,7 +1436,7 @@
       drawBits(host, ANGRY_ICON, 25, 1, ab % 2 === 1 ? '#e02020' : '#f08820');
     } else if (pActive && poseFx.badge === 'gloom') {
       var gb = Math.floor(Math.max(0, nowMs() - poseFx.startedAt) / (host.ANIM_MS || 500));
-      drawBits(host, GLOOM_ICON, 24, 1, gb % 2 === 1 ? '#2040a8' : '#182870');
+      drawGloom(host, 24, 1, gb);
     }
 
     // Sleep Z when lights are still on (2Hz official DMC 535/536 beside monster at (24, 0), no overlap)
@@ -2023,7 +2040,7 @@
         var gElapsed = train.timedOut ? Math.max(0, el) : Math.max(0, el - TRAIN_P1_MISS_SHOT_MS);
         var gBeat = Math.floor(gElapsed / (host.ANIM_MS || 500));
         drawMon(host, s.mon, 8, 0, 'hurt', false);
-        drawBits(host, GLOOM_ICON, 24, 1, (gBeat % 2 === 1) ? '#2040a8' : '#182870');
+        drawGloom(host, 24, 1, gBeat);
       }
       return;
     }
@@ -2039,12 +2056,12 @@
       return;
     }
     if (train.phase === 'p2_mash') {
-      // Real hardware (video 02:38.0, 03:46.0 & manual p.13): red '!' stays visible on far left
-      // even at full 4 bars until cutting into the fire animation; 1..4 black stepped-trapezoid units
-      // stack to its right at x=10 (y=13,9,5,1), monster on right (x=18)
+      // Real hardware (iB6qfXZjFYc 02:36-02:38.5, MJmjo2MbNQ8 15:51.5-15:55.5, DyiMr7WvLzc 02:43.5-02:45.5):
+      // red '!' shows at 0..3 segments and disappears immediately when the 4th segment fills;
+      // 1..4 black stepped-trapezoid units stack at x=10 (y=13,9,5,1), monster on right (x=18)
       var segs = Math.min(4, Math.floor(train.mash / 3));
       var rowsY = [13, 9, 5, 1];
-      drawBits(host, RED_BANG, 2, 1, '#e82020');
+      if (segs < 4) drawBits(host, RED_BANG, 2, 1, '#e82020');
       for (var sg = 0; sg < segs; sg++) {
         drawBits(host, CHARGE_UNIT, 10, rowsY[sg], INK);
       }
@@ -2052,8 +2069,8 @@
       return;
     }
     if (train.phase === 'p2_fire') {
-      // Real hardware two-cut fire sequence (iB6qfXZjFYc 02:38.0-02:42.625, 03:46.0-03:49.0):
-      // 1) Brief 4-bar full hold on win (with red '!' still visible until Cut 1 begins)
+      // Real hardware two-cut fire sequence (iB6qfXZjFYc 02:37.5-02:42.625, 03:46.0-03:49.0):
+      // 1) Brief 4-bar full hold on win (only the 4-bar gauge and monster; red '!' is already gone)
       // 2) Cut 1 (~900ms): monster alone on right firing double shot (win) or single shot (partial) leftward
       // 3) Cut 2 (~800ms): M.O.G.E.R.A. alone on left facing right as shot(s) fly in from right edge
       // 4) Win impact (750ms = 125ms x 6): full-screen 2-frame inverse hit burst
@@ -2062,7 +2079,6 @@
       var cut2End = cut1End + TRAIN_P2_CUT2_MS;
       if (train.p2Won && el < holdMs) {
         var fRows = [13, 9, 5, 1];
-        drawBits(host, RED_BANG, 2, 1, '#e82020');
         for (var fg = 0; fg < 4; fg++) {
           drawBits(host, CHARGE_UNIT, 10, fRows[fg], INK);
         }
@@ -3338,6 +3354,9 @@
     SUN_540_PAL: SUN_540_PAL,
     SKULL_544: SKULL_544,
     SKULL_544_PAL: SKULL_544_PAL,
+    GLOOM_541: GLOOM_541,
+    GLOOM_542: GLOOM_542,
+    GLOOM_541_542_PAL: GLOOM_541_542_PAL,
     POOP_DMC_PAL: POOP_DMC_PAL,
     POOP_DMC_A: POOP_DMC_A,
     POOP_DMC_B: POOP_DMC_B,

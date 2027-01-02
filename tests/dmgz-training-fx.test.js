@@ -96,21 +96,30 @@ tr.phaseAt = performance.now() - (UI.TRAIN_P2_INTRO_MS + 50);
 UI.tickMinigame(h);
 ok(tr.phase === 'p2_ready', 'Phase 2 intro advances to p2_ready after TRAIN_P2_INTRO_MS (' + UI.TRAIN_P2_INTRO_MS + 'ms)');
 
-// p2_mash keeps red '!' visible even when segs === 4 (mash === 12)
-tr.phase = 'p2_mash'; tr.mash = 12;
-h.ops.length = 0; UI.draw(h);
-ok(h.ops.some(o => o.color === '#e82020'), 'Phase 2 mash keeps red "!" visible at full 4 bars');
-ok(h.ops.some(o => o.color === '#1a1c16'), 'Phase 2 mash draws 4 black charge bars');
+// v374: p2_mash shows red '!' at 0..3 bars and hides it as soon as the 4th bar fills (mash === 12)
+tr.phase = 'p2_mash';
+for (const mCount of [0, 3, 6, 9]) {
+  tr.mash = mCount;
+  h.ops.length = 0; UI.draw(h);
+  ok(h.ops.some(o => o.color === '#e82020'), 'Phase 2 mash shows red "!" at ' + (mCount / 3) + ' bars');
+}
+tr.mash = 12;
+h.ops.length = 0; mons.length = 0; UI.draw(h);
+ok(!h.ops.some(o => o.color === '#e82020'), 'Phase 2 mash hides red "!" as soon as 4th segment fills');
+ok(h.ops.some(o => o.color === '#1a1c16') && mons.some(m => m.id === st.mon && m.x === 72),
+  'Phase 2 mash keeps 4 black charge bars and monster at full 4 bars');
 
-// Phase 2 win: full-bar hold with '!' -> Cut 1 (900ms) -> Cut 2 (800ms) -> full-screen burst (125ms x 6 = 750ms)
+// Phase 2 win: full-bar hold (NO red '!') -> Cut 1 (900ms) -> Cut 2 (800ms) -> full-screen burst (125ms x 6 = 750ms)
 tr.phase = 'p2_fire'; tr.p2Won = true;
 const p2Hold = UI.TRAIN_P2_FULL_HOLD_MS;
 const p2Cut1End = p2Hold + UI.TRAIN_P2_CUT1_MS;
 const p2Cut2End = p2Cut1End + UI.TRAIN_P2_CUT2_MS;
-// During full-bar hold: red '!' still visible
+// During full-bar hold: only 4-bar gauge + monster, NO red '!' and NO shots yet
 tr.phaseAt = performance.now() - Math.floor(p2Hold / 2);
-h.ops.length = 0; shots.length = 0; UI.draw(h);
-ok(h.ops.some(o => o.color === '#e82020') && shots.length === 0, 'Phase 2 win full-bar hold keeps red "!" before Cut 1');
+h.ops.length = 0; shots.length = 0; mons.length = 0; UI.draw(h);
+ok(!h.ops.some(o => o.color === '#e82020') && shots.length === 0 &&
+   h.ops.some(o => o.color === '#1a1c16') && mons.some(m => m.id === st.mon && m.x === 72),
+  'Phase 2 win full-bar hold hides red "!" and keeps 4-bar gauge + monster before Cut 1');
 // Cut 1: monster on right fires 2 shots, red '!' gone
 tr.phaseAt = performance.now() - (p2Hold + Math.floor(UI.TRAIN_P2_CUT1_MS / 2));
 h.ops.length = 0; shots.length = 0; mons.length = 0; UI.draw(h);
@@ -150,15 +159,68 @@ tr.phaseAt = performance.now() - (UI.TRAIN_P2_CUT1_MS + UI.TRAIN_P2_CUT2_MS + 50
 UI.tickMinigame(h);
 ok(tr.phase === 'p2_result', 'Phase 2 partial advances to p2_result after Cut 1 + Cut 2 without burst');
 
-// v358/v359: Phase 1 wrong-lane failure (timedOut=false): 600ms missed shot -> 2000ms gloom -> play (sel=-1, no duplicate pose)
+// v374: Official DMC 541 & 542 2-frame 8x8 gloom icon (#081c5a), alternating every 500ms (541 first)
+const expGloomPal = [null, '#081c5a'];
+const expGloom541 = [
+  '00000000',
+  '00000000',
+  '00000000',
+  '00000000',
+  '00000000',
+  '00011000',
+  '00011000',
+  '00100000'
+];
+const expGloom542 = [
+  '00001100',
+  '00001111',
+  '00011111',
+  '00011110',
+  '00000110',
+  '00100000',
+  '01110000',
+  '00100000'
+];
+const uiSrc = require('fs').readFileSync(require('path').join(__dirname, '../js/devices/dmc-godzilla/ui.js'), 'utf8');
+ok(!uiSrc.includes('GLOOM_ICON') && !uiSrc.includes('#2040a8') && !uiSrc.includes('#182870'),
+  'hand-drawn GLOOM_ICON and invented #2040a8/#182870 removed from ui.js');
+ok(JSON.stringify(UI.GLOOM_541_542_PAL) === JSON.stringify(expGloomPal), 'GLOOM_541_542_PAL matches official 541/542 (#081c5a)');
+ok(JSON.stringify(UI.GLOOM_541) === JSON.stringify(expGloom541), 'GLOOM_541 8x8 pixels match official /workspace/dmc-ref/v1/541.png');
+ok(JSON.stringify(UI.GLOOM_542) === JSON.stringify(expGloom542), 'GLOOM_542 8x8 pixels match official /workspace/dmc-ref/v1/542.png');
+
+function expectGloomPixels(ops, grid, label) {
+  const gloomOps = ops.filter(o => o.color === '#081c5a');
+  let expCount = 0;
+  for (let r = 0; r < 8; r++) {
+    for (let c = 0; c < 8; c++) {
+      if (grid[r][c] === '1') {
+        expCount++;
+        ok(gloomOps.some(o => o.x === (24 + c) * 4 && o.y === (1 + r) * 4),
+          label + ' pixel (' + c + ',' + r + ') drawn at (' + (24 + c) + ',' + (1 + r) + ')');
+      }
+    }
+  }
+  ok(gloomOps.length === expCount, label + ' draws exact pixel count ' + expCount + ' (got ' + gloomOps.length + ')');
+}
+
+// v358/v359/v374: Phase 1 wrong-lane failure (timedOut=false): 600ms missed shot -> 2000ms hurt + 541/542 gloom -> play
 h.setSel(2);
 tr.phase = 'p1_fail'; tr.timedOut = false; tr.shotHeight = 0; tr.waves[tr.wave] = 1;
 tr.phaseAt = performance.now() - 150;
 shots.length = 0; UI.draw(h);
 ok(shots.length === 1, 'p1_fail wrong-lane press draws missed shot during first 600ms');
-tr.phaseAt = performance.now() - 900;
+// Gloom beat 0 (gElapsed=100ms): frame 541 first
+tr.phaseAt = performance.now() - (UI.TRAIN_P1_MISS_SHOT_MS + 100);
 h.ops.length = 0; UI.draw(h);
-ok(h.ops.some(o => o.color === '#2040a8' || o.color === '#182870'), 'p1_fail draws blue GLOOM_ICON during single gloom segment');
+expectGloomPixels(h.ops, expGloom541, 'p1_fail wrong-lane beat 0 (541)');
+// Gloom beat 1 (gElapsed=600ms): frame 542
+tr.phaseAt = performance.now() - (UI.TRAIN_P1_MISS_SHOT_MS + 600);
+h.ops.length = 0; UI.draw(h);
+expectGloomPixels(h.ops, expGloom542, 'p1_fail wrong-lane beat 1 (542)');
+// Gloom beat 2 (gElapsed=1100ms): frame 541
+tr.phaseAt = performance.now() - (UI.TRAIN_P1_MISS_SHOT_MS + 1100);
+h.ops.length = 0; UI.draw(h);
+expectGloomPixels(h.ops, expGloom541, 'p1_fail wrong-lane beat 2 (541)');
 tr.phaseAt = performance.now() - 2000;
 UI.tickMinigame(h);
 ok(tr.on && tr.phase === 'p1_fail', 'p1_fail wrong-lane stays active through unified gloom duration');
@@ -168,7 +230,7 @@ ok(!tr.on && h.view === 'play' && h.getSel() === -1, 'p1_fail exits directly to 
 ok(!UI._state().poseFx.name || UI._state().poseFx.until <= performance.now(),
   'p1_fail does NOT replay a duplicate gloom pose on play');
 
-// v359: Phase 1 timeout failure skips missed shot (no stray bullet from previous wave!) and goes straight to 2000ms gloom
+// v359/v374: Phase 1 timeout failure skips missed shot and goes straight to 2000ms hurt + 541/542 gloom (541 first)
 st.weight = 25; st.dmgz.gCells = 20; st.dp = 0;
 const encBeforeTo = st.dmgz.encIdx;
 h.setSel(2);
@@ -183,8 +245,11 @@ ok(st.weight === 24 && st.dmgz.gCells === 18 && st.dmgz.encIdx === (encBeforeTo 
 trTo.phaseAt = performance.now() - 150;
 shots.length = 0; h.ops.length = 0; mons.length = 0; UI.draw(h);
 ok(shots.length === 0, 'Phase 1 timeout skips missed-shot segment and fires ZERO bullets (got ' + shots.length + ')');
-ok(mons.some(m => m.frame === 'hurt' && m.x === 32) && h.ops.some(o => o.color === '#2040a8' || o.color === '#182870'),
-  'Phase 1 timeout immediately renders hurt + blue GLOOM_ICON');
+ok(mons.some(m => m.frame === 'hurt' && m.x === 32), 'Phase 1 timeout immediately renders hurt');
+expectGloomPixels(h.ops, expGloom541, 'p1_fail timeout beat 0 (541)');
+trTo.phaseAt = performance.now() - 650;
+h.ops.length = 0; UI.draw(h);
+expectGloomPixels(h.ops, expGloom542, 'p1_fail timeout beat 1 (542)');
 trTo.phaseAt = performance.now() - (UI.TRAIN_P1_GLOOM_MS - 100);
 UI.tickMinigame(h);
 ok(trTo.on && trTo.phase === 'p1_fail', 'Phase 1 timeout stays in gloom until TRAIN_P1_GLOOM_MS');
@@ -192,6 +257,17 @@ trTo.phaseAt = performance.now() - (UI.TRAIN_P1_GLOOM_MS + 50);
 UI.tickMinigame(h);
 ok(!trTo.on && h.view === 'play' && h.getSel() === -1,
   'Phase 1 timeout exits directly to play after TRAIN_P1_GLOOM_MS (2000ms) and clears sel');
+
+// v374: Low-mood gloom pose on play screen also alternates 541 -> 542 every 500ms at (24, 1)
+const pfGloom = UI._state().poseFx;
+pfGloom.name = 'hurt'; pfGloom.badge = 'gloom';
+pfGloom.startedAt = performance.now() - 100; pfGloom.until = pfGloom.startedAt + 2000;
+h.setView('play'); h.ops.length = 0; UI.draw(h);
+expectGloomPixels(h.ops, expGloom541, 'low-mood gloom pose beat 0 (541)');
+pfGloom.startedAt = performance.now() - 600; pfGloom.until = pfGloom.startedAt + 2000;
+h.ops.length = 0; UI.draw(h);
+expectGloomPixels(h.ops, expGloom542, 'low-mood gloom pose beat 1 (542)');
+pfGloom.name = null; pfGloom.badge = null; pfGloom.until = 0;
 
 // v358/v359: Phase 2 big win clears sel=-1 and triggers 3000ms (6 beats) single top-right (24, 0) sun happy pose
 h.setSel(2);
@@ -256,7 +332,7 @@ ok(Math.abs(refDur - 4000) <= 20, 'refuse lasts 4000ms (8 beats, got ' + refDur 
 rf.startedAt = performance.now() - 100; rf.until = rf.startedAt + 4000;
 mons.length = 0; h.ops.length = 0; h.items.length = 0; UI.draw(h);
 ok(mons.some(m => m.frame === 'refuse' && m.x === 32 && m.flip === false), 'refuse beat 0 faces left (flip=false) at (8,0)');
-ok(!h.ops.some(o => sunPalette.includes(o.color) || o.color === '#e02020' || o.color === '#2040a8') && h.items.length === 0,
+ok(!h.ops.some(o => sunPalette.includes(o.color) || o.color === '#e02020' || o.color === '#081c5a') && h.items.length === 0,
   'refuse draws zero emotion or status icons');
 rf.startedAt = performance.now() - 600; rf.until = rf.startedAt + 4000;
 mons.length = 0; UI.draw(h);
