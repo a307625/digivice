@@ -307,6 +307,9 @@
     var keepBackup = gz.backup ? rebaseBackup(cloneDeep(gz.backup), 0) : null;
     var keepArea7 = !!gz.area7Cleared;
     var keepBg = gz.activeBg || 'gcell';
+    var keepLinkBattles = gz.linkBattles || 0;
+    var keepLinkWins = gz.linkWins || 0;
+    var keepLinkDmcBattles = gz.linkDmcBattles || 0;
     var useFrag = !!gz.pendingFragment;
     var useTrait = !useFrag && !!gz.pendingTraited;
     var sh = D ? D.shellByEgg(newEggKind || state.eggKind) : { id: state.deviceId, eggKind: state.eggKind };
@@ -316,7 +319,7 @@
       fromFragment: useFrag,
       traited: useTrait
     });
-    // Preserve device clock and permanent progression (album, quests, unlocked BGs).
+    // Preserve device clock and permanent progression (album, quests, unlocked BGs, lifetime link counts).
     fresh.clockOffset = state.clockOffset;
     fresh.clockSyncOffset = state.clockSyncOffset;
     fresh.clockAnchor = state.clockAnchor;
@@ -328,6 +331,9 @@
     fresh.dmgz.unlockedBgs = keepBgs;
     fresh.dmgz.area7Cleared = keepArea7;
     fresh.dmgz.activeBg = keepBg;
+    fresh.dmgz.linkBattles = keepLinkBattles;
+    fresh.dmgz.linkWins = keepLinkWins;
+    fresh.dmgz.linkDmcBattles = keepLinkDmcBattles;
 
     // Copy onto existing state object in-place for callers holding reference
     var k;

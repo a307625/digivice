@@ -1171,24 +1171,16 @@
       playGodzillaMotif(host);
     }
 
-    // Dead / G-Cell Fragment / Traited Egg screen
+    // Dead / Grave screen (Bandai manual 2756901.pdf + Humulos DMGZ/DMC Manual:
+    // Traited Egg / G-Cell Fragment appears behind the grave; grave always drawn in foreground;
+    // survival-record age coordinates on grave are unverified for Godzilla and intentionally omitted)
     if (s.dead) {
       var beatD = host.animTick() % 2;
-      if (s.dmgz.pendingFragment) {
-        drawMon(host, 'dmgz_frag', 8, 0, beatD ? 'idle1' : 'idle0', false);
-        ctx.fillStyle = beatD ? '#ff3840' : '#40d8ff';
-        ctx.fillRect(host.fx(4), host.fy(2), d, d);
-        ctx.fillRect(host.fx(26), host.fy(3), d, d);
-        ctx.fillRect(host.fx(5), host.fy(12), d, d);
-        ctx.fillRect(host.fx(25), host.fy(11), d, d);
-        drawBits(host, LATIN.G, 26, 1, beatD ? '#ff3840' : '#ffe848');
-      } else if (s.dmgz.pendingTraited) {
-        drawMon(host, 'dmgz_egg', 8, 0, beatD ? 'idle1' : 'idle0', false);
-        ctx.fillStyle = beatD ? '#88e8ff' : '#ffffff';
-        ctx.fillRect(host.fx(5), host.fy(2), d, d);
-        ctx.fillRect(host.fx(26), host.fy(2), d, d);
-        ctx.fillRect(host.fx(5), host.fy(12), d, d);
-        ctx.fillRect(host.fx(26), host.fy(12), d, d);
+      var hasLeftover = !!(s.dmgz && (s.dmgz.pendingFragment || s.dmgz.pendingTraited));
+      if (hasLeftover) {
+        var leftoverId = s.dmgz.pendingFragment ? 'dmgz_frag' : 'dmgz_egg';
+        drawMon(host, leftoverId, 14, 0, beatD ? 'idle1' : 'idle0', false);
+        host.blitItem('grave', host.fx(4), host.fy(0), host.ITEM);
       } else {
         host.blitItem('grave', host.fx(8), host.fy(0), host.ITEM);
       }
@@ -3047,13 +3039,6 @@
     if (v === 'clock' && !clockSet.on) {
       var sec = Eng ? Eng.clockSeconds(s) : 0;
       clockSet = { on: true, h: Math.floor(sec / 3600), m: Math.floor((sec % 3600) / 60) };
-      return true;
-    }
-    if (s.dead) {
-      Eng.hatchNext(s);
-      host.setView('play');
-      host.setSel(-1);
-      host.persist();
       return true;
     }
     if (v === 'play' && host.setSoundOn && host.isSoundOn) {
