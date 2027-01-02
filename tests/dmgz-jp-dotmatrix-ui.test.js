@@ -355,10 +355,11 @@ console.log('5) Live runtime render audit across every screen & navigation flow'
   UI.pressA(host);
   eq(UI._state().brightnessLv, 1, 'A in アカルサ cycles brightness 5 -> 1');
   renderAndCheck(host, 'settings アカルサ sub-view', false);
-  // Restore brightness to 5 before later exact-color assertions
+  // Restore brightness to 5 before later exact-color assertions, then confirm with B
   UI.pressA(host); UI.pressA(host); UI.pressA(host); UI.pressA(host);
   eq(UI._state().brightnessLv, 5, 'brightness restored to 5');
-  UI.pressC(host);
+  UI.pressB(host);
+  eq([UI._state().settingsSub, UI._state().brightnessLv], ['menu', 5], 'B in アカルサ confirms brightness and returns to Settings menu');
 
   UI.pressA(host); // sel -> 2 (オンリョウ)
   renderAndCheck(host, 'settings menu page 1 (cursor on オンリョウ)', false);

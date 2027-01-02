@@ -673,7 +673,8 @@
   var settingsSub = 'menu'; // 'menu' | 'bg' | 'bright' | 'sound'
   var settingsSel = 0;      // 0=ハイケイ, 1=アカルサ, 2=オンリョウ, 3=デンゲン
   var brightnessLv = 5;     // 1..5
-  var soundLv = 2;          // 2=大 (default), 1=中, 0=オフ
+  var soundLv = 2;          // 2=大 (default), 1=小, 0=オフ
+  var lastNonZeroSoundLv = 2; // remembered non-zero volume for A+C unmute restore
   var poweredOff = false;   // true after デンゲン B (LCD black until any key)
   var bgBeforeEdit = null;
   var foodSel = 0;        // 0 = エサ, 1 = プロテイン
@@ -738,8 +739,33 @@
     return (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
   }
 
+  // Local WebAudio square-wave beep for Godzilla low-volume (soundLv === 1) without modifying js/audio.js
+  function playLocalBeep(freq, dur, gainVal) {
+    var AC = root.AudioContext || root.webkitAudioContext;
+    if (!AC) return false;
+    try {
+      var ac = new AC();
+      var osc = ac.createOscillator();
+      var g = ac.createGain();
+      var sec = Math.max(0.02, (dur || 55) / 1000);
+      var t = ac.currentTime + 0.005;
+      osc.type = 'square';
+      osc.frequency.setValueAtTime(freq || 1200, t);
+      g.gain.setValueAtTime(gainVal, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + sec);
+      osc.connect(g);
+      g.connect(ac.destination);
+      osc.start(t);
+      osc.stop(t + sec + 0.01);
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
   // Play brief 8-bit Godzilla theme alert motif when Random Encounter triggers
   function playGodzillaMotif(host) {
+    if (soundLv <= 0) return;
     if (!host || (host.isSoundOn && !host.isSoundOn())) return;
     var AC = root.AudioContext || root.webkitAudioContext;
     if (!AC) return;
@@ -747,6 +773,7 @@
       var ac = new AC();
       var notes = [293.66, 277.18, 261.63, 0, 293.66, 277.18, 261.63];
       var t = ac.currentTime + 0.02;
+      var peakGain = soundLv === 1 ? 0.025 : 0.06;
       for (var i = 0; i < notes.length; i++) {
         var f = notes[i];
         var dur = (i === 2 || i === 6) ? 0.22 : 0.11;
@@ -755,7 +782,7 @@
           var g = ac.createGain();
           osc.type = 'square';
           osc.frequency.setValueAtTime(f, t);
-          g.gain.setValueAtTime(0.06, t);
+          g.gain.setValueAtTime(peakGain, t);
           g.gain.exponentialRampToValueAtTime(0.001, t + dur);
           osc.connect(g);
           g.connect(ac.destination);
@@ -770,6 +797,7 @@
   function beep(host, freq, dur) {
     if (soundLv <= 0) return;
     if (host && host.isSoundOn && !host.isSoundOn()) return;
+    if (soundLv === 1 && playLocalBeep(freq, dur, 0.025)) return;
     if (root.AudioFx && typeof root.AudioFx.beep === 'function') {
       try { root.AudioFx.beep(freq || 1200, dur || 55); return; } catch (e) {}
     }
@@ -2726,8 +2754,9 @@
       } else if (settingsSub === 'bright') {
         brightnessLv = (brightnessLv % 5) + 1;
       } else if (settingsSub === 'sound') {
-        // 2 (大) -> 1 (中) -> 0 (オフ) -> 2 (大)
+        // 2 (大) -> 1 (小) -> 0 (オフ) -> 2 (大)
         soundLv = (soundLv + 2) % 3;
+        if (soundLv > 0) lastNonZeroSoundLv = soundLv;
         if (host.setSoundOn) host.setSoundOn(soundLv > 0);
       }
       return true;
@@ -2811,8 +2840,9 @@
         host.persist();
         settingsSub = 'menu';
       } else if (settingsSub === 'bright') {
-        brightnessLv = (brightnessLv % 5) + 1;
+        settingsSub = 'menu';
       } else if (settingsSub === 'sound') {
+        if (soundLv > 0) lastNonZeroSoundLv = soundLv;
         if (host.setSoundOn) host.setSoundOn(soundLv > 0);
         settingsSub = 'menu';
       }
@@ -3041,8 +3071,17 @@
       clockSet = { on: true, h: Math.floor(sec / 3600), m: Math.floor((sec % 3600) / 60) };
       return true;
     }
-    if (v === 'play' && host.setSoundOn && host.isSoundOn) {
-      var nextOn = !host.isSoundOn();
+    if (v === 'play' && (!host.getSel || host.getSel() < 0) && host.setSoundOn && host.isSoundOn) {
+      // Humulos DMGZ Manual: A+C on main screen with no icon selected toggles mute;
+      // keep soundLv synchronized with host sound state (0 <-> remembered lastNonZeroSoundLv).
+      var curOn = !!(host.isSoundOn() && soundLv > 0);
+      var nextOn = !curOn;
+      if (nextOn) {
+        soundLv = (lastNonZeroSoundLv === 1 || lastNonZeroSoundLv === 2) ? lastNonZeroSoundLv : 2;
+      } else {
+        if (soundLv > 0) lastNonZeroSoundLv = soundLv;
+        soundLv = 0;
+      }
       host.setSoundOn(nextOn);
       if (host.toast) host.toast(nextOn ? '音效：開' : '音效：關');
       return true;
@@ -3075,6 +3114,7 @@
     settingsSel = 0;
     brightnessLv = 5;
     soundLv = 2;
+    lastNonZeroSoundLv = 2;
     poweredOff = false;
     bgBeforeEdit = null;
     foodSel = 0;

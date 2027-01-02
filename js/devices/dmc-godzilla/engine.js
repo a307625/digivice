@@ -1149,6 +1149,10 @@
     return false;
   }
 
+  // Cycle only backgrounds that have bundled PNG assets under assets/user-sprites/backgrounds/.
+  // Unlocked flags for gcell_bg2 (4 locations x day/dusk/night), undersea, WarGreymon G-Erosion,
+  // and dmgz_bg_shobijin are intentionally omitted here until official PNG assets exist,
+  // avoiding 404 requests or blank/black screens.
   function cycleActiveBg(state) {
     migrateState(state);
     var gz = state.dmgz;

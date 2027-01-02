@@ -25,7 +25,7 @@ const UI = require(path.join(ROOT, 'js/devices/dmc-godzilla/ui.js'));
 
 function makeHost(st, opts) {
   opts = opts || {};
-  let view = opts.view || 'grave', sel = 2, tickVal = opts.tick || 0, persists = 0, snd = true;
+  let view = opts.view || 'grave', sel = typeof opts.sel === 'number' ? opts.sel : 2, tickVal = opts.tick || 0, persists = 0, snd = true;
   const rects = [];
   const order = [];
   const ctx = {
@@ -195,10 +195,10 @@ console.log('3) Grave screen A+C does NOT hatch new egg; ONLY A+B hatches next g
   const stPlayDead = E.defaultState('dmgz_egg_black', { now: 1700000000000 });
   E.enterForm(stPlayDead, 'dmgz_godzilla_1994', false);
   E.triggerDeath(stPlayDead, () => 0.90);
-  const hPlayDead = makeHost(stPlayDead, { view: 'play' });
+  const hPlayDead = makeHost(stPlayDead, { view: 'play', sel: -1 });
   const rACPlay = UI.maybeChord(hPlayDead, true, true);
   eq([rACPlay, stPlayDead.dead, hPlayDead.isSoundOn()], [true, true, false],
-    'A+C on dead play view toggles sound only and does NOT hatchNext');
+    'A+C on dead play view (no icon selected) toggles sound only and does NOT hatchNext');
 
   // 3c) A+B during dying animation is ignored (does not skip dying screen)
   const hDying = makeHost(stPlayDead, { view: 'dying' });
