@@ -636,7 +636,7 @@
   var longPressBound = false;
 
   var walk = { x: 8, dir: -1, lastTick: -1 };
-  var eatFx = { on: false, kind: 'meat', t: 0, startedAt: 0 };
+  var eatFx = { on: false, kind: 'meat', t: 0, startedAt: 0, lastBeepBeat: -1 };
   var flushFx = { on: false, startedAt: 0, hadPoop: false, asleep: false };
   var poseFx = { name: null, until: 0, startedAt: 0, badge: null };
 
@@ -709,6 +709,9 @@
     if (host && host.isSoundOn && !host.isSoundOn()) return;
     if (root.AudioFx && typeof root.AudioFx.beep === 'function') {
       try { root.AudioFx.beep(freq || 1200, dur || 55); return; } catch (e) {}
+    }
+    if (root.DeviceAudio && typeof root.DeviceAudio.beep === 'function') {
+      try { root.DeviceAudio.beep(true); return; } catch (e) {}
     }
   }
 
@@ -1055,14 +1058,20 @@
     // Feeding animation directly over COLOR background (Green Monster Meat / Protein pill)
     if (eatFx.on) {
       var eBeat = Math.floor((nowMs() - eatFx.startedAt) / host.ANIM_MS);
+      // Real device audio (iB6qfXZjFYc 02:03-02:20): 3 short chew beeps on open-mouth bite beats 1, 3, 5
+      if ((eBeat === 1 || eBeat === 3 || eBeat === 5) && eatFx.lastBeepBeat !== eBeat) {
+        eatFx.lastBeepBeat = eBeat;
+        beep(host, 1280, 40);
+      }
       var frE = (eBeat === 0 || eBeat >= 7) ? 'idle0' : ((eBeat % 2 === 1) ? 'eat1' : 'eat0');
       drawMon(host, s.mon, 10, 0, frE, false);
       var foodY = eBeat === 0 ? 0 : 8;
       if (eatFx.kind === 'protein') {
+        // Real device (iB6qfXZjFYc 02:15.50-02:22.50, DyiMr7WvLzc 04:56.25-04:59.50) & official DMC V1 sprites:
+        // beats 0-1 pill, beats 2-3 half_pill, beats 4-6 empty (no small_pill)
         var pillKey = null;
         if (eBeat <= 1) pillKey = 'pill';
         else if (eBeat <= 3) pillKey = 'half_pill';
-        else if (eBeat <= 5) pillKey = 'small_pill';
         if (pillKey) host.blitItem(pillKey, host.fx(0), host.fy(foodY), host.ITEM);
       } else {
         // Real device screenshots (step_360_shot_3/5/6, step_82, step_291_shot_9): late eating shows the pale bone on the left.
@@ -1073,6 +1082,7 @@
       // 7 beats (0..6, 3.5 s); beat 7 returns straight to the food menu, no extra idle beat
       if (eBeat >= 7) {
         eatFx.on = false;
+        eatFx.lastBeepBeat = -1;
         host.setView('food');
         host.setSel(SELECTABLE.indexOf('FEED'));
       }
@@ -2589,7 +2599,7 @@
       if (!r || !r.ok || r.refused) {
         setPose('refuse', POSE_REFUSE_MS);
       } else {
-        eatFx = { on: true, kind: kind, t: 0, startedAt: nowMs() };
+        eatFx = { on: true, kind: kind, t: 0, startedAt: nowMs(), lastBeepBeat: -1 };
         host.persist();
       }
       return true;
@@ -2804,7 +2814,7 @@
     questSel = 0;
     clockSet = { on: false, h: 12, m: 0, field: 0 };
     walk = { x: 8, dir: -1, lastTick: -1 };
-    eatFx = { on: false, kind: 'meat', t: 0, startedAt: 0 };
+    eatFx = { on: false, kind: 'meat', t: 0, startedAt: 0, lastBeepBeat: -1 };
     flushFx = { on: false, startedAt: 0, hadPoop: false, asleep: false };
     poseFx = { name: null, until: 0, startedAt: 0, badge: null };
     train.on = false;

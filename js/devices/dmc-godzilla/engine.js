@@ -521,6 +521,7 @@
         gz.hungerAccum -= lossSec;
         gz.hungerOverfeedActive = false;
         if (state.hunger > 0) state.hunger--;
+        if (state.hunger < 4) gz.meatOverfeedCount = 0;
       }
       gz.strengthAccum = (gz.strengthAccum || 0) + dt;
       while (gz.strengthAccum >= lossSec) {
@@ -673,7 +674,7 @@
       if (D) addGCells(state, D.GCELL.DELTA.protein);
       state.dmgz.callStrengthAt = null;
       state.dmgz.callStrengthMissed = false;
-      state.dmgz.emptySince = null;
+      if (state.hunger > 0) state.dmgz.emptySince = null;
       return { ok: true, kind: 'protein', gDelta: D ? D.GCELL.DELTA.protein : -4 };
     }
     // Meat: up to 10 overfeeds after 4 full hunger hearts (Humulos; Eric's decision)
@@ -805,6 +806,7 @@
       state.dmgz.callHungerMissed = false;
       state.dmgz.callStrengthMissed = false;
       state.dmgz.emptySince = null;
+      state.dmgz.meatOverfeedCount = 0;
       state.dmgz.hungerOverfeedBuffer = 0;
       state.dmgz.hungerOverfeedActive = false;
     } else {

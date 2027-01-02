@@ -78,20 +78,104 @@ for (const kind of ['meat', 'protein']) {
   for (let b = 0; b <= 7; b++) beats.push(snap(b));
 
   performance.now = realNow;
-  for (let b = 0; b <= 5; b++) {
-    if (kind === 'meat') ok(beats[b].meat > 0, 'meat beat ' + b + ' draws meat');
-    else ok(beats[b].items.length > 0, 'protein beat ' + b + ' draws pill');
-  }
   if (kind === 'meat') {
+    for (let b = 0; b <= 5; b++) ok(beats[b].meat > 0, 'meat beat ' + b + ' draws meat');
     for (const b of [0, 1, 2, 3, 4]) ok(beats[b].flesh > 0, 'meat beat ' + b + ' still shows green flesh');
     for (const b of [5, 6]) {
       ok(beats[b].bone > 0, 'meat beat ' + b + ' draws the leftover bone (real device)');
       ok(beats[b].flesh === 0, 'meat beat ' + b + ' bone has no flesh left');
     }
+  } else {
+    eq(beats[0].items, [['pill', 0, 0]], 'protein beat 0 draws pill at top-left (0,0)');
+    eq(beats[1].items, [['pill', 0, 32]], 'protein beat 1 draws pill at bottom-left (0,8)');
+    eq(beats[2].items, [['half_pill', 0, 32]], 'protein beat 2 draws half_pill at (0,8)');
+    eq(beats[3].items, [['half_pill', 0, 32]], 'protein beat 3 draws half_pill at (0,8)');
+    for (const b of [4, 5, 6]) {
+      eq(beats[b].items, [], 'protein beat ' + b + ' draws no pill (no non-official small_pill)');
+    }
   }
-  else ok(beats[6].items.length === 0, 'protein beat 6 draws no pill');
   ok(beats[6].on && beats[6].view !== 'food', kind + ': beat 6 still in the eat animation');
   ok(!beats[7].on && beats[7].view === 'food', kind + ': beat 7 ends animation and returns to エサ/プロテイン menu');
+  eq(UI._state().foodSel, kind === 'protein' ? 1 : 0, kind + ': returning to food menu preserves cursor selection');
+}
+
+console.log('1b) Eat animation chew beeps on beats 1, 3, 5 (deduplicated per beat, respects mute)');
+{
+  const realNow = performance.now.bind(performance);
+  const prevAudioFx = global.AudioFx;
+  const prevDevAudio = global.DeviceAudio;
+  try {
+    for (const kind of ['meat', 'protein']) {
+      const beeps = [];
+      global.AudioFx = { beep(f, d) { beeps.push({ f, d }); } };
+      delete global.DeviceAudio;
+      const st = E.defaultState('dmgz_egg_black');
+      E.enterForm(st, 'dmgz_godzilla_1954', false);
+      st.hunger = 1; st.strength = 1;
+      UI.resetUi();
+      const host = makeHost(st);
+      host.isSoundOn = () => true;
+      host.setView('food');
+      if (kind === 'protein') UI.pressA(host);
+      UI.pressB(host);
+      const t0 = UI._state().eatFx.startedAt;
+      const perBeatCounts = [];
+      for (let b = 0; b <= 7; b++) {
+        const before = beeps.length;
+        performance.now = () => t0 + b * 500 + 10;
+        UI.draw(host);
+        // Redrawing same beat must NOT trigger a second beep
+        performance.now = () => t0 + b * 500 + 200;
+        UI.draw(host);
+        perBeatCounts.push(beeps.length - before);
+      }
+      performance.now = realNow;
+      eq(perBeatCounts, [0, 1, 0, 1, 0, 1, 0, 0], kind + ': chew beeps fire exactly once on beats 1, 3, 5');
+    }
+
+    // Muted host triggers 0 beeps
+    const mutedBeeps = [];
+    global.AudioFx = { beep() { mutedBeeps.push(1); } };
+    const stM = E.defaultState('dmgz_egg_black');
+    E.enterForm(stM, 'dmgz_godzilla_1954', false);
+    stM.hunger = 1;
+    UI.resetUi();
+    const hM = makeHost(stM);
+    hM.isSoundOn = () => false;
+    hM.setView('food');
+    UI.pressB(hM);
+    const t0M = UI._state().eatFx.startedAt;
+    for (let b = 0; b <= 7; b++) {
+      performance.now = () => t0M + b * 500 + 10;
+      UI.draw(hM);
+    }
+    performance.now = realNow;
+    eq(mutedBeeps.length, 0, 'muted host triggers zero chew beeps');
+
+    // DeviceAudio fallback works when AudioFx is absent (browser runtime path)
+    delete global.AudioFx;
+    const devBeeps = [];
+    global.DeviceAudio = { beep(en) { if (en) devBeeps.push(1); } };
+    const stD = E.defaultState('dmgz_egg_black');
+    E.enterForm(stD, 'dmgz_godzilla_1954', false);
+    stD.hunger = 1;
+    UI.resetUi();
+    const hD = makeHost(stD);
+    hD.isSoundOn = () => true;
+    hD.setView('food');
+    UI.pressB(hD);
+    const t0D = UI._state().eatFx.startedAt;
+    for (let b = 0; b <= 7; b++) {
+      performance.now = () => t0D + b * 500 + 10;
+      UI.draw(hD);
+    }
+    performance.now = realNow;
+    eq(devBeeps.length, 3, 'DeviceAudio fallback triggers 3 chew beeps when sound is on');
+  } finally {
+    performance.now = realNow;
+    if (prevAudioFx === undefined) delete global.AudioFx; else global.AudioFx = prevAudioFx;
+    if (prevDevAudio === undefined) delete global.DeviceAudio; else global.DeviceAudio = prevDevAudio;
+  }
 }
 
 console.log('2) Protein: every 4 -> DP +1 and Overdose +1 (max 7), reset on evolution');
@@ -126,6 +210,20 @@ console.log('2) Protein: every 4 -> DP +1 and Overdose +1 (max 7), reset on evol
   eq([st.dp, st.dmgz.proteinOverdoses], [0, 0], 'after evolution the count restarts (3 proteins: no DP/Overdose yet)');
   E.feed(st, 'protein');
   eq([st.dp, st.dmgz.proteinOverdoses], [1, 1], 'after evolution the 4th protein adds 1 DP and 1 Overdose');
+
+  // v360: feeding protein must NOT clear emptySince while hunger is still 0
+  const stEmp = E.defaultState('dmgz_egg_black');
+  E.enterForm(stEmp, 'dmgz_godzilla_1954', false);
+  stEmp.hunger = 0;
+  stEmp.strength = 0;
+  stEmp.dmgz.emptySince = 1234;
+  E.feed(stEmp, 'protein');
+  eq([stEmp.strength, stEmp.dmgz.emptySince], [1, 1234], 'feeding protein with hunger === 0 preserves 12h emptySince timer');
+  stEmp.hunger = 1;
+  stEmp.strength = 0;
+  stEmp.dmgz.emptySince = 5678;
+  E.feed(stEmp, 'protein');
+  eq([stEmp.strength, stEmp.dmgz.emptySince], [1, null], 'feeding protein with hunger > 0 clears emptySince timer');
 }
 
 console.log('3) Battle injury chance');
@@ -241,9 +339,37 @@ function advance(st, minutes) {
   advance(base, 1); advance(over, 1);
   eq(over.hunger, 3, 'overfed monster loses a heart after normal cycle + 60 min');
   eq(over.dmgz.hungerAccum, 0, 'following hunger cycle starts normally');
+  eq(over.dmgz.meatOverfeedCount, 0, 'overfeed count resets to 0 when hunger drops below 4');
   advance(over, loss);
   eq(over.hunger, 2, 'the next hunger drop after the buffered one uses the normal cycle');
-  eq(over.dmgz.meatOverfeedCount, 4, 'overfeed count persists after a hunger drop until evolution');
+
+  // Refilling back to 4 hearts after a drop allows a fresh round of 10 overfeeds + new 60-min buffer
+  E.feed(over, 'meat'); // 2 -> 3
+  E.feed(over, 'meat'); // 3 -> 4
+  eq([over.hunger, over.dmgz.meatOverfeedCount, over.dmgz.hungerOverfeedBuffer], [4, 0, 0],
+    'refilling to 4 hearts after hunger drop starts fresh overfeed state');
+  let reOver = 0;
+  for (let i = 0; i < 10; i++) {
+    if (E.feed(over, 'meat').ok) reOver++;
+  }
+  eq([reOver, over.dmgz.meatOverfeedCount, over.dmgz.hungerOverfeedBuffer], [10, 10, 3600],
+    'after hunger drop and refill, 10 new overfeeds and a fresh 60-min buffer are allowed');
+  eq(E.feed(over, 'meat').refused, true, '11th overfeed in new cycle is refused');
+
+  // swapBackup restore zeroes hunger and resets meatOverfeedCount so overfeeding works again after refill
+  const stBk = freshMeat();
+  stBk.hunger = 4;
+  for (let i = 0; i < 10; i++) E.feed(stBk, 'meat');
+  eq(stBk.dmgz.meatOverfeedCount, 10, 'backup test pet starts maxed at 10 overfeeds');
+  E.swapBackup(stBk); // stores maxed pet in backup, spawns fresh egg
+  E.enterForm(stBk, 'dmgz_agumon', false);
+  const restored = E.swapBackup(stBk); // restores original pet with hunger=0
+  ok(restored.ok && restored.restored, 'swapBackup restores stored pet');
+  eq([stBk.hunger, stBk.dmgz.meatOverfeedCount, stBk.dmgz.hungerOverfeedBuffer, stBk.dmgz.hungerOverfeedActive],
+    [0, 0, 0, false], 'swapBackup restore resets meatOverfeedCount and overfeed buffer to 0');
+  for (let i = 0; i < 4; i++) E.feed(stBk, 'meat');
+  ok(E.feed(stBk, 'meat').ok && stBk.dmgz.meatOverfeedCount === 1,
+    'restored pet can overfeed again after refilling hunger to 4');
 }
 
 console.log('\nGodzilla feeding test: ' + passed + ' passed, ' + failed + ' failed');
