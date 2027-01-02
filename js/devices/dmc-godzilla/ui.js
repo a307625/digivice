@@ -1507,7 +1507,7 @@
       train.phase = 'p1_fail';
       train.phaseAt = nowMs();
       host.persist();
-    } else if (train.phase === 'p1_hit' && el >= 1000) {
+    } else if (train.phase === 'p1_hit' && el >= P1_SHOT_MS + 1000) {
       train.wave++;
       if (train.wave >= 5) {
         train.phase = 'p2_intro';
@@ -1590,6 +1590,8 @@
     return true;
   }
 
+  var P1_SHOT_MS = 280; // Phase 1 projectile flight before the hit explosion (v350 timing)
+
   function drawTraining(host) {
     var s = host.state, Eng = E();
     var m = Eng ? Eng.currentMon(s) : null;
@@ -1617,8 +1619,13 @@
     if (train.phase === 'p1_hit') {
       var sy = train.shotHeight === 0 ? 0 : 7;
       drawMon(host, s.mon, 22, 0, 'attack', false);
-      // iB6qfXZjFYc 02:29.750-02:30.750: 2-frame local fire explosion at target (500ms each = 1000ms)
-      if (el < 500) {
+      // v355: v351 dropped the Phase 1 projectile. Restore the v350 flight (0-280ms),
+      // then the 2-frame local explosion at the target (500ms each).
+      if (el < P1_SHOT_MS) {
+        var sx = Math.max(4, 15 - Math.floor((el / 280) * 11));
+        drawShot(host, shot, sx, sy, false);
+      } else if (el < P1_SHOT_MS + 500) {
+        // iB6qfXZjFYc 02:29.750-02:30.750: 2-frame local fire explosion at target (500ms each)
         drawPalSprite(host, HIT_SPARK_SM, HIT_STAR_PAL, 6, sy + 2);
       } else {
         drawPalSprite(host, HIT_STAR, HIT_STAR_PAL, 4, sy);

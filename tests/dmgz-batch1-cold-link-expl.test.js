@@ -153,11 +153,11 @@ function makeHost(st) {
   UI.startTraining(h);
   const tr = UI._state().train;
   tr.phase = 'p1_hit';
-  tr.phaseAt = performance.now() - 200;
+  tr.phaseAt = performance.now() - 480;
   h.ops.length = 0;
   UI.draw(h);
   const f1Ops = h.ops.length;
-  tr.phaseAt = performance.now() - 600;
+  tr.phaseAt = performance.now() - 880;
   h.ops.length = 0;
   UI.draw(h);
   const f2Ops = h.ops.length;
