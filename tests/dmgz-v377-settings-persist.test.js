@@ -318,5 +318,85 @@ console.log('4) Host reconciliation edge cases & corrupted sound JSON');
   eq(s4.UI._state().soundLv, 2, 'corrupted sound JSON defaults cleanly to soundLv=2');
 }
 
+console.log('5) Reload mid-preview on オンリョウ discards unconfirmed preview (v378)');
+{
+  // Shared host mute flag modeled like js/ui.js ('digivice-sound'), persisted ONLY when host.setSoundOn() is called
+  function bootWithHostMute(storage, hostState) {
+    const s = bootSession(storage, hostState.soundOn);
+    let setSoundCalls = 0;
+    s.host.isSoundOn = () => hostState.soundOn;
+    s.host.setSoundOn = (v) => { setSoundCalls++; hostState.soundOn = !!v; };
+    s.getSetSoundCalls = () => setSoundCalls;
+    return s;
+  }
+
+  // Case A: saved high (2, host on) -> open オンリョウ -> preview off (0) -> reload WITHOUT B or C -> comes back high (2, host on)
+  {
+    const storage = createStorage();
+    const hostState = { soundOn: true };
+    const s1 = bootWithHostMute(storage, hostState);
+    s1.UI.openSettings(s1.host);
+    s1.UI.pressA(s1.host); s1.UI.pressA(s1.host); s1.UI.pressB(s1.host); // オンリョウ (2)
+    s1.UI.pressB(s1.host); // confirm high (2)
+    eq([hostState.soundOn, JSON.parse(storage.map['digivice-dmgz-sound']).soundLv], [true, 2], 'Case A setup: saved high (2)');
+
+    const s2 = bootWithHostMute(storage, hostState);
+    s2.UI.resetUi();
+    s2.UI.draw(s2.host);
+    s2.UI.openSettings(s2.host);
+    s2.UI.pressA(s2.host); s2.UI.pressA(s2.host); s2.UI.pressB(s2.host); // open オンリョウ
+    const writesBefore = storage.writes.length;
+    s2.UI.pressA(s2.host); // preview 中 (1)
+    s2.UI.pressA(s2.host); // preview オフ (0)
+    eq(s2.UI._state().soundLv, 0, 'Case A: local preview shows soundLv=0 (オフ)');
+    eq(s2.getSetSoundCalls(), 0, 'Case A: A preview NEVER calls host.setSoundOn');
+    eq(hostState.soundOn, true, 'Case A: persisted host mute state stays true during preview');
+    eq(storage.writes.length, writesBefore, 'Case A: A preview writes zero storage');
+
+    // Direct reload mid-preview (no B, no C!)
+    const s3 = bootWithHostMute(storage, hostState);
+    s3.UI.resetUi();
+    s3.UI.draw(s3.host);
+    eq([s3.UI._state().soundLv, hostState.soundOn], [2, true], 'Case A: reload mid-preview restores confirmed high (2) & soundOn=true');
+    s3.UI.openSettings(s3.host);
+    s3.UI.pressA(s3.host); s3.UI.pressA(s3.host); s3.UI.pressB(s3.host);
+    eq(s3.UI._state().soundLv, 2, 'Case A: reopened オンリョウ shows confirmed high (2)');
+  }
+
+  // Case B: saved off (0, host off) -> open オンリョウ -> preview high (2) & med (1) -> reload WITHOUT B or C -> comes back off (0, host off)
+  {
+    const storage = createStorage();
+    const hostState = { soundOn: true };
+    const s1 = bootWithHostMute(storage, hostState);
+    s1.UI.openSettings(s1.host);
+    s1.UI.pressA(s1.host); s1.UI.pressA(s1.host); s1.UI.pressB(s1.host); // オンリョウ (2)
+    s1.UI.pressA(s1.host); // 1
+    s1.UI.pressA(s1.host); // 0
+    s1.UI.pressB(s1.host); // confirm off (0)
+    eq([hostState.soundOn, JSON.parse(storage.map['digivice-dmgz-sound']).soundLv], [false, 0], 'Case B setup: saved off (0)');
+
+    const s2 = bootWithHostMute(storage, hostState);
+    s2.UI.resetUi();
+    s2.UI.draw(s2.host);
+    s2.UI.openSettings(s2.host);
+    s2.UI.pressA(s2.host); s2.UI.pressA(s2.host); s2.UI.pressB(s2.host); // open オンリョウ (0)
+    const writesBefore = storage.writes.length;
+    s2.UI.pressA(s2.host); // preview 大 (2)
+    eq(s2.UI._state().soundLv, 2, 'Case B: local preview shows soundLv=2 (大)');
+    eq(s2.getSetSoundCalls(), 0, 'Case B: A preview NEVER calls host.setSoundOn');
+    eq(hostState.soundOn, false, 'Case B: persisted host mute state stays false during preview');
+    eq(storage.writes.length, writesBefore, 'Case B: A preview writes zero storage');
+
+    // Direct reload mid-preview (no B, no C!)
+    const s3 = bootWithHostMute(storage, hostState);
+    s3.UI.resetUi();
+    s3.UI.draw(s3.host);
+    eq([s3.UI._state().soundLv, hostState.soundOn], [0, false], 'Case B: reload mid-preview restores confirmed off (0) & soundOn=false');
+    s3.UI.openSettings(s3.host);
+    s3.UI.pressA(s3.host); s3.UI.pressA(s3.host); s3.UI.pressB(s3.host);
+    eq(s3.UI._state().soundLv, 0, 'Case B: reopened オンリョウ shows confirmed off (0)');
+  }
+}
+
 console.log('\nGodzilla v377 settings persistence test: ' + passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);

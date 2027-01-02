@@ -3045,10 +3045,9 @@
         brightnessLv = (brightnessLv % 5) + 1;
         syncBrightnessDom();
       } else if (settingsSub === 'sound') {
-        // 2 (大) -> 1 (小) -> 0 (オフ) -> 2 (大)
+        // 2 (大) -> 1 (小) -> 0 (オフ) -> 2 (大) — local preview only; do not write host mute or storage until B confirms
         soundLv = (soundLv + 2) % 3;
-        if (soundLv > 0) lastNonZeroSoundLv = soundLv;
-        if (host.setSoundOn) host.setSoundOn(soundLv > 0);
+        if (soundLv > 0) playLocalBeep(1200, 45, soundLv === 1 ? 0.025 : 0.045);
       }
       return true;
     }
@@ -3352,7 +3351,6 @@
         } else if (settingsSub === 'sound' && soundBeforeEdit !== null) {
           soundLv = soundBeforeEdit.soundLv;
           lastNonZeroSoundLv = soundBeforeEdit.lastNonZeroSoundLv;
-          if (host.setSoundOn) host.setSoundOn(soundBeforeEdit.soundOn);
           soundBeforeEdit = null;
         }
         settingsSub = 'menu';

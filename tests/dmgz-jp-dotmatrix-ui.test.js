@@ -373,15 +373,15 @@ console.log('5) Live runtime render audit across every screen & navigation flow'
   renderAndCheck(host, 'settings オンリョウ sub-view (大)', false);
   UI.pressA(host);
   eq(UI._state().soundLv, 1, 'A cycles オンリョウ 2 (大) -> 1 (中)');
-  eq(host.isSoundOn(), true, 'soundLv 1 (中) keeps host sound on');
+  eq(host.isSoundOn(), true, 'A preview does not change host sound');
   renderAndCheck(host, 'settings オンリョウ sub-view (中)', false);
   UI.pressA(host);
   eq(UI._state().soundLv, 0, 'A cycles オンリョウ 1 (中) -> 0 (オフ)');
-  eq(host.isSoundOn(), false, 'soundLv 0 (オフ) turns host sound off');
+  eq(host.isSoundOn(), true, 'A preview of オフ keeps host sound untouched until B confirms');
   renderAndCheck(host, 'settings オンリョウ sub-view (オフ)', false);
   UI.pressA(host);
   eq(UI._state().soundLv, 2, 'A cycles オンリョウ 0 (オフ) -> 2 (大)');
-  eq(host.isSoundOn(), true, 'soundLv 2 (大) turns host sound on');
+  eq(host.isSoundOn(), true, 'host sound stays on');
   UI.pressB(host);
   eq([host.view, host.getSel(), UI._state().settingsSub], ['play', -1, 'menu'],
     'B confirms オンリョウ and returns to play with sel=-1');

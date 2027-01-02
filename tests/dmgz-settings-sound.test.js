@@ -91,10 +91,10 @@ console.log('1) A+C mute shortcut requires no icon selected & stays synced with 
   // Set オンリョウ to 0 (オフ), confirm with B (returns directly to play), then A+C unmutes cleanly
   UI.openSettings(host);
   UI.pressA(host); UI.pressA(host); UI.pressB(host); // enter sound sub-view (currently 1)
-  UI.pressA(host); // 1 -> 0 (オフ)
-  eq([UI._state().soundLv, host.isSoundOn()], [0, false], 'オンリョウ sets soundLv=0 (オフ)');
-  UI.pressB(host); // returns directly to play
-  eq([host.view, host.getSel()], ['play', -1], 'B in オンリョウ (オフ) returns directly to play with sel=-1');
+  UI.pressA(host); // preview 1 -> 0 (オフ), host stays on until B confirms
+  eq([UI._state().soundLv, host.isSoundOn()], [0, true], 'オンリョウ A preview sets local soundLv=0 without muting host yet');
+  UI.pressB(host); // confirms mute & returns directly to play
+  eq([host.view, host.getSel(), host.isSoundOn()], ['play', -1, false], 'B in オンリョウ (オフ) mutes host and returns to play with sel=-1');
   eq(UI.maybeChord(host, true, true), true, 'A+C unmutes after muting via オンリョウ');
   eq([host.isSoundOn(), UI._state().soundLv], [true, 1], 'A+C after オンリョウ mute restores soundLv=1 and soundOn=true');
 }
@@ -239,10 +239,10 @@ console.log('3) Settings アカルサ / オンリョウ (Bandai manual pp.25-27)
   eq([UI._state().settingsSub, UI._state().soundLv, host.isSoundOn()], ['sound', 2, true], 'B opens オンリョウ at level 2');
   UI.pressA(host); // preview 2 -> 1
   UI.pressA(host); // preview 1 -> 0 (mute)
-  eq([UI._state().soundLv, host.isSoundOn()], [0, false], 'A previews オンリョウ mute');
+  eq([UI._state().soundLv, host.isSoundOn()], [0, true], 'A previews オンリョウ mute locally without muting host');
   UI.pressC(host);
   eq([host.view, UI._state().settingsSub, UI._state().soundLv, host.isSoundOn()], ['settings', 'menu', 2, true],
-    'C in オンリョウ returns to Settings menu without saving (reverts soundLv=2 and soundOn=true)');
+    'C in オンリョウ returns to Settings menu without saving (reverts soundLv=2 and keeps soundOn=true)');
 
   UI.pressB(host); // re-open オンリョウ (settingsSel is still 2)
   UI.pressA(host); // 2 -> 1
