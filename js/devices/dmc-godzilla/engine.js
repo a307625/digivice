@@ -244,6 +244,10 @@
     return !!(state.dmgz && state.dmgz.inSleepCycle);
   }
 
+  function asleepInDark(state) {
+    return isAsleep(state) && !state.lights;
+  }
+
   function enterForm(state, monId, preserveStats) {
     var D = dataMod();
     var m = D ? D.monster(monId) : null;
@@ -737,29 +741,32 @@
     return { ok: true, dt: simDt, evolved: evolved, died: died, from: prevMon, to: state.mon };
   }
 
+  // nhoko DMC (Godzilla follows DMC base rules): sleep disturbance only happens while
+  // asleep with the lights still ON; wakes for 600 s without changing state.lights.
   function wakeTemporarilyIfSleeping(state) {
-    if (state.sleeping || (state.dmgz && state.dmgz.inSleepCycle)) {
-      state.sleeping = false;
-      if (state.dmgz) {
-        state.dmgz.inSleepCycle = false;
-        state.dmgz.sleepContinuousSec = 0;
-      }
-      state.lights = true;
-      state.wakeUntilGame = (state.gameTime || 0) + WAKE_CARE_SEC;
+    if (!isAsleep(state) || !state.lights) return false;
+    state.sleeping = false;
+    if (state.dmgz) {
+      state.dmgz.inSleepCycle = false;
+      state.dmgz.sleepContinuousSec = 0;
+      state.dmgz.callLightsAt = null;
+      state.dmgz.callLightsMissed = false;
     }
+    state.wakeUntilGame = (state.gameTime || 0) + WAKE_CARE_SEC;
+    return true;
   }
 
-  // Bandai p.21 + nhoko: confirming Feed, Training or Battle disturbs sleep immediately.
+  // Bandai p.21 + nhoko DMC: confirming Feed, Training or Battle disturbs sleep only while
+  // the lights are still ON; asleep in the dark does nothing.
   function disturbSleep(state) {
-    if (!state || state.dead || !state.dmgz || state.dmgz.coldMode || (!state.sleeping && !state.dmgz.inSleepCycle)) return false;
-    wakeTemporarilyIfSleeping(state);
-    return true;
+    return wakeTemporarilyIfSleeping(state);
   }
 
   function feed(state, kind) {
     var D = dataMod();
     migrateState(state);
     if (state.dead || state.stage === 'egg' || state.dmgz.coldMode) return { ok: false, refused: true };
+    if (asleepInDark(state)) return { ok: false, refused: true, reason: 'asleep_dark' };
     if (state.injured) return { ok: false, refused: true, reason: 'injured' };
     wakeTemporarilyIfSleeping(state);
     if (kind === 'protein') {
@@ -946,11 +953,13 @@
     if (!state || state.dead || state.injured || state.stage === 'egg' || state.dmgz.coldMode) {
       return false;
     }
+    if (asleepInDark(state)) return false;
     return true;
   }
 
   function canBattle(state) {
     if (!state || state.dead || state.injured || state.dmgz.coldMode) return false;
+    if (asleepInDark(state)) return false;
     if ((state.dp || 0) <= 0) return false;
     return state.stage !== 'egg' && state.stage !== 'I' && state.stage !== 'II';
   }
@@ -1016,6 +1025,7 @@
     var D = dataMod();
     opts = opts || {};
     migrateState(state);
+    if (asleepInDark(state)) return { ok: false };
     var rng = typeof opts.rng === 'function' ? opts.rng : Math.random;
     var m = currentMon(state);
     if (!m || !D) return { ok: false };
@@ -1280,6 +1290,7 @@
     triggerEncounterNow: triggerEncounterNow,
     declineEncounter: declineEncounter,
     isAsleep: isAsleep,
+    asleepInDark: asleepInDark,
     isCallLit: isCallLit,
     cycleActiveBg: cycleActiveBg
   };

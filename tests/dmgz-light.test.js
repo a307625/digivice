@@ -266,12 +266,97 @@ eq([h.state.sleeping,h.state.lights,h.state.dp],[false,true,2],'08:00 wakes and 
 for(const name of ['TRAIN','BATTLE']) {
  h=fresh(23,0); adv(h,60);
  icon(h,name);
- ok(!h.state.sleeping,name+' confirmation wakes sleeping monster immediately');
+ ok(!h.state.sleeping,name+' confirmation wakes sleeping monster immediately when lights are on');
+ eq(h.state.lights,true,name+' disturbance keeps lights unchanged (on)');
  eq(h.state.careMistakes,0,name+' disturbance has no care mistake');
+ eq(h.state.dmgz.sleepContinuousSec,0,name+' disturbance resets continuous sleep');
+ // Cancelling back to play leaves monster awake for 600s, then falls back asleep and calls for lights
+ if (name === 'TRAIN') UI.pressC(h);
+ else UI.pressC(h);
+ adv(h,9*60);
+ ok(!h.state.sleeping,name+' lit disturbance stays awake before 600s');
+ adv(h,60);
+ ok(h.state.sleeping && h.state.lights && E.isCallLit(h.state),name+' lit disturbance falls back asleep after 600s and calls for lights');
 }
 h=fresh(23,0); adv(h,60);
 icon(h,'STATUS'); ok(h.state.sleeping,'status does not wake monster');
 icon(h,'LIGHT'); ok(h.state.sleeping,'electricity menu does not wake monster');
+
+// v379: asleep with lights OFF — A highlight and B on FEED/TRAIN/BATTLE do nothing (no wake, no menu/train/refuse, lights stay off, counters unchanged).
+{
+  const engSrc = fs.readFileSync(path.join(ROOT, 'js/devices/dmc-godzilla/engine.js'), 'utf8');
+  const wakeFnMatch = engSrc.match(/function wakeTemporarilyIfSleeping\([\s\S]*?\n  \}/);
+  ok(!!wakeFnMatch && !/state\.lights\s*=\s*true/.test(wakeFnMatch[0]),
+    'wakeTemporarilyIfSleeping never sets state.lights = true');
+
+  // Highlighting FEED/TRAIN/BATTLE with A while asleep in the dark does nothing.
+  const ha = fresh(22, 59);
+  adv(ha, 60);
+  E.setLights(ha.state, false);
+  adv(ha, 600);
+  const sleptBeforeA = ha.state.dmgz.sleepContinuousSec;
+  for (let i = 0; i < 4; i++) UI.pressA(ha); // cycles STATUS -> FEED -> TRAIN -> BATTLE
+  eq([ha.view, ha.state.sleeping, ha.state.lights, ha.state.wakeUntilGame, ha.state.dmgz.sleepContinuousSec, ha.state.careMistakes],
+    ['play', true, false, 0, sleptBeforeA, 0],
+    'highlighting icons with A while asleep in dark does nothing');
+
+  for (const name of ['FEED', 'TRAIN', 'BATTLE']) {
+    const hd = fresh(22, 59);
+    adv(hd, 60);
+    E.setLights(hd.state, false);
+    adv(hd, 1200);
+    const sleptBefore = hd.state.dmgz.sleepContinuousSec;
+    ok(E.asleepInDark(hd.state), name + ': asleepInDark is true when sleeping with lights off');
+    icon(hd, name);
+    eq(hd.view, 'play', name + ' B while asleep in dark stays on home screen');
+    ok(!UI._state().train.on, name + ' B while asleep in dark does not start training');
+    eq(UI._state().poseFx.name, null, name + ' B while asleep in dark plays no refuse pose');
+    eq([hd.state.sleeping, hd.state.dmgz.inSleepCycle, hd.state.lights, hd.state.wakeUntilGame, hd.state.dmgz.sleepContinuousSec, hd.state.careMistakes],
+      [true, true, false, 0, sleptBefore, 0],
+      name + ' B while asleep in dark leaves sleep, lights, and counters unchanged');
+  }
+
+  // BATTLE with dp=0 while asleep in the dark still does nothing (no refuse pose).
+  const hd0 = fresh(22, 59);
+  hd0.state.dp = 0;
+  adv(hd0, 60);
+  E.setLights(hd0.state, false);
+  icon(hd0, 'BATTLE');
+  eq([hd0.view, UI._state().poseFx.name, hd0.state.sleeping, hd0.state.lights],
+    ['play', null, true, false],
+    'BATTLE with dp=0 while asleep in dark does nothing and shows no refuse pose');
+
+  // Even when shared core clears state.sleeping during dark injury sleep (inSleepCycle=true, lights=false), B still does nothing.
+  const hi = fresh(22, 59);
+  adv(hi, 60);
+  E.setLights(hi.state, false);
+  hi.state.injured = true;
+  hi.state.sleeping = false;
+  ok(E.asleepInDark(hi.state), 'asleepInDark holds via inSleepCycle even if state.sleeping was cleared');
+  for (const name of ['FEED', 'TRAIN', 'BATTLE']) {
+    icon(hi, name);
+    eq([hi.view, UI._state().poseFx.name, hi.state.dmgz.inSleepCycle, hi.state.lights],
+      ['play', null, true, false],
+      name + ' B while dark inSleepCycle does nothing');
+  }
+
+  // Direct engine calls while asleep in the dark also refuse without waking or turning lights on.
+  const he = fresh(22, 59);
+  adv(he, 60);
+  E.setLights(he.state, false);
+  const sleptEng = he.state.dmgz.sleepContinuousSec;
+  eq(E.disturbSleep(he.state), false, 'Engine.disturbSleep returns false when asleep in dark');
+  eq(E.canTrain(he.state), false, 'Engine.canTrain returns false when asleep in dark');
+  eq(E.canBattle(he.state), false, 'Engine.canBattle returns false when asleep in dark');
+  eq(E.feed(he.state, 'meat').ok, false, 'Engine.feed blocked when asleep in dark');
+  eq(E.applyTrainPhase1Fail(he.state).ok, false, 'Engine.applyTrainPhase1Fail blocked when asleep in dark');
+  eq(E.applyTrainPhase2(he.state, true).ok, false, 'Engine.applyTrainPhase2 blocked when asleep in dark');
+  eq(E.resolveBattle(he.state, { mon: 'dmgz_agumon', power: 20, attr: 'Vaccine' }).ok, false, 'Engine.resolveBattle blocked when asleep in dark');
+  eq(E.resolveLinkBattle(he.state, { mon: 'dmgz_agumon', power: 20, attr: 'Vaccine' }).ok, false, 'Engine.resolveLinkBattle blocked when asleep in dark');
+  eq([he.state.sleeping, he.state.dmgz.inSleepCycle, he.state.lights, he.state.wakeUntilGame, he.state.dmgz.sleepContinuousSec],
+    [true, true, false, 0, sleptEng],
+    'direct engine calls while asleep in dark leave sleep, lights, and counters unchanged');
+}
 
 // Cold mode.
 h=fresh(12);

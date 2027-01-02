@@ -2036,12 +2036,16 @@
   // ---- Two-Phase Training (directly over COLOR background, zero dark panels!) ----
   function startTraining(host) {
     var Eng = E();
+    if (Eng && Eng.asleepInDark && Eng.asleepInDark(host.state)) {
+      host.setView('play');
+      return;
+    }
     if (!Eng || !Eng.canTrain(host.state)) {
       setPose('refuse', POSE_REFUSE_MS);
       host.setView('play');
       return;
     }
-    Eng.disturbSleep(host.state);
+    if (Eng.disturbSleep(host.state) && host.persist) host.persist();
     var waves = [];
     for (var i = 0; i < 5; i++) waves.push(Math.random() < 0.5 ? 0 : 1);
     train = {
@@ -2317,6 +2321,10 @@
   // ---- Quest Mode & Random Encounter Battle (directly over COLOR bg + WARNING / CLEAR banners) ----
   function startQuestArea(host, areaIdx) {
     var Da = D(), Eng = E();
+    if (Eng && Eng.asleepInDark && Eng.asleepInDark(host.state)) {
+      host.setView('play');
+      return;
+    }
     if (!Eng || !Eng.canBattle(host.state)) {
       setPose('refuse', POSE_REFUSE_MS);
       host.setView('play');
@@ -2540,6 +2548,10 @@
 
   function startLinkBattle(host, opts) {
     var s = host.state, Da = D(), Eng = E();
+    if (Eng && Eng.asleepInDark && Eng.asleepInDark(s)) {
+      host.setView('play');
+      return false;
+    }
     if (!Eng || !Eng.canBattle(s)) {
       setPose('refuse', POSE_REFUSE_MS);
       host.setView('play');
@@ -3261,10 +3273,14 @@
       lastView = 'status';
       host.setView('status');
     } else if (icon === 'FEED') {
+      if (Eng.asleepInDark && Eng.asleepInDark(s)) return true;
       if (Eng.disturbSleep(s)) host.persist();
       foodSel = 0; lastView = 'food'; host.setView('food');
-    } else if (icon === 'TRAIN') { startTraining(host); }
-    else if (icon === 'BATTLE') {
+    } else if (icon === 'TRAIN') {
+      if (Eng.asleepInDark && Eng.asleepInDark(s)) return true;
+      startTraining(host);
+    } else if (icon === 'BATTLE') {
+      if (Eng.asleepInDark && Eng.asleepInDark(s)) return true;
       if (!Eng.canBattle(s)) { setPose('refuse', POSE_REFUSE_MS); return true; }
       if (Eng.disturbSleep(s)) host.persist();
       battleSub = 'mode';
