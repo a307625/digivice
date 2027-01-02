@@ -169,14 +169,17 @@
 
   function winRatio(state) {
     if (!state) return 0;
+    // Humulos DMGZ/DMC FAQ & nhoko digicolor.html: win ratio uses all lifetime battles
+    // (wins / (wins + losses), persisted across evolutions), not the 1997/DM20 last-15 window.
+    var tot = (state.wins || 0) + (state.losses || 0);
+    if (tot > 0) return Math.round(((state.wins || 0) * 100) / tot);
     var list = Array.isArray(state.last15) ? state.last15 : [];
     if (list.length > 0) {
       var w = 0;
       for (var i = 0; i < list.length; i++) if (list[i]) w++;
       return Math.round((w * 100) / list.length);
     }
-    var tot = (state.wins || 0) + (state.losses || 0);
-    return tot > 0 ? Math.round(((state.wins || 0) * 100) / tot) : 0;
+    return 0;
   }
 
   function recordCareMistake(state) {

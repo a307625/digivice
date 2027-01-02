@@ -191,5 +191,46 @@ console.log('4) Complete 34-character evolution tree reachability verification')
   eq(reachable.size, 34, 'reachable count is exactly 34');
 }
 
+console.log('5) Lifetime Win Ratio (wins / (wins + losses), not 1997 last-15 window)');
+{
+  const st = E.defaultState('dmgz_egg_black');
+  E.enterForm(st, 'dmgz_godzilla_1994', false);
+  eq(E.winRatio(st), 0, '0 battles -> 0% winRatio');
+
+  // 15 losses followed by 15 wins -> last15 is 100%, but lifetime record is 15/30 = 50%
+  st.wins = 15;
+  st.losses = 15;
+  st.last15 = new Array(15).fill(true);
+  eq(E.winRatio(st), 50, 'winRatio prioritizes lifetime wins/(wins+losses) = 50% over all-true last15');
+
+  // 10 wins, 10 losses with all-true last15 -> 50%
+  st.wins = 10;
+  st.losses = 10;
+  eq(E.winRatio(st), 50, '10 wins + 10 losses with all-true last15 returns 50% (not 100%)');
+
+  // Evolution preserves lifetime wins/losses and winRatio
+  E.enterForm(st, 'dmgz_burning_godzilla', false);
+  eq([st.wins, st.losses, E.winRatio(st)], [10, 10, 50], 'evolution preserves lifetime wins, losses, and winRatio');
+
+  // Evolution probability check uses lifetime winRatio (50% -> 0.25 chance, fails at rng=0.30 even if last15 is 100%)
+  const stEvo = E.defaultState('dmgz_egg_black');
+  E.enterForm(stEvo, 'dmgz_godzilla_1994', false);
+  stEvo.dmgz.fromFragment = true;
+  stEvo.careMistakes = 0;
+  stEvo.battles = 15;
+  stEvo.wins = 10;
+  stEvo.losses = 10;
+  stEvo.last15 = new Array(15).fill(true);
+  eq(E.evaluateEvolution(stEvo, () => 0.30), null, 'evolution chance uses lifetime 50% (0.25) rather than last15 100%');
+  eq(E.evaluateEvolution(stEvo, () => 0.20), 'dmgz_burning_godzilla', 'evolution succeeds within lifetime 50% (0.25) chance');
+
+  // Legacy fallback: when wins === 0 && losses === 0, non-empty last15 is still supported
+  const stLegacy = E.defaultState('dmgz_egg_black');
+  stLegacy.wins = 0;
+  stLegacy.losses = 0;
+  stLegacy.last15 = [true, true, true, false];
+  eq(E.winRatio(stLegacy), 75, 'legacy fallback computes last15 when wins and losses are both 0');
+}
+
 console.log('\nGodzilla Phase 2 test: ' + passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);
