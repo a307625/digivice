@@ -50,5 +50,85 @@ function eq(a, b, msg) { ok(JSON.stringify(a) === JSON.stringify(b), msg + ' (go
   eq(E.unlockedQuestAreas(st)[9].id, 'areaF', '10th unlocked area is areaF');
 }
 
+// 4. DP === 0 blocks battle (Bandai p.14 & Humulos)
+{
+  const st = E.defaultState('dmgz_egg_black');
+  E.enterForm(st, 'dmgz_agumon', false);
+  st.dp = 1;
+  eq(E.canBattle(st), true, 'canBattle is true with DP=1');
+  st.dp = 0;
+  eq(E.canBattle(st), false, 'canBattle is false when DP=0');
+  let view = 'play', sel = 3;
+  const h = {
+    state: st,
+    get view() { return view; }, setView(v) { view = v; },
+    getSel() { return sel; }, setSel(v) { sel = v; },
+    ctx: { clearRect() {}, fillRect() {} },
+    LCD_W: 128, LCD_H: 64, DOT: 4, ITEM: 4, fx: c => c * 4, fy: r => r * 4,
+    animTick: () => 0, blitItem() {}, persist() {}, isSoundOn: () => false
+  };
+  UI.resetUi();
+  UI.pressB(h);
+  eq(h.view, 'play', 'pressing B on BATTLE icon with DP=0 refuses and stays on play');
+  eq(UI._state().poseFx.name, 'refuse', 'DP=0 battle attempt plays refuse pose');
+  UI.startQuestArea(h, 0);
+  eq(h.view, 'play', 'startQuestArea with DP=0 refuses');
+}
+
+// 5. Quest battle has NO charge boost & generates alternating hit/miss rounds
+{
+  const st = E.defaultState('dmgz_egg_black');
+  E.enterForm(st, 'dmgz_agumon', false);
+  st.dp = 20;
+  const foe = { mon: 'dmgz_greymon', attr: 'Vaccine', power: 50 };
+  const r0 = E.resolveBattle(st, foe, { commit: false, chargeLevel: 0, rng: () => 0.01 });
+  const r4 = E.resolveBattle(st, foe, { commit: false, chargeLevel: 4, rng: () => 0.01 });
+  eq(r4.hitPct, r0.hitPct, 'resolveBattle ignores legacy chargeLevel (no artificial chargeBoost)');
+  eq(r0.hitPct, E.hitRate(E.effectivePower(st), 'Vaccine', 50, 'Vaccine'), 'resolveBattle hitPct matches official formula');
+
+  // Scripted RNG producing both player miss and foe miss:
+  // hitPct for Agumon(25) vs Greymon(50) = 33%
+  // Sequence: P-miss(0.9), E-miss(0.1), P-hit(0.1), E-hit(0.9), P-hit(0.1), E-miss(0.1), P-hit(0.1) -> player wins 3-1
+  const rolls = [0.9, 0.1, 0.1, 0.9, 0.1, 0.1, 0.1, 0.99];
+  let idx = 0;
+  const rm = E.resolveBattle(st, foe, { commit: false, rng: () => rolls[idx++] });
+  eq(rm.won, true, 'scripted mixed hit/miss fight resolves to player win (3 hits)');
+  eq(rm.rounds.length, 7, 'fight stops immediately when player lands 3rd hit (7 attack steps)');
+  eq(rm.rounds[0].attacker, 'player', 'step 0 attacker is player');
+  eq(rm.rounds[0].hit, false, 'step 0 is player miss');
+  eq(rm.rounds[1].attacker, 'foe', 'step 1 attacker is foe');
+  eq(rm.rounds[1].hit, false, 'step 1 is foe miss');
+  eq(rm.rounds[2].hit, true, 'step 2 is player hit');
+  eq(rm.rounds[3].hit, true, 'step 3 is foe hit');
+  ok(rm.rounds.some(r => r.hit === false), 'engine schedules actual miss/dodge rounds');
+}
+
+// 6. Single-page Quest stage picker (ステージ top centered, number bottom centered, right arrow ->, no CLEAR_STAR)
+{
+  const st = E.defaultState('dmgz_egg_black');
+  E.enterForm(st, 'dmgz_agumon', false);
+  E.completeQuestArea(st, 'area1');
+  const ops = [];
+  let view = 'battleMenu', sel = 3;
+  const h = {
+    state: st,
+    get view() { return view; }, setView(v) { view = v; },
+    getSel() { return sel; }, setSel(v) { sel = v; },
+    ctx: { fillStyle: '#000', clearRect() {}, fillRect(x, y, w, h2) { ops.push({ x, y, w, h: h2, c: this.fillStyle }); } },
+    LCD_W: 128, LCD_H: 64, DOT: 4, ITEM: 4, fx: c => c * 4, fy: r => r * 4,
+    animTick: () => 0, blitItem() {}, persist() {}, isSoundOn: () => false
+  };
+  UI.resetUi();
+  h.setView('play');
+  UI.pressB(h); // BATTLE -> mode menu (クエスト)
+  UI.pressB(h); // クエスト -> single-page stage 1
+  ops.length = 0;
+  UI.draw(h);
+  ok(!ops.some(o => o.c === '#e89010'), 'single-page Quest stage picker has no orange CLEAR_STAR');
+  ok(!ops.some(o => o.x < 6 * 4), 'single-page Quest stage picker has no left-edge menu cursor (col < 6)');
+  ok(ops.some(o => o.x >= 22 * 4 && o.y >= 9 * 4), 'single-page Quest stage picker draws right arrow -> on bottom-right');
+  ok(ops.some(o => o.x >= 14 * 4 && o.x < 18 * 4 && o.y >= 9 * 4), 'single-page Quest stage picker centers stage number on bottom');
+}
+
 console.log('Batch 2 audit test: ' + passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);

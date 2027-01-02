@@ -195,7 +195,8 @@ console.log('3) Random Encounter (怪獸襲來): scheduled trigger, CALL, Cut-in
   eq(st.dmgz.encounter, null, 'pressing C declines Random Encounter');
   eq(UI.isCallLit(st), false, 'CALL turns off after declining');
 
-  // Trigger another encounter and accept with A -> enters Raid battle (warn -> cutin_foe -> cutin_self -> charge -> clash -> win +12G)
+  // Trigger another encounter and accept with A -> full real-device Raid intro (no charge!):
+  // warn (2800ms) -> cutin_foe -> intro_foe -> cutin_self -> intro_self -> battle_banner -> clash
   E.triggerEncounterNow(st, 'dmgz_godzilla_1954');
   ok(!!st.dmgz.encounter, 'encounter active');
   const gBeforeEnc = st.dmgz.gCells;
@@ -203,15 +204,49 @@ console.log('3) Random Encounter (怪獸襲來): scheduled trigger, CALL, Cut-in
   eq(host.view, 'battle', 'pressing A accepts Random Encounter into battle view');
   const bt = UI._state().battle;
   ok(bt.isEncounter && bt.phase === 'warn', 'Raid starts with WARNING banner');
-  bt.phaseAt -= 1000;
+  bt.phaseAt -= (UI.BATTLE_WARN_MS + 50);
   UI.tickMinigame(host);
-  eq(bt.phase, 'cutin_foe', 'transitions to enemy 32x16 Cut-in');
-  bt.phaseAt -= 1000;
+  eq(bt.phase, 'cutin_foe', 'transitions from WARNING (~2.8s) to enemy 32x16 Cut-in');
+  bt.phaseAt -= (UI.BATTLE_CUTIN_MS + 50);
+  UI.tickMinigame(host);
+  eq(bt.phase, 'intro_foe', 'transitions to enemy standing showcase');
+  bt.phaseAt -= (UI.BATTLE_INTRO_MS + 50);
   UI.tickMinigame(host);
   eq(bt.phase, 'cutin_self', 'transitions to player 32x16 Cut-in');
-  bt.phaseAt -= 1000;
+  bt.phaseAt -= (UI.BATTLE_CUTIN_MS + 50);
   UI.tickMinigame(host);
-  eq(bt.phase, 'charge', 'transitions to mash charge phase');
+  eq(bt.phase, 'intro_self', 'transitions to player standing showcase');
+  bt.phaseAt -= (UI.BATTLE_INTRO_MS + 50);
+  UI.tickMinigame(host);
+  eq(bt.phase, 'battle_banner', 'transitions to full-screen BATTLE banner (no charge phase)');
+  bt.phaseAt -= (UI.BATTLE_BANNER_MS + 50);
+  UI.tickMinigame(host);
+  eq(bt.phase, 'clash', 'transitions directly from BATTLE banner into clash');
+  ok(!!bt.result && bt.result.rounds.length >= 3, 'battle resolved immediately on entering clash');
+  // Restore state for deterministic G-Cell delta assertions below
+  st.dmgz.gCells = gBeforeEnc;
+  st.dmgz.encounter = null;
+  st.dp = 20;
+  st.injured = false;
+
+  // Verify Quest normal round intro (no WARNING) vs Quest Boss round intro (WARNING -> cutin_foe -> intro_foe -> cutin_self -> intro_self -> battle_banner -> clash)
+  UI.startQuestArea(host, 0);
+  const qb = UI._state().battle;
+  eq(qb.phase, 'cutin_foe', 'Quest non-boss round starts at cutin_foe');
+  qb.phaseAt -= (UI.BATTLE_CUTIN_MS + 50); UI.tickMinigame(host);
+  eq(qb.phase, 'intro_foe', 'Quest advances cutin_foe -> intro_foe');
+  qb.phaseAt -= (UI.BATTLE_INTRO_MS + 50); UI.tickMinigame(host);
+  eq(qb.phase, 'cutin_self', 'Quest advances intro_foe -> cutin_self');
+  qb.phaseAt -= (UI.BATTLE_CUTIN_MS + 50); UI.tickMinigame(host);
+  eq(qb.phase, 'intro_self', 'Quest advances cutin_self -> intro_self');
+  qb.phaseAt -= (UI.BATTLE_INTRO_MS + 50); UI.tickMinigame(host);
+  eq(qb.phase, 'battle_banner', 'Quest advances intro_self -> battle_banner');
+  qb.phaseAt -= (UI.BATTLE_BANNER_MS + 50); UI.tickMinigame(host);
+  eq(qb.phase, 'clash', 'Quest advances battle_banner -> clash directly (no charge)');
+  qb.on = false;
+  st.dmgz.gCells = gBeforeEnc;
+  st.dp = 20;
+  st.injured = false;
 
   // Verify direct encounter win/loss G-Cell deltas (+12 / -6)
   const encWin = E.resolveBattle(st, { mon: 'dmgz_agumon', attr: 'Vaccine', power: 10 }, { isEncounter: true, rng: () => 0.01 });

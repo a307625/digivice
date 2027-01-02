@@ -580,11 +580,6 @@
     '01110',
     '10101'
   ];
-  var CLEAR_STAR = [
-    '010',
-    '111',
-    '010'
-  ];
 
   // Local UI state (never mutates 1997/DM20 variables)
   var statusSub = 'menu'; // 'menu' | 'params' | 'album'
@@ -631,8 +626,8 @@
     gDelta: 0
   };
 
-  // Quest & Random Encounter battle state
-  // phase: 'idle' | 'warn' | 'cutin_foe' | 'cutin_self' | 'charge' | 'clash' | 'round_end' | 'area_clear'
+  // Quest, Link & Random Encounter battle state
+  // phase: 'idle' | 'warn' | 'cutin_foe' | 'intro_foe' | 'cutin_self' | 'intro_self' | 'battle_banner' | 'clash' | 'round_end' | 'area_clear' | 'link_wait' | 'link_ok' | 'link_retry'
   var battle = {
     on: false,
     isEncounter: false,
@@ -640,9 +635,8 @@
     roundIdx: 0,
     phase: 'idle',
     phaseAt: 0,
-    mash: 0,
     foe: null,        // { mon, attr, power }
-    result: null,     // return of E().resolveBattle
+    result: null,     // return of E().resolveBattle / E().resolveLinkBattle
     clashIdx: 0,
     unlockMsg: null
   };
@@ -871,10 +865,10 @@
     return Sp.blit(host.ctx, monId, frame || 'idle0', host.fx(col), host.fy(row), dotScale(host), !!flip);
   }
 
-  function drawCutin(host, monId, flip) {
+  function drawCutin(host, monId, flip, col) {
     var Sp = S();
     if (!Sp) return false;
-    return Sp.blitCutin(host.ctx, monId, host.fx(0), host.fy(0), dotScale(host), !!flip);
+    return Sp.blitCutin(host.ctx, monId, host.fx(col || 0), host.fy(0), dotScale(host), !!flip);
   }
 
   // nhoko https://nhoko.xxxxxxxx.jp/w/c-un.gif (ウンチ／ヘドロ), 8x8 colour sludge.
@@ -1477,21 +1471,20 @@
     var Eng = E();
     var areas = (Eng && Eng.unlockedQuestAreas) ? Eng.unlockedQuestAreas(s) : (Da ? Da.QUEST_AREAS : []);
     if (questSel >= areas.length) questSel = Math.max(0, areas.length - 1);
-    var pairStart = Math.floor(questSel / 2) * 2;
-    for (var i = 0; i < 2; i++) {
-      var idx = pairStart + i;
-      var area = areas[idx];
-      if (!area) continue;
-      var y = i === 0 ? 1 : 9;
-      if (idx === questSel) drawBits(host, ARROW_RIGHT, 0, y, INK);
-      drawDotText(host, 'ステージ', 6, y, INK);
-      var tag = stageTagFor(area);
-      if (DIGITS[tag]) drawBits(host, DIGITS[tag], 25, y, INK);
-      else if (LATIN[tag]) drawBits(host, LATIN[tag], 25, y + 1, INK);
-      if (s.dmgz && s.dmgz.questCleared && s.dmgz.questCleared[area.id]) {
-        drawBits(host, CLEAR_STAR, 29, y + 2, '#e89010');
-      }
+    var area = areas[questSel];
+    if (!area) return;
+    // Real device (iB6qfXZjFYc 03:55-03:59, Bandai p.14): single-page stage picker
+    // top centered ステージ, bottom centered stage number (1..9, F) with right arrow ->
+    var titleW = dotTextWidth('ステージ');
+    drawDotText(host, 'ステージ', Math.floor((32 - titleW) / 2), 1, INK);
+    var tag = stageTagFor(area);
+    var tagArt = DIGITS[tag] || LATIN[tag];
+    if (tagArt) {
+      var tagW = tagArt[0].length;
+      var tagY = DIGITS[tag] ? 9 : 10;
+      drawBits(host, tagArt, Math.floor((32 - tagW) / 2), tagY, INK);
     }
+    drawBits(host, ARROW_RIGHT, 22, 9, INK);
   }
 
   // ---- Two-Phase Training (directly over COLOR background, zero dark panels!) ----
@@ -1764,12 +1757,12 @@
     if (realIdx >= 0) areaIdx = realIdx;
     battle = {
       on: true,
+      isLink: false,
       isEncounter: false,
       areaIdx: areaIdx,
       roundIdx: 0,
       phase: 'cutin_foe',
       phaseAt: nowMs(),
-      mash: 0,
       foe: area.rounds[0],
       result: null,
       clashIdx: 0,
@@ -1779,25 +1772,52 @@
   }
 
 
-  // Attack presentation, JP Godzilla 70th (iB6qfXZjFYc) and standard DMC link (XVxYI_acd4U).
-  // Quest: shooter alone, then target alone, then full-screen burst on a hit.
+  // Intro & attack presentation, JP Godzilla 70th (iB6qfXZjFYc) and standard DMC link (XVxYI_acd4U).
+  // Quest intro: (boss WARNING) -> foe cut-in (slide left) -> foe stand -> self cut-in (slide right) -> self stand -> BATTLE -> clash.
+  // Quest attack: shooter alone, then target alone, then full-screen burst on a hit or crouch dodge on a miss.
   // Link: each device shows only its own monster.
-  var ATK_SHOOT_MS = 1100;
-  var ATK_TARGET_MS = 1400;
-  var ATK_BURST_MS = 1000; // 125ms x 8
-  var ATK_MISS_FLY_MS = 1200;
-  var ATK_DODGE_MS = 900; // dodge pose ~0.8-1.0s
+  var BATTLE_WARN_MS = 2800;    // Boss WARNING banner ~2.5-3.0s (iB6qfXZjFYc 05:08.25-05:11.25)
+  var BATTLE_CUTIN_MS = 950;    // 32x16 cut-in slide-in + hold
+  var BATTLE_CUTIN_SLIDE_MS = 350;
+  var BATTLE_INTRO_MS = 1300;   // Standing monster showcase ~1.2-1.5s
+  var BATTLE_BANNER_MS = 1000;  // Full-screen BATTLE banner ~1.0s
 
-  function clashRound(battle) {
-    if (!battle.result || !battle.result.rounds || !battle.result.rounds.length) return null;
-    return battle.result.rounds[Math.min(battle.clashIdx, battle.result.rounds.length - 1)];
+  var ATK_SHOOT_MS = 650;       // Shooter cut ~0.5-0.75s (iB6qfXZjFYc)
+  var ATK_TARGET_MS = 700;      // Target cut ~0.5-0.75s (shoot+target = 1.35s)
+  var ATK_BURST_MS = 1000;      // 125ms x 8
+  var ATK_MISS_FLY_MS = 650;    // Miss projectile stops before target & disappears
+  var ATK_DODGE_MS = 850;       // Dodge pose ~0.75-1.0s (iB6qfXZjFYc 04:06-04:09)
+
+  function isBossBattle(b) {
+    if (!b) return false;
+    if (b.isEncounter) return true;
+    var Da = D();
+    var area = (Da && b.areaIdx >= 0) ? Da.QUEST_AREAS[b.areaIdx] : null;
+    return !!(area && b.roundIdx === area.rounds.length - 1);
   }
 
-  function clashDuration(battle) {
-    var rd = clashRound(battle);
-    if (battle && battle.showMiss) return ATK_SHOOT_MS + ATK_MISS_FLY_MS + ATK_DODGE_MS;
+  function clashRound(b) {
+    if (!b || !b.result || !b.result.rounds || !b.result.rounds.length) return null;
+    return b.result.rounds[Math.min(b.clashIdx, b.result.rounds.length - 1)];
+  }
+
+  function isMissRound(b, rd) {
+    if (b && b.showMiss) return true;
+    if (rd && typeof rd.hit === 'boolean' && !rd.bothHit) return !rd.hit;
+    return false;
+  }
+
+  function isPlayerShooter(b, rd) {
+    if (b && b.showMiss) return b.showMiss !== 'foe';
+    if (rd && rd.attacker) return rd.attacker === 'player';
+    return rd ? !!rd.playerHit : true;
+  }
+
+  function clashDuration(b) {
+    var rd = clashRound(b);
+    if (isMissRound(b, rd)) return ATK_SHOOT_MS + ATK_MISS_FLY_MS + ATK_DODGE_MS;
     if (rd && rd.bothHit) return ATK_SHOOT_MS + ATK_BURST_MS + ATK_TARGET_MS + ATK_BURST_MS;
-    if (battle && battle.isLink && rd && rd.doubleShot) {
+    if (b && b.isLink && rd && rd.doubleShot) {
       return (rd.playerHit ? ATK_SHOOT_MS : ATK_TARGET_MS) + ATK_BURST_MS;
     }
     return ATK_SHOOT_MS + ATK_TARGET_MS + ATK_BURST_MS;
@@ -1826,10 +1846,10 @@
       drawFullHitBurst(host, Math.floor((el - start) / 125));
     }
 
-    // Display-only miss, used when battle.showMiss is set. Not scheduled by the
-    // scoring engine: quest rounds store only the side that landed a hit.
-    if (battle.showMiss) {
-      var missSelfShoots = battle.showMiss !== 'foe';
+    // Miss / dodge cut: scheduled by engine rounds (hit === false) or explicit battle.showMiss.
+    // Shot stops before target and disappears; target holds crouched dodge pose (no burst, no MISS text).
+    if (isMissRound(battle, rd)) {
+      var missSelfShoots = isPlayerShooter(battle, rd);
       if (el < ATK_SHOOT_MS) {
         var mf = Math.min(1, el / ATK_SHOOT_MS);
         if (missSelfShoots) {
@@ -1846,7 +1866,6 @@
         var mt = mel / ATK_MISS_FLY_MS;
         if (missSelfShoots) {
           if (foeId) drawMon(host, foeId, 0, 0, 'idle1', true);
-          // Stop about 4 LCD px before the target (gap not pixel-counted).
           drawAttackShots(host, selfShot, Math.round(28 - mt * 8), false, false);
         } else {
           drawMon(host, s.mon, 16, 0, 'idle1', false);
@@ -1905,7 +1924,7 @@
     }
 
     // Quest / encounter: two cuts, single shot. Hit goes straight to the burst.
-    var selfShoots = !!pHit;
+    var selfShoots = isPlayerShooter(battle, rd);
     if (el < ATK_SHOOT_MS) {
       var sf = Math.min(1, el / ATK_SHOOT_MS);
       if (selfShoots) {
@@ -1937,13 +1956,13 @@
     else drawPalSprite(host, HIT_BURST_B, HIT_BURST_B_PAL, 0, 0);
   }
 
-  // Standard DMC Ver.1 opponents available in standalone Link Battle (tracks standard DMC unlock counters)
+  // Standard DMC Ver.1 opponents available in standalone Link Battle (all verified in DmgzData.MONSTERS)
   var LINK_OPPONENTS = [
     { mon: 'dmgz_agumon', vsStandardDmc: true },
     { mon: 'dmgz_greymon', vsStandardDmc: true },
-    { mon: 'dmgz_tyranomon', vsStandardDmc: true },
-    { mon: 'dmgz_devimon', vsStandardDmc: true },
-    { mon: 'dmgz_metalgreymon', vsStandardDmc: true }
+    { mon: 'dmgz_raremon', vsStandardDmc: true },
+    { mon: 'dmgz_metalgreymon_va', vsStandardDmc: true },
+    { mon: 'dmgz_wargreymon', vsStandardDmc: true }
   ];
 
   function startLinkBattle(host, opts) {
@@ -1966,7 +1985,6 @@
       roundIdx: 0,
       phase: 'link_wait',
       phaseAt: nowMs(),
-      mash: 0,
       foe: { mon: foeMon ? foeMon.id : 'dmgz_agumon', attr: foeMon ? foeMon.attr : 'Vaccine', power: foeMon ? foeMon.power : 30 },
       result: null,
       clashIdx: 0,
@@ -1982,12 +2000,12 @@
     var foeMon = Da.monster(s.dmgz.encounter.foe) || Da.monster('dmgz_godzilla_1954');
     battle = {
       on: true,
+      isLink: false,
       isEncounter: true,
       areaIdx: -1,
       roundIdx: 0,
       phase: 'warn',
       phaseAt: nowMs(),
-      mash: 0,
       foe: { mon: foeMon.id, attr: foeMon.attr, power: foeMon.power },
       result: null,
       clashIdx: 0,
@@ -2021,20 +2039,23 @@
       host.setView('play');
       host.setSel(-1);
       return;
-    } else if (battle.phase === 'warn' && el >= 900) {
+    } else if (battle.phase === 'warn' && el >= BATTLE_WARN_MS) {
       battle.phase = 'cutin_foe';
       battle.phaseAt = nowMs();
-    } else if (battle.phase === 'cutin_foe' && el >= 950) {
+    } else if (battle.phase === 'cutin_foe' && el >= BATTLE_CUTIN_MS) {
+      battle.phase = 'intro_foe';
+      battle.phaseAt = nowMs();
+    } else if (battle.phase === 'intro_foe' && el >= BATTLE_INTRO_MS) {
       battle.phase = 'cutin_self';
       battle.phaseAt = nowMs();
-    } else if (battle.phase === 'cutin_self' && el >= 950) {
-      battle.phase = 'charge';
+    } else if (battle.phase === 'cutin_self' && el >= BATTLE_CUTIN_MS) {
+      battle.phase = 'intro_self';
       battle.phaseAt = nowMs();
-      battle.mash = 0;
-    } else if (battle.phase === 'charge' && el >= 2200) {
-      var lvl = Math.min(4, Math.floor(battle.mash / 3));
+    } else if (battle.phase === 'intro_self' && el >= BATTLE_INTRO_MS) {
+      battle.phase = 'battle_banner';
+      battle.phaseAt = nowMs();
+    } else if (battle.phase === 'battle_banner' && el >= BATTLE_BANNER_MS) {
       battle.result = Eng.resolveBattle(host.state, battle.foe, {
-        chargeLevel: lvl,
         isEncounter: battle.isEncounter,
         chargeCost: battle.isEncounter ? true : (battle.roundIdx === 0)
       });
@@ -2076,9 +2097,9 @@
       host.setView('play');
       setPose(won ? 'happy' : 'hurt', 2000, won ? 'sun' : 'angry');
     } else if (battle.phase === 'area_clear' && el >= 1800) {
+      // Real device (iB6qfXZjFYc 05:39-05:44): after CLEAR banner return directly to home screen
       battle.on = false;
       host.setView('play');
-      setPose('happy', 2000, 'sun');
     }
   }
 
@@ -2098,11 +2119,6 @@
         beep(host, battle.phase === 'link_ok' ? 1400 : 600, 50);
         return true;
       }
-      return true;
-    }
-    if (battle.phase === 'charge' && (btn === 'A' || btn === 'B')) {
-      battle.mash++;
-      beep(host, 1200 + Math.min(12, battle.mash) * 50, 22);
       return true;
     }
     return true;
@@ -2186,33 +2202,37 @@
       return;
     }
     if (battle.phase === 'cutin_foe') {
-      // iB6qfXZjFYc 03:59.8-04:00.5: enemy 32x16 cut-in on a blue field, then the enemy standing.
-      // Blue is the existing self-bar colour #2488e8 (not sampled from the video).
-      ctx.fillStyle = '#2488e8';
+      // iB6qfXZjFYc 03:59.8-04:00.5 (blue normal) & 05:11.50-05:12.25 (red boss):
+      // enemy 32x16 cut-in slides in from left (-32 -> 0).
+      var foeSlide = Math.min(1, Math.max(0, el) / BATTLE_CUTIN_SLIDE_MS);
+      var foeCutCol = Math.round(-32 * (1 - foeSlide));
+      ctx.fillStyle = isBossBattle(battle) ? '#d82028' : '#2488e8';
       ctx.fillRect(host.fx(0), host.fy(0), 32 * d, 16 * d);
-      if (foeMon) drawCutin(host, foeMon.id, true);
+      if (foeMon) drawCutin(host, foeMon.id, true, foeCutCol);
+      return;
+    }
+    if (battle.phase === 'intro_foe') {
+      // Enemy standing showcase on left (~1.2-1.5s)
+      if (foeMon) drawMon(host, foeMon.id, 0, 0, beat ? 'idle1' : 'idle0', true);
       return;
     }
     if (battle.phase === 'cutin_self') {
-      // iB6qfXZjFYc 04:02.0-04:02.6: self 32x16 cut-in on a red field.
-      // Red is the existing foe-bar colour #d82028 (not sampled from the video).
+      // iB6qfXZjFYc 04:02.0-04:02.6: self 32x16 cut-in on red field, slides in from right (+32 -> 0).
+      var selfSlide = Math.min(1, Math.max(0, el) / BATTLE_CUTIN_SLIDE_MS);
+      var selfCutCol = Math.round(32 * (1 - selfSlide));
       ctx.fillStyle = '#d82028';
       ctx.fillRect(host.fx(0), host.fy(0), 32 * d, 16 * d);
-      drawCutin(host, s.mon, false);
+      drawCutin(host, s.mon, false, selfCutCol);
       return;
     }
-    if (battle.phase === 'charge') {
-      // Directly over COLOR background: stacked charge pyramids on left + monster on right
-      var lvl = Math.min(4, Math.floor(battle.mash / 3));
-      var rowsY = [13, 9, 5, 1];
-      if (lvl === 0 && beat) {
-        drawBits(host, RED_BANG, 4, 2, '#e82020');
-      } else {
-        for (var sg = 0; sg < lvl; sg++) {
-          drawBits(host, CHARGE_UNIT, 4, rowsY[sg], INK);
-        }
-      }
-      drawMon(host, s.mon, 16, 0, (battle.mash % 2) ? 'attack' : 'idle1', false);
+    if (battle.phase === 'intro_self') {
+      // Player standing showcase on right (~1.2-1.5s)
+      drawMon(host, s.mon, 16, 0, beat ? 'idle1' : 'idle0', false);
+      return;
+    }
+    if (battle.phase === 'battle_banner') {
+      // Full-screen green BATTLE banner with red/orange borders (~1.0s)
+      drawPalSprite(host, LINK_BATTLE_BANNER, LINK_BATTLE_BANNER_PAL, 0, 0);
       return;
     }
     if (battle.phase === 'clash' && battle.result) {
@@ -2226,7 +2246,9 @@
         if (beat) drawBits(host, SUN_ICON, 24, 1, '#f4c818');
       } else {
         drawMon(host, s.mon, 8, 0, 'hurt', false);
-        host.blitItem('skull', host.fx(24), host.fy(0), host.ITEM);
+        if (battle.result.injured) {
+          host.blitItem('skull', host.fx(24), host.fy(0), host.ITEM);
+        }
       }
       return;
     }
@@ -2737,6 +2759,16 @@
     GREEN_MEAT_FRAMES: GREEN_MEAT_FRAMES,
     EXTRA_GLYPHS: EXTRA_GLYPHS,
     WORD_ARTS: WORD_ARTS,
+    LINK_OPPONENTS: LINK_OPPONENTS,
+    BATTLE_WARN_MS: BATTLE_WARN_MS,
+    BATTLE_CUTIN_MS: BATTLE_CUTIN_MS,
+    BATTLE_INTRO_MS: BATTLE_INTRO_MS,
+    BATTLE_BANNER_MS: BATTLE_BANNER_MS,
+    ATK_SHOOT_MS: ATK_SHOOT_MS,
+    ATK_TARGET_MS: ATK_TARGET_MS,
+    ATK_BURST_MS: ATK_BURST_MS,
+    ATK_MISS_FLY_MS: ATK_MISS_FLY_MS,
+    ATK_DODGE_MS: ATK_DODGE_MS,
     gCellMeterSlots: gCellMeterSlots,
     gCellMeterBars: gCellMeterBars,
     gCellBarColor: gCellBarColor,
@@ -2775,6 +2807,7 @@
         clockSet: clockSet,
         train: train,
         battle: battle,
+        poseFx: poseFx,
         eatFx: eatFx,
         flushFx: flushFx
       };

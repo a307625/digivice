@@ -136,7 +136,8 @@ console.log('3) Battle injury chance');
     st.dp = st.dpMax = 5;
     st.dmgz.proteinOverdoses = od;
     let n = 0;
-    const rng = () => { n++; return n <= 3 ? (won ? 0.0 : 0.999) : roll; };
+    const combatCalls = won ? 5 : 6;
+    const rng = () => { n++; return n <= combatCalls ? (won ? 0.0 : 0.999) : roll; };
     const res = E.resolveBattle(st, { mon: 'dmgz_agumon', attr: 'Vaccine', power: 10 }, { rng });
     return [res.won, res.injured];
   }

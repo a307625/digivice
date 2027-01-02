@@ -132,6 +132,29 @@ function makeHost(st) {
   eq(st2.dmgz.linkWins, 70, '70 link wins counted');
   eq(st2.dmgz.unlockedBgs.dmgz_bg_shobijin, true, 'Shobijin unlocked at 70 link wins');
 
+  // Verify LINK_OPPONENTS all exist in DmgzData.MONSTERS and track vsStandardDmc
+  ok(Array.isArray(UI.LINK_OPPONENTS) && UI.LINK_OPPONENTS.length >= 5, 'LINK_OPPONENTS defined');
+  for (const opp of UI.LINK_OPPONENTS) {
+    ok(!!D.monster(opp.mon), 'LINK_OPPONENTS entry ' + opp.mon + ' exists in DmgzData.MONSTERS');
+    eq(opp.vsStandardDmc, true, 'LINK_OPPONENTS entry ' + opp.mon + ' keeps vsStandardDmc: true');
+  }
+
+  // Verify resolveLinkBattle reuses effectivePower(state) (strength=4 + stage-scaled traited/fragment bonus)
+  {
+    const stPow = E.defaultState('dmgz_egg_black');
+    E.enterForm(stPow, 'dmgz_wargreymon', false); // Stage VI: base 145, full str +25, traited/frag +25 -> 195
+    stPow.strength = 4;
+    stPow.dmgz.traited = true;
+    stPow.dp = 30;
+    eq(E.effectivePower(stPow), 195, 'Stage VI full str + traited effectivePower = 195');
+    const foe = { mon: 'dmgz_godzilla_1994', attr: 'Virus', power: 170 };
+    const expectedPct = E.hitRate(195, 'Vaccine', 170, 'Virus');
+    const lr = E.resolveLinkBattle(stPow, foe, { commit: false, rng: () => 0.5 });
+    eq(lr.hitPct, expectedPct, 'resolveLinkBattle hitPct uses effectivePower (full strength + stage-scaled trait bonus)');
+    stPow.dp = 0;
+    eq(E.resolveLinkBattle(stPow, foe, { commit: false }).ok, false, 'resolveLinkBattle rejects when DP is 0');
+  }
+
   // G-cell +6 win / -4 loss
   const st3 = E.defaultState('dmgz_egg_black');
   E.enterForm(st3, 'dmgz_agumon', false);
@@ -178,7 +201,7 @@ function makeHost(st) {
   UI.tickMinigame(h);
   eq(tr.phase, 'p2_result', 'M.O.G.E.R.A. p2_fire advances to p2_result after 1900ms (1150 + 750ms burst)');
 
-  // Link rounds 1-3: own shot 1100ms, burst 1000ms, incoming shot 1400ms, burst 1000ms.
+  // Link rounds 1-3: own shot (650ms), burst (1000ms), incoming shot (700ms), burst (1000ms) = 3350ms
   st.dp = 30;
   UI.startLinkBattle(h);
   const b = UI._state().battle;
@@ -186,25 +209,26 @@ function makeHost(st) {
   b.phaseAt = performance.now() - 850;
   UI.tickMinigame(h);
   eq(b.phase, 'clash', 'battle enters clash');
-  b.phaseAt = performance.now() - 400;
+  b.phaseAt = performance.now() - 300;
   h.ops.length = 0;
   UI.draw(h);
   ok(!(h.ops.length === 512 && h.ops.some(o => o.color === '#ffd700')), 'Link clash shows the shooter before the burst');
-  b.phaseAt = performance.now() - 1150; // first burst frame 0
+  b.phaseAt = performance.now() - (UI.ATK_SHOOT_MS + 50); // first burst frame 0
   h.ops.length = 0;
   UI.draw(h);
   ok(h.ops.some(o => o.color === '#ffd700') && h.ops.length === 512, 'Link clash renders full-screen 32x16 burst Frame A after the outgoing shot');
-  b.phaseAt = performance.now() - 1280; // frame 1
+  b.phaseAt = performance.now() - (UI.ATK_SHOOT_MS + 180); // frame 1
   h.ops.length = 0;
   UI.draw(h);
   ok(h.ops.some(o => o.color === '#f7f7ff') && h.ops.length === 512, 'Link clash alternates to Frame B at +125ms');
-  b.phaseAt = performance.now() - 3600; // second burst
+  const secondBurst = UI.ATK_SHOOT_MS + UI.ATK_BURST_MS + UI.ATK_TARGET_MS;
+  b.phaseAt = performance.now() - (secondBurst + 50); // second burst
   h.ops.length = 0;
   UI.draw(h);
   ok(h.ops.some(o => o.color === '#ffd700') && h.ops.length === 512, 'Link rounds 1-3 show a second burst for the incoming hit');
-  b.phaseAt = performance.now() - 4550;
+  b.phaseAt = performance.now() - (secondBurst + UI.ATK_BURST_MS + 50);
   UI.tickMinigame(h);
-  eq(b.clashIdx, 1, 'Link both-hit round advances after 4500ms (1100+1000+1400+1000)');
+  eq(b.clashIdx, 1, 'Link both-hit round advances after 3350ms (650+1000+700+1000)');
 }
 
 console.log('Batch 1 (cold + link + explosions) test: ' + passed + ' passed, ' + failed + ' failed');

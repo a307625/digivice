@@ -1,6 +1,9 @@
 'use strict';
-// v356: quest attack is two cuts (shooter, then target) and a hit goes straight
-// to the full-screen burst. Miss/dodge is drawable. Raremon uses sludge 'un'.
+// v357: quest attack is two fast cuts (650ms shoot + 700ms target) then burst on hit,
+// or 650ms shoot + 650ms miss flight + 850ms crouch dodge on engine-scheduled miss.
+// Intro flow: (boss WARNING 2800ms) -> foe cut-in slide left (blue normal / red boss) ->
+// foe stand -> self cut-in slide right (red) -> self stand -> BATTLE -> clash.
+// Defeat only shows skull when injured; area_clear exits straight to play without extra happy pose.
 const D = require('../js/devices/dmc-godzilla/data.js');
 const E = require('../js/devices/dmc-godzilla/engine.js');
 const Sp = require('../js/devices/dmc-godzilla/sprites.js');
@@ -20,18 +23,22 @@ function makeHost(st) {
     save() {}, restore() {}, translate() {}, scale() {}
   };
   let view = 'play', sel = -1;
+  const itemsBlitted = [];
   return {
-    ops, ctx, state: st,
+    ops, itemsBlitted, ctx, state: st,
     get view() { return view; }, setView(v) { view = v; },
     getSel() { return sel; }, setSel(v) { sel = v; },
     DOT: 4, LCD_W: 128, LCD_H: 64, ITEM: 4, MON: 4,
     fx(c) { return c * 4; }, fy(r) { return r * 4; },
-    animTick() { return 0; }, blitItem() {}, blitMon() {}, persist() {}, isSoundOn() { return false; }
+    animTick() { return 0; },
+    blitItem(name, x, y) { itemsBlitted.push({ name, x, y }); },
+    blitMon() {}, persist() {}, isSoundOn() { return false; }
   };
 }
 
 const mons = [];
 const shots = [];
+const cutins = [];
 Sp.blit = function (ctx, id, frame, x, y, scale, flip) {
   mons.push({ id, frame, x, y, flip: !!flip });
   return true;
@@ -40,7 +47,10 @@ Sp.blitShot = function (ctx, name, x, y, sc, flip) {
   shots.push({ name, x, y, flip: !!flip });
   return true;
 };
-Sp.blitCutin = function () { return true; };
+Sp.blitCutin = function (ctx, id, x, y, sc, flip) {
+  cutins.push({ id, x, y, flip: !!flip });
+  return true;
+};
 
 function questClash(playerHit) {
   const st = E.defaultState('dmgz_egg_black');
@@ -60,6 +70,11 @@ function questClash(playerHit) {
 }
 
 {
+  // Real-device attack pacing: 650ms shoot + 700ms target = 1350ms (within 1.0-1.5s), then 1000ms burst
+  ok(UI.ATK_SHOOT_MS >= 500 && UI.ATK_SHOOT_MS <= 750, 'ATK_SHOOT_MS in 500..750ms');
+  ok(UI.ATK_TARGET_MS >= 500 && UI.ATK_TARGET_MS <= 750, 'ATK_TARGET_MS in 500..750ms');
+  ok(UI.ATK_DODGE_MS >= 750 && UI.ATK_DODGE_MS <= 1000, 'ATK_DODGE_MS in 750..1000ms');
+
   const { h, b } = questClash(true);
   b.phaseAt = performance.now() - 300;
   mons.length = 0; shots.length = 0;
@@ -68,7 +83,7 @@ function questClash(playerHit) {
     'quest player shot: shooter cut shows only self');
   ok(shots.length === 1 && shots[0].name.indexOf('atomic') >= 0, 'quest player shot is a single atomic projectile');
 
-  b.phaseAt = performance.now() - 1500;
+  b.phaseAt = performance.now() - (UI.ATK_SHOOT_MS + 300);
   mons.length = 0; shots.length = 0; h.ops.length = 0;
   UI.draw(h);
   ok(mons.some(m => m.id === 'dmgz_agumon') && !mons.some(m => m.id === 'dmgz_godzilla_1954'),
@@ -76,18 +91,19 @@ function questClash(playerHit) {
   ok(shots.length === 1, 'target cut still shows the projectile before impact');
   ok(!(h.ops.length === 512 && h.ops.some(o => o.color === '#ffd700')), 'burst has not started during target flight');
 
-  b.phaseAt = performance.now() - 2600;
+  const burstStart = UI.ATK_SHOOT_MS + UI.ATK_TARGET_MS;
+  b.phaseAt = performance.now() - (burstStart + 50);
   h.ops.length = 0;
   UI.draw(h);
   ok(h.ops.some(o => o.color === '#ffd700') && h.ops.length === 512, 'hit goes straight to full-screen burst Frame A');
-  b.phaseAt = performance.now() - 2730;
+  b.phaseAt = performance.now() - (burstStart + 180);
   h.ops.length = 0;
   UI.draw(h);
   ok(h.ops.some(o => o.color === '#f7f7ff') && h.ops.length === 512, 'burst alternates to Frame B after 125ms');
 
-  b.phaseAt = performance.now() - 3550;
+  b.phaseAt = performance.now() - (burstStart + UI.ATK_BURST_MS + 50);
   UI.tickMinigame(h);
-  eq(b.phase, 'round_end', 'quest hit clash ends after 3500ms (1100+1400+1000)');
+  eq(b.phase, 'round_end', 'quest hit clash ends after shoot+target+burst (' + (burstStart + UI.ATK_BURST_MS) + 'ms)');
 }
 
 {
@@ -97,7 +113,7 @@ function questClash(playerHit) {
   UI.draw(h);
   ok(mons.some(m => m.id === 'dmgz_agumon') && !mons.some(m => m.id === 'dmgz_godzilla_1954'),
     'quest enemy shot: shooter cut shows only the foe');
-  b.phaseAt = performance.now() - 1500;
+  b.phaseAt = performance.now() - (UI.ATK_SHOOT_MS + 300);
   mons.length = 0;
   UI.draw(h);
   ok(mons.some(m => m.id === 'dmgz_godzilla_1954') && !mons.some(m => m.id === 'dmgz_agumon'),
@@ -105,14 +121,29 @@ function questClash(playerHit) {
 }
 
 {
+  // Engine-scheduled player miss (attacker:'player', hit:false) WITHOUT battle.showMiss
   const { h, b } = questClash(true);
-  b.showMiss = true;
-  b.phaseAt = performance.now() - 2500;
+  b.result = { won: true, rounds: [{ round: 1, attacker: 'player', hit: false, playerHit: false, pHp: 3, eHp: 3 }] };
+  b.phaseAt = performance.now() - (UI.ATK_SHOOT_MS + 250);
+  mons.length = 0; shots.length = 0;
+  UI.draw(h);
+  ok(mons.some(m => m.id === 'dmgz_agumon' && m.frame === 'idle1') && shots.length === 1,
+    'engine player miss: incoming shot flies toward foe before disappearing');
+
+  b.phaseAt = performance.now() - (UI.ATK_SHOOT_MS + UI.ATK_MISS_FLY_MS + 200);
   mons.length = 0; shots.length = 0; h.ops.length = 0;
   UI.draw(h);
-  ok(mons.some(m => m.id === 'dmgz_agumon' && m.frame === 'hurt'), 'miss shows the target dodge pose');
-  ok(shots.length === 0, 'miss has no projectile during the dodge');
-  ok(!(h.ops.length === 512 && h.ops.some(o => o.color === '#ffd700')), 'miss has no full-screen burst');
+  ok(mons.some(m => m.id === 'dmgz_agumon' && m.frame === 'hurt'), 'engine player miss shows foe dodge pose');
+  ok(shots.length === 0, 'engine miss has no projectile during dodge');
+  ok(!(h.ops.length === 512 && h.ops.some(o => o.color === '#ffd700')), 'engine miss has no full-screen burst');
+
+  // Engine-scheduled foe miss (attacker:'foe', hit:false)
+  b.result = { won: true, rounds: [{ round: 1, attacker: 'foe', hit: false, playerHit: false, pHp: 3, eHp: 3 }] };
+  b.phaseAt = performance.now() - (UI.ATK_SHOOT_MS + UI.ATK_MISS_FLY_MS + 200);
+  mons.length = 0; shots.length = 0; h.ops.length = 0;
+  UI.draw(h);
+  ok(mons.some(m => m.id === 'dmgz_godzilla_1954' && m.frame === 'hurt'), 'engine foe miss shows self dodge pose');
+  ok(shots.length === 0, 'engine foe miss has no projectile during dodge');
 }
 
 {
@@ -134,21 +165,84 @@ function questClash(playerHit) {
 }
 
 {
+  // Cut-in backgrounds (normal blue / boss red / self red), slide-in motion, intro stands, BATTLE banner
   const st = E.defaultState('dmgz_egg_black');
   E.enterForm(st, 'dmgz_godzilla_1954', false);
   const h = makeHost(st);
   UI.resetUi();
-  UI.startQuestArea(h, 0);
+  UI.startQuestArea(h, 0); // Area 1 has 3 rounds: 0,1 normal, 2 boss
   const b = UI._state().battle;
   b.phase = 'cutin_foe';
+  b.roundIdx = 0;
   b.foe = { mon: 'dmgz_agumon' };
+  b.phaseAt = performance.now(); // start of slide-in from left
+  h.ops.length = 0; cutins.length = 0;
+  UI.draw(h);
+  ok(h.ops.some(o => o.color === '#2488e8' && o.w === 128 && o.h === 64), 'normal enemy cut-in fills blue field');
+  ok(cutins.length === 1 && cutins[0].x < 0, 'enemy cut-in slides in from left (x < 0 at t=0)');
+  b.phaseAt = performance.now() - 400; // settled at x=0
+  cutins.length = 0;
+  UI.draw(h);
+  ok(cutins.length === 1 && cutins[0].x === 0, 'enemy cut-in settles at x=0 after slide-in');
+
+  // Boss cut-in uses RED field (#d82028)
+  b.roundIdx = D.QUEST_AREAS[0].rounds.length - 1;
+  b.foe = D.QUEST_AREAS[0].rounds[b.roundIdx];
   h.ops.length = 0;
   UI.draw(h);
-  ok(h.ops.some(o => o.color === '#2488e8' && o.w === 128 && o.h === 64), 'enemy cut-in fills the blue field');
+  ok(h.ops.some(o => o.color === '#d82028' && o.w === 128 && o.h === 64), 'BOSS enemy cut-in fills red field');
+
+  // intro_foe shows enemy standing on left
+  b.phase = 'intro_foe';
+  mons.length = 0;
+  UI.draw(h);
+  ok(mons.some(m => m.id === b.foe.mon && m.x === 0 && m.flip === true) && !mons.some(m => m.id === 'dmgz_godzilla_1954'),
+    'intro_foe shows enemy standing on left');
+
+  // cutin_self fills red field and slides in from right (x > 0 -> 0)
   b.phase = 'cutin_self';
+  b.phaseAt = performance.now();
+  h.ops.length = 0; cutins.length = 0;
+  UI.draw(h);
+  ok(h.ops.some(o => o.color === '#d82028' && o.w === 128 && o.h === 64), 'self cut-in fills red field');
+  ok(cutins.length === 1 && cutins[0].x > 0, 'self cut-in slides in from right (x > 0 at t=0)');
+  b.phaseAt = performance.now() - 400;
+  cutins.length = 0;
+  UI.draw(h);
+  ok(cutins.length === 1 && cutins[0].x === 0, 'self cut-in settles at x=0 after slide-in');
+
+  // intro_self shows player standing on right
+  b.phase = 'intro_self';
+  mons.length = 0;
+  UI.draw(h);
+  ok(mons.some(m => m.id === 'dmgz_godzilla_1954' && m.x === 64 && m.flip === false),
+    'intro_self shows self standing on right');
+
+  // battle_banner draws full-screen green/red BATTLE banner
+  b.phase = 'battle_banner';
   h.ops.length = 0;
   UI.draw(h);
-  ok(h.ops.some(o => o.color === '#d82028' && o.w === 128 && o.h === 64), 'self cut-in fills the red field');
+  ok(h.ops.some(o => o.color === '#00e73a') && h.ops.some(o => o.color === '#c52410'),
+    'battle_banner draws green BATTLE lettering and red/orange borders');
+
+  // Defeat skull only shown when battle.result.injured is true
+  b.phase = 'round_end';
+  b.result = { won: false, injured: false, rounds: [] };
+  h.itemsBlitted.length = 0;
+  UI.draw(h);
+  ok(!h.itemsBlitted.some(i => i.name === 'skull'), 'defeat without injury does NOT draw skull');
+  b.result = { won: false, injured: true, rounds: [] };
+  h.itemsBlitted.length = 0;
+  UI.draw(h);
+  ok(h.itemsBlitted.some(i => i.name === 'skull'), 'defeat WITH injury draws skull');
+
+  // area_clear returns directly to play with NO redundant happy setPose
+  b.phase = 'area_clear';
+  b.phaseAt = performance.now() - 1900;
+  UI.tickMinigame(h);
+  eq(h.view, 'play', 'area_clear exits cleanly back to play');
+  ok(!UI._state().poseFx.name || UI._state().poseFx.until <= performance.now(),
+    'area_clear does NOT schedule an extra post-CLEAR happy pose');
 }
 
 console.log('Attack FX test: ' + passed + ' passed, ' + failed + ' failed');

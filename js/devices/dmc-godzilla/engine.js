@@ -848,6 +848,7 @@
 
   function canBattle(state) {
     if (!state || state.dead || state.injured || state.dmgz.coldMode) return false;
+    if ((state.dp || 0) <= 0) return false;
     return state.stage !== 'egg' && state.stage !== 'I' && state.stage !== 'II';
   }
 
@@ -916,22 +917,29 @@
     var m = currentMon(state);
     if (!m || !D) return { ok: false };
     var foeMon = D.monster(enemy.mon) || m;
-    var chargeLevel = clamp(opts.chargeLevel || 0, 0, 4);
-    var chargeBoost = [0, 4, 8, 13, 18][chargeLevel];
-    var pPow = effectivePower(state) + chargeBoost;
+    var pPow = effectivePower(state);
     var ePow = enemy.power || foeMon.power || 20;
     var eAttr = enemy.attr || foeMon.attr || 'Free';
     var pct = hitRate(pPow, m.attr, ePow, eAttr);
 
+    // Bandai p.15 / real device (iB6qfXZjFYc 04:06-05:27): alternating auto-attacks
+    // for up to 5 turns, first side to land 3 hits wins; misses animate a dodge cut.
     var pHp = 3, eHp = 3;
     var rounds = [];
     for (var r = 0; r < 5 && pHp > 0 && eHp > 0; r++) {
       var pHit = (rng() * 100) < pct;
       if (pHit) eHp--;
-      else pHp--;
-      rounds.push({ round: r + 1, playerHit: pHit, pHp: pHp, eHp: eHp });
+      rounds.push({ round: r + 1, attacker: 'player', hit: pHit, playerHit: pHit, pHp: pHp, eHp: eHp });
+      if (eHp <= 0) break;
+      var eHit = (rng() * 100) >= pct;
+      if (eHit) pHp--;
+      rounds.push({ round: r + 1, attacker: 'foe', hit: eHit, playerHit: false, pHp: pHp, eHp: eHp });
     }
-    var won = eHp <= 0 || pHp > eHp;
+    var won;
+    if (eHp <= 0) won = true;
+    else if (pHp <= 0) won = false;
+    else if (pHp !== eHp) won = pHp > eHp;
+    else won = (rng() * 100) < pct;
     var isEnc = !!opts.isEncounter;
     var gDelta = isEnc
       ? (won ? D.GCELL.DELTA.encounterWin : D.GCELL.DELTA.encounterLose)
@@ -994,7 +1002,7 @@
     var rng = opts.rng || Math.random;
     var m = currentMon(state);
     var foeMon = (enemy && enemy.mon && D.monster(enemy.mon)) || D.monster('dmgz_agumon');
-    var pPow = m.power + (state.dmgz.traited ? 10 : 0) + (state.dmgz.fromFragment ? 15 : 0);
+    var pPow = effectivePower(state);
     var ePow = (enemy && enemy.power) || foeMon.power;
     var eAttr = (enemy && enemy.attr) || foeMon.attr || 'Free';
     var pct = hitRate(pPow, m.attr, ePow, eAttr);
