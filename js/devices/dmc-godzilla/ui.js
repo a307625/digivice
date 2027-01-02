@@ -768,6 +768,62 @@
     '10101'
   ];
 
+  var STORAGE_BRIGHT_KEY = 'digivice-dmgz-brightness';
+  var STORAGE_SOUND_KEY = 'digivice-dmgz-sound';
+
+  function loadBrightness() {
+    try {
+      if (typeof localStorage === 'undefined' || !localStorage || typeof localStorage.getItem !== 'function') return 5;
+      var raw = localStorage.getItem(STORAGE_BRIGHT_KEY);
+      if (raw == null || raw === '') return 5;
+      var str = String(raw).trim();
+      if (!/^[1-5]$/.test(str)) return 5;
+      return parseInt(str, 10);
+    } catch (e) {
+      return 5;
+    }
+  }
+
+  function saveBrightness(lv) {
+    if (typeof lv !== 'number' || lv < 1 || lv > 5 || Math.floor(lv) !== lv) return;
+    try {
+      if (typeof localStorage !== 'undefined' && localStorage && typeof localStorage.setItem === 'function') {
+        localStorage.setItem(STORAGE_BRIGHT_KEY, String(lv));
+      }
+    } catch (e) {}
+  }
+
+  function loadSound() {
+    var def = { soundLv: 2, lastNonZeroSoundLv: 2 };
+    try {
+      if (typeof localStorage === 'undefined' || !localStorage || typeof localStorage.getItem !== 'function') return def;
+      var raw = localStorage.getItem(STORAGE_SOUND_KEY);
+      if (!raw) return def;
+      var obj = JSON.parse(raw);
+      if (!obj || typeof obj !== 'object') return def;
+      var lv = obj.soundLv;
+      var lastNz = obj.lastNonZeroSoundLv;
+      var validLv = (lv === 0 || lv === 1 || lv === 2) ? lv : 2;
+      var validNz = (lastNz === 1 || lastNz === 2) ? lastNz : (validLv > 0 ? validLv : 2);
+      return { soundLv: validLv, lastNonZeroSoundLv: validNz };
+    } catch (e) {
+      return def;
+    }
+  }
+
+  function saveSound(lv, lastNz) {
+    var validLv = (lv === 0 || lv === 1 || lv === 2) ? lv : 2;
+    var validNz = (lastNz === 1 || lastNz === 2) ? lastNz : (validLv > 0 ? validLv : 2);
+    try {
+      if (typeof localStorage !== 'undefined' && localStorage && typeof localStorage.setItem === 'function') {
+        localStorage.setItem(STORAGE_SOUND_KEY, JSON.stringify({
+          soundLv: validLv,
+          lastNonZeroSoundLv: validNz
+        }));
+      }
+    } catch (e) {}
+  }
+
   // Local UI state (never mutates 1997/DM20 variables)
   var statusSub = 'menu'; // 'menu' | 'params' | 'album'
   var statusPage = 0;     // in 'menu': 0=パラメーター, 1=アルバム; in 'params': 0..5
@@ -775,10 +831,13 @@
   var albumCutin = false; // true while B toggled 32x16 Cut-in inside アルバム
   var settingsSub = 'menu'; // 'menu' | 'bg' | 'bright' | 'sound'
   var settingsSel = 0;      // 0=ハイケイ, 1=アカルサ, 2=オンリョウ, 3=デンゲン
-  var brightnessLv = 5;     // 1..5
-  var soundLv = 2;          // 2=大 (default), 1=小, 0=オフ
-  var lastNonZeroSoundLv = 2; // remembered non-zero volume for A+C unmute restore
+  var brightnessLv = loadBrightness(); // 1..5
+  var initSound = loadSound();
+  var soundLv = initSound.soundLv;                  // 2=大 (default), 1=小, 0=オフ
+  var lastNonZeroSoundLv = initSound.lastNonZeroSoundLv; // remembered non-zero volume for A+C unmute restore
+  var soundHostSynced = false;
   var poweredOff = false;   // true after デンゲン B (LCD black until any key)
+  syncBrightnessDom();
   var bgBeforeEdit = null;
   var brightBeforeEdit = null;
   var soundBeforeEdit = null;
@@ -1352,6 +1411,19 @@
       '#device[data-model="dmc-godzilla"] .face-icon{' +
       'filter:brightness(' + bVal + ');' +
       '}';
+  }
+
+  function reconcileSoundWithHost(host, force) {
+    if (!force && soundHostSynced) return;
+    if (!host || typeof host.isSoundOn !== 'function') return;
+    soundHostSynced = true;
+    var hostOn = !!host.isSoundOn();
+    if (!hostOn) {
+      if (soundLv > 0) lastNonZeroSoundLv = soundLv;
+      soundLv = 0;
+    } else if (soundLv === 0) {
+      soundLv = (lastNonZeroSoundLv === 1 || lastNonZeroSoundLv === 2) ? lastNonZeroSoundLv : 2;
+    }
   }
 
   function settleFlush(host) {
@@ -2907,6 +2979,7 @@
     lastView = host.view || 'play';
     lastActiveAt = nowMs();
     bindLongPressC();
+    reconcileSoundWithHost(host, false);
     var wasOffInSettings = poweredOff && host.view === 'settings';
     callAlarmStep(host);
     poopWakeStep(host);
@@ -3040,6 +3113,7 @@
           brightBeforeEdit = brightnessLv;
           settingsSub = 'bright';
         } else if (settingsSel === 2) {
+          reconcileSoundWithHost(host, true);
           soundBeforeEdit = {
             soundLv: soundLv,
             lastNonZeroSoundLv: lastNonZeroSoundLv,
@@ -3064,8 +3138,9 @@
         host.persist();
         settingsSub = 'menu';
       } else if (settingsSub === 'bright') {
-        // Bandai manual p.26: B confirms brightness and returns to normal screen (play / grave, no icon selected)
+        // Bandai manual p.26: B confirms brightness, persists it, and returns to normal screen (play / grave, sel=-1)
         brightBeforeEdit = null;
+        saveBrightness(brightnessLv);
         syncBrightnessDom();
         settingsSub = 'menu';
         settingsSel = 0;
@@ -3074,9 +3149,10 @@
         if (host.setSel) host.setSel(-1);
         if (host.setView) host.setView(nextBrightView);
       } else if (settingsSub === 'sound') {
-        // Bandai manual p.27: B confirms volume and returns to normal screen (play / grave, no icon selected)
+        // Bandai manual p.27: B confirms volume, persists it, and returns to normal screen (play / grave, sel=-1)
         soundBeforeEdit = null;
         if (soundLv > 0) lastNonZeroSoundLv = soundLv;
+        saveSound(soundLv, lastNonZeroSoundLv);
         if (host.setSoundOn) host.setSoundOn(soundLv > 0);
         settingsSub = 'menu';
         settingsSel = 0;
@@ -3332,7 +3408,8 @@
     }
     if (v === 'play' && (!host.getSel || host.getSel() < 0) && host.setSoundOn && host.isSoundOn) {
       // Humulos DMGZ Manual: A+C on main screen with no icon selected toggles mute;
-      // keep soundLv synchronized with host sound state (0 <-> remembered lastNonZeroSoundLv).
+      // keep soundLv synchronized with host sound state (0 <-> remembered lastNonZeroSoundLv) and persist.
+      reconcileSoundWithHost(host, false);
       var curOn = !!(host.isSoundOn() && soundLv > 0);
       var nextOn = !curOn;
       if (nextOn) {
@@ -3341,7 +3418,9 @@
         if (soundLv > 0) lastNonZeroSoundLv = soundLv;
         soundLv = 0;
       }
+      saveSound(soundLv, lastNonZeroSoundLv);
       host.setSoundOn(nextOn);
+      if (host.persist) host.persist();
       if (host.toast) host.toast(nextOn ? '音效：開' : '音效：關');
       return true;
     }
@@ -3371,9 +3450,11 @@
     albumCutin = false;
     settingsSub = 'menu';
     settingsSel = 0;
-    brightnessLv = 5;
-    soundLv = 2;
-    lastNonZeroSoundLv = 2;
+    brightnessLv = loadBrightness();
+    var restoredSound = loadSound();
+    soundLv = restoredSound.soundLv;
+    lastNonZeroSoundLv = restoredSound.lastNonZeroSoundLv;
+    soundHostSynced = false;
     poweredOff = false;
     lastView = 'play';
     darkBgCache = {};
@@ -3414,6 +3495,7 @@
     lastView = host.view || 'play';
     lastActiveAt = nowMs();
     bindLongPressC();
+    reconcileSoundWithHost(host, false);
     callAlarmStep(host);
     poopWakeStep(host);
     if (host.view === 'evo' && poweredOff) {
@@ -3451,6 +3533,8 @@
     STATUS_PAGES: STATUS_PAGES,
     SETTINGS_ITEMS: SETTINGS_ITEMS,
     SETTINGS_HOLD_MS: SETTINGS_HOLD_MS,
+    STORAGE_BRIGHT_KEY: STORAGE_BRIGHT_KEY,
+    STORAGE_SOUND_KEY: STORAGE_SOUND_KEY,
     SOUND_ICONS: SOUND_ICONS,
     GCELL_METER_TICKS: GCELL_METER_TICKS,
     GCELL_COLORS: GCELL_COLORS,

@@ -126,7 +126,7 @@ console.log('5) Live runtime render audit across every screen & navigation flow'
     let view = 'play';
     let sel = -1;
     let tick = 1;
-    let soundOn = false;
+    let soundOn = true;
     const ops = [];
     const ctx = {
       fillStyle: '#000',
