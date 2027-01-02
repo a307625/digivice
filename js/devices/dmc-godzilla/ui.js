@@ -730,6 +730,8 @@
   var lastEncounterPlayed = 0;
   var callWasLit = null;    // null until first observed state (no spurious chime on save load)
   var callStateRef = null;  // tracks state reference to resync cleanly on save switch/reload
+  var lastPoopCount = null; // null until first observed state (no spurious wake on save load)
+  var poopStateRef = null;  // tracks state reference to resync cleanly on save switch/reload
 
   function nowMs() {
     return (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
@@ -785,6 +787,17 @@
     beep(host, 1760, 90);
   }
 
+  // Humulos DMGZ/DMC Manual: screen automatically turns back on when the Monster calls, poops, or evolves.
+  function wakeLcdForEvent(host) {
+    if (!poweredOff) return;
+    poweredOff = false;
+    settingsSub = 'menu';
+    settingsSel = 0;
+    if (host && host.view === 'settings' && host.setView) {
+      host.setView(host.state && host.state.dead ? 'grave' : 'play');
+    }
+  }
+
   function callAlarmStep(host) {
     if (!host || !host.state) return;
     var s = host.state;
@@ -795,9 +808,25 @@
       return;
     }
     if (lit && !callWasLit) {
+      wakeLcdForEvent(host);
       playCallAlarm(host);
     }
     callWasLit = lit;
+  }
+
+  function poopWakeStep(host) {
+    if (!host || !host.state) return;
+    var s = host.state;
+    var cnt = Math.max(0, Math.floor(Number(s.poop) || 0));
+    if (lastPoopCount === null || poopStateRef !== s) {
+      poopStateRef = s;
+      lastPoopCount = cnt;
+      return;
+    }
+    if (cnt > lastPoopCount && !s.dead && !(s.dmgz && s.dmgz.coldMode)) {
+      wakeLcdForEvent(host);
+    }
+    lastPoopCount = cnt;
   }
 
   function todOf(state) {
@@ -2574,13 +2603,20 @@
     lastHost = host;
     lastActiveAt = nowMs();
     bindLongPressC();
+    var wasOffInSettings = poweredOff && host.view === 'settings';
     callAlarmStep(host);
+    poopWakeStep(host);
+    if (host.view === 'evo' && poweredOff) {
+      poweredOff = false;
+      settingsSub = 'menu';
+      settingsSel = 0;
+    }
     if (poweredOff && host.ctx) {
       host.ctx.fillStyle = '#000000';
       host.ctx.fillRect(0, 0, host.LCD_W, host.LCD_H);
       return;
     }
-    var v = host.view || 'play';
+    var v = (wasOffInSettings && !poweredOff) ? (host.state.dead ? 'grave' : 'play') : (host.view || 'play');
     if (v === 'evo') drawEvo(host);
     else if (v === 'dying') drawDying(host);
     else if (v === 'train' && train.on) drawTraining(host);
@@ -2711,11 +2747,17 @@
         } else if (settingsSel === 2) {
           settingsSub = 'sound';
         } else {
-          // デンゲン: save then blank LCD until any key wakes it (PWA substitute for hardware power-off)
+          // デンゲン: save then blank LCD until any key or wake event (evo/call/poop) wakes it
           host.persist();
           poweredOff = true;
+          callStateRef = s;
+          callWasLit = isCallLit(s);
+          poopStateRef = s;
+          lastPoopCount = Math.max(0, Math.floor(Number(s.poop) || 0));
           settingsSub = 'menu';
           settingsSel = 0;
+          if (host.setSel) host.setSel(-1);
+          if (host.setView) host.setView(s.dead ? 'grave' : 'play');
         }
       } else if (settingsSub === 'bg') {
         bgBeforeEdit = null;
@@ -3015,6 +3057,8 @@
     lastEncounterPlayed = 0;
     callWasLit = null;
     callStateRef = null;
+    lastPoopCount = null;
+    poopStateRef = null;
   }
 
   function tickMinigame(host) {
@@ -3023,6 +3067,12 @@
     lastActiveAt = nowMs();
     bindLongPressC();
     callAlarmStep(host);
+    poopWakeStep(host);
+    if (host.view === 'evo' && poweredOff) {
+      poweredOff = false;
+      settingsSub = 'menu';
+      settingsSel = 0;
+    }
     settlePose(host);
     settleFlush(host);
     settleUnfreeze(host);

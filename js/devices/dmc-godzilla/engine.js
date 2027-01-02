@@ -609,16 +609,28 @@
         enterForm(state, nextId, false);
         return;
       }
-      // Stage IV / V / VI missed evolution: 5+ CMs after timer -> death; otherwise re-check every 12h
-      if ((m.stage === 'IV' || m.stage === 'V' || m.stage === 'VI') && (state.careMistakes || 0) >= 5) {
-        triggerDeath(state, rng);
-        return;
+      // Humulos DMGZ FAQ & DMC Manual: Stage IV / V / VI check evolution only once when
+      // the timer runs out. Missing requirements or failing the win-ratio roll permanently
+      // locks evolution (evoDueAt = Infinity). Stage IV / V then enter post-timeout 5+ CM
+      // death check; Stage VI / VI+ keep their 48h rule; Stage I-III always evolve (no lockout).
+      if (m.stage === 'IV' || m.stage === 'V') {
+        state.evoDueAt = Infinity;
+        gz.evoPendingDeathCheck = true;
+      } else if (m.stage === 'VI') {
+        state.evoDueAt = Infinity;
+      } else {
+        state.evoDueAt = curHours + 12;
       }
-      state.evoDueAt = curHours + 12;
     }
-    // Stage VI+ age/CM death check after 48h in form with 5+ CMs
-    if (m.stage === 'VI+' && (state.gameTime - (state.stageEnteredGame || 0)) >= 48 * 3600 && (state.careMistakes || 0) >= 5) {
+    // Stage IV / V post-timeout 5+ CM death check (at expiration or any later step)
+    if ((m.stage === 'IV' || m.stage === 'V') && gz.evoPendingDeathCheck && (state.careMistakes || 0) >= 5) {
       triggerDeath(state, rng);
+      return;
+    }
+    // Stage VI / VI+ age/CM death check after 48h in form with 5+ CMs
+    if ((m.stage === 'VI' || m.stage === 'VI+') && (state.gameTime - (state.stageEnteredGame || 0)) >= 48 * 3600 && (state.careMistakes || 0) >= 5) {
+      triggerDeath(state, rng);
+      return;
     }
   }
 
