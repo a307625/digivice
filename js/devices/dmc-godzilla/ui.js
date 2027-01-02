@@ -691,15 +691,7 @@
   var TRAIN_P2_CUT2_MS = 800;       // Cut 2: M.O.G.E.R.A. on left as shot(s) fly in (~750-900ms)
   var TRAIN_P2_BURST_MS = 750;      // Full-screen 2-frame inverse hit burst: 125ms x 6 (02:42.0-02:42.625)
   var TRAIN_P2_RESULT_MS = 1150;    // Collapsed M.O.G.E.R.A. wreckage (~1000-1250ms, 02:42.75-02:43.75)
-  var ANGRY_ICON = [
-    '010010',
-    '110011',
-    '000000',
-    '000000',
-    '110011',
-    '010010'
-  ];
-  // Official DMC sprites 541 & 542 (24x24 = 8x8 at 3x; 2-frame gloom/failure icon, #081c5a)
+  // Official DMC sprites 541 & 542 (24x24 = 8x8 at 3x; 2-frame heal/gloom/failure icon, #081c5a)
   var GLOOM_541_542_PAL = [null, '#081c5a'];
   var GLOOM_541 = [
     '00000000',
@@ -1633,16 +1625,16 @@
 
     drawMon(host, s.mon, monCol, 0, fr, flip);
 
-    // Emotion pixel badges (sun / angry / gloom; refuse intentionally shows no icon)
+    // Emotion pixel badges (sun / heal / gloom; refuse intentionally shows no icon)
     if (pActive && poseFx.badge === 'sun') {
       var sb = Math.floor(Math.max(0, nowMs() - poseFx.startedAt) / (host.ANIM_MS || 500));
       if (sb % 2 === 1) drawSun(host, 24, 0);
-    } else if (pActive && poseFx.badge === 'angry') {
-      var ab = Math.floor(Math.max(0, nowMs() - poseFx.startedAt) / (host.ANIM_MS || 500));
-      drawBits(host, ANGRY_ICON, 25, 1, ab % 2 === 1 ? '#e02020' : '#f08820');
+    } else if (pActive && poseFx.badge === 'heal') {
+      var hb = Math.floor(Math.max(0, nowMs() - poseFx.startedAt) / (host.ANIM_MS || 500));
+      if (hb < 8) drawGloom(host, 24, 0, hb);
     } else if (pActive && poseFx.badge === 'gloom') {
       var gb = Math.floor(Math.max(0, nowMs() - poseFx.startedAt) / (host.ANIM_MS || 500));
-      drawGloom(host, 24, 1, gb);
+      drawGloom(host, 24, 0, gb);
     }
 
     // Sleep Z when lights are still on (2Hz official DMC 535/536 beside monster at (24, 0), no overlap)
@@ -2233,7 +2225,7 @@
         var gElapsed = train.timedOut ? Math.max(0, el) : Math.max(0, el - TRAIN_P1_MISS_SHOT_MS);
         var gBeat = Math.floor(gElapsed / (host.ANIM_MS || 500));
         drawMon(host, s.mon, 8, 0, 'hurt', false);
-        drawGloom(host, 24, 1, gBeat);
+        drawGloom(host, 24, 0, gBeat);
       }
       return;
     }
@@ -3320,10 +3312,10 @@
     } else if (icon === 'MEDIC') {
       var hr = Eng.heal(s);
       if (hr && hr.ok) {
-        // Real-device mid-heal & multi-dose uncured animation not captured in reference videos yet
-        // (pending real-device video verification); keep safe existing behavior without inventing a cutscene.
+        // Bandai manual p.23 & DMC 541/542: non-curing doses play 8x500ms (4000ms) heal crosses
+        // at (24,0) with idle0/angry alternation (skull hidden); curing dose plays happy + sun.
         if (host.setSel) host.setSel(-1);
-        setPose(hr.cured ? 'happy' : 'angry', hr.cured ? POSE_HAPPY_MS : 2000, hr.cured ? 'sun' : 'angry');
+        setPose(hr.cured ? 'happy' : 'angry', hr.cured ? POSE_HAPPY_MS : 4000, hr.cured ? 'sun' : 'heal');
         host.persist();
       } else {
         setPose('refuse', POSE_REFUSE_MS);

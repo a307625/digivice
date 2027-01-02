@@ -184,6 +184,8 @@ const expGloom542 = [
 const uiSrc = require('fs').readFileSync(require('path').join(__dirname, '../js/devices/dmc-godzilla/ui.js'), 'utf8');
 ok(!uiSrc.includes('GLOOM_ICON') && !uiSrc.includes('#2040a8') && !uiSrc.includes('#182870'),
   'hand-drawn GLOOM_ICON and invented #2040a8/#182870 removed from ui.js');
+ok(!uiSrc.includes('ANGRY_ICON') && !uiSrc.includes('#e02020') && !uiSrc.includes('#f08820'),
+  'hand-drawn ANGRY_ICON and invented #e02020/#f08820 removed from ui.js');
 ok(JSON.stringify(UI.GLOOM_541_542_PAL) === JSON.stringify(expGloomPal), 'GLOOM_541_542_PAL matches official 541/542 (#081c5a)');
 ok(JSON.stringify(UI.GLOOM_541) === JSON.stringify(expGloom541), 'GLOOM_541 8x8 pixels match official /workspace/dmc-ref/v1/541.png');
 ok(JSON.stringify(UI.GLOOM_542) === JSON.stringify(expGloom542), 'GLOOM_542 8x8 pixels match official /workspace/dmc-ref/v1/542.png');
@@ -195,8 +197,8 @@ function expectGloomPixels(ops, grid, label) {
     for (let c = 0; c < 8; c++) {
       if (grid[r][c] === '1') {
         expCount++;
-        ok(gloomOps.some(o => o.x === (24 + c) * 4 && o.y === (1 + r) * 4),
-          label + ' pixel (' + c + ',' + r + ') drawn at (' + (24 + c) + ',' + (1 + r) + ')');
+        ok(gloomOps.some(o => o.x === (24 + c) * 4 && o.y === r * 4),
+          label + ' pixel (' + c + ',' + r + ') drawn at (' + (24 + c) + ',' + r + ')');
       }
     }
   }
@@ -258,7 +260,7 @@ UI.tickMinigame(h);
 ok(!trTo.on && h.view === 'play' && h.getSel() === -1,
   'Phase 1 timeout exits directly to play after TRAIN_P1_GLOOM_MS (2000ms) and clears sel');
 
-// v374: Low-mood gloom pose on play screen also alternates 541 -> 542 every 500ms at (24, 1)
+// v374/v380: Low-mood gloom pose on play screen alternates 541 -> 542 every 500ms at (24, 0)
 const pfGloom = UI._state().poseFx;
 pfGloom.name = 'hurt'; pfGloom.badge = 'gloom';
 pfGloom.startedAt = performance.now() - 100; pfGloom.until = pfGloom.startedAt + 2000;
@@ -362,20 +364,50 @@ const sk544Px = h.ops.filter(o => skull544Palette.includes(o.color));
 ok(sk544Px.length > 0 && sk544Px.every(o => o.x >= 96 && o.y < 32), 'injured idle beat 1 draws official 544 skull strictly in (24,0)');
 h.animTick = origAnimTick;
 
-// v364: MEDIC clears icon selection (sel=-1) on both uncured dose (angry) and cured dose (happy sun)
+// v364/v380: MEDIC non-curing dose plays 8x500ms (4000ms) DMC 541/542 heal crosses at (24,0),
+// alternating idle0 (even beats + 541) and angry (odd beats + 542) at (8,0) facing left with skull hidden;
+// curing dose plays 3000ms happy + sun with no crosses; both clear sel=-1.
 const medicIdx = UI.SELECTABLE.indexOf('MEDIC');
 h.setView('play'); h.setSel(medicIdx);
-UI.pressB(h); // dmgz_agumon requires 2 doses: dose 1 -> uncured (angry)
-ok(st.injured && UI._state().poseFx.name === 'angry' && h.getSel() === -1,
-  'MEDIC dose 1 (uncured) clears icon selection (sel=-1) and plays angry pose');
-UI._state().poseFx.until = performance.now() - 10;
+UI.pressB(h); // dmgz_agumon requires 2 doses: dose 1 -> uncured (angry + heal badge, 4000ms)
+const healPf = UI._state().poseFx;
+ok(st.injured && healPf.name === 'angry' && healPf.badge === 'heal' && h.getSel() === -1,
+  'MEDIC dose 1 (uncured) clears sel=-1 and starts angry pose with heal badge');
+const healDur = healPf.until - healPf.startedAt;
+ok(Math.abs(healDur - 4000) <= 20, 'MEDIC uncured heal animation lasts 4000ms (8x500ms, got ' + healDur + ')');
+
+for (let b = 0; b < 8; b++) {
+  healPf.startedAt = performance.now() - (b * 500 + 100);
+  healPf.until = healPf.startedAt + 4000;
+  mons.length = 0; h.items.length = 0; h.ops.length = 0; UI.draw(h);
+  const expFrame = (b % 2 === 1) ? 'angry' : 'idle0';
+  ok(mons.some(m => m.frame === expFrame && m.x === 32 && m.y === 0 && m.flip === false),
+    'MEDIC heal beat ' + b + ' draws ' + expFrame + ' at (8,0) facing left');
+  expectGloomPixels(h.ops, (b % 2 === 1) ? expGloom542 : expGloom541,
+    'MEDIC heal beat ' + b + ' (' + ((b % 2 === 1) ? '542' : '541') + ' at (24,0))');
+  ok(!h.items.some(i => i.name === 'skull') && !h.ops.some(o => skull544Palette.includes(o.color)),
+    'MEDIC heal beat ' + b + ' hides injured skull');
+  ok(!h.ops.some(o => o.color === '#e02020' || o.color === '#f08820'),
+    'MEDIC heal beat ' + b + ' draws no legacy ANGRY_ICON colors');
+}
+
+healPf.startedAt = performance.now() - 4100;
+healPf.until = healPf.startedAt + 4000;
 UI.tickMinigame(h);
 ok(!UI._state().poseFx.name && h.getSel() === -1, 'after uncured MEDIC pose settles, sel stays -1');
+mons.length = 0; h.items.length = 0; h.ops.length = 0; UI.draw(h);
+ok(h.items.some(i => i.name === 'skull' && i.x === 96 && i.y === 0),
+  'after uncured MEDIC 4000ms animation finishes, injured skull returns at (24,0)');
 
 h.setSel(medicIdx);
-UI.pressB(h); // dose 2 -> cured (happy sun 3000ms)
+UI.pressB(h); // dose 2 -> cured (happy sun 3000ms, no crosses)
 ok(!st.injured && UI._state().poseFx.name === 'happy' && UI._state().poseFx.badge === 'sun' && h.getSel() === -1,
   'MEDIC dose 2 (cured) clears icon selection (sel=-1) and plays 3000ms single-sun happy pose');
+UI._state().poseFx.startedAt = performance.now() - 600;
+UI._state().poseFx.until = UI._state().poseFx.startedAt + 3000;
+h.ops.length = 0; UI.draw(h);
+ok(h.ops.some(o => sunPalette.includes(o.color)) && !h.ops.some(o => o.color === '#081c5a'),
+  'MEDIC dose 2 (cured) shows happy sun and no heal crosses');
 UI._state().poseFx.until = performance.now() - 10;
 UI.tickMinigame(h);
 ok(!UI._state().poseFx.name && h.getSel() === -1, 'after cured MEDIC pose settles, sel stays -1');
