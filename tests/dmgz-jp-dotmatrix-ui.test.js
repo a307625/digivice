@@ -361,9 +361,11 @@ console.log('5) Live runtime render audit across every screen & navigation flow'
   UI.pressA(host); UI.pressA(host); UI.pressA(host); UI.pressA(host);
   eq(UI._state().brightnessLv, 5, 'brightness restored to 5');
   UI.pressB(host);
-  eq([UI._state().settingsSub, UI._state().brightnessLv], ['menu', 5], 'B in アカルサ confirms brightness and returns to Settings menu');
+  eq([host.view, host.getSel(), UI._state().settingsSub, UI._state().brightnessLv], ['play', -1, 'menu', 5],
+    'B in アカルサ confirms brightness and returns to play with sel=-1');
 
-  UI.pressA(host); // sel -> 2 (オンリョウ)
+  UI.openSettings(host);
+  UI.pressA(host); UI.pressA(host); // sel -> 2 (オンリョウ)
   renderAndCheck(host, 'settings menu page 1 (cursor on オンリョウ)', false);
   UI.pressB(host);
   eq(UI._state().settingsSub, 'sound', 'B opens オンリョウ sub-view');
@@ -381,10 +383,12 @@ console.log('5) Live runtime render audit across every screen & navigation flow'
   eq(UI._state().soundLv, 2, 'A cycles オンリョウ 0 (オフ) -> 2 (大)');
   eq(host.isSoundOn(), true, 'soundLv 2 (大) turns host sound on');
   UI.pressB(host);
-  eq(UI._state().settingsSub, 'menu', 'B confirms オンリョウ and returns to Settings menu');
+  eq([host.view, host.getSel(), UI._state().settingsSub], ['play', -1, 'menu'],
+    'B confirms オンリョウ and returns to play with sel=-1');
 
   // Page 2: デンゲン (sel -> 3), B blanks LCD after saving, any key wakes back to play
-  UI.pressA(host);
+  UI.openSettings(host);
+  UI.pressA(host); UI.pressA(host); UI.pressA(host);
   eq(UI._state().settingsSel, 3, 'A advances to settingsSel 3 (Page 2: デンゲン)');
   renderAndCheck(host, 'settings menu page 2 (デンゲン)', false);
   UI.pressB(host);

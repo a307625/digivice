@@ -263,9 +263,20 @@ console.log('5 & 6) Settings 518/519 brightness boxes, integer page-1 ys, full-s
      stEl.textContent.includes('brightness(0.58)'),
     'brightnessLv=2 injects Godzilla-scoped full-screen filter covering #screen97, #lcd-window, and .face-icon');
 
-  // B still returns to Settings menu (not home)
+  // B saves brightness=2 and returns directly to play with sel=-1 (Bandai manual p.26)
   UI.pressB(h);
-  eq([UI._state().settingsSub, UI._state().brightnessLv], ['menu', 2], 'B in brightness still returns to Settings menu');
+  eq([h.view, h.getSel(), UI._state().settingsSub, UI._state().brightnessLv], ['play', -1, 'menu', 2],
+    'B in brightness saves and returns to play with sel=-1');
+
+  // Re-open brightness, preview 3, cancel with C -> reverts to 2 and reverts CSS filter, returns to Settings menu
+  UI.openSettings(h);
+  UI.pressA(h); UI.pressB(h); // bright (starts at 2)
+  UI.pressA(h); // preview 3
+  ok(styleNodes['dmgz-brightness-style'].textContent.includes('brightness(0.72)'), 'previewing brightness=3 updates CSS filter');
+  UI.pressC(h);
+  eq([h.view, UI._state().settingsSub, UI._state().brightnessLv], ['settings', 'menu', 2],
+    'C in brightness returns to Settings menu without saving');
+  ok(styleNodes['dmgz-brightness-style'].textContent.includes('brightness(0.58)'), 'C in brightness reverts CSS filter back to level 2');
 
   // Resetting UI restores brightness=5 and clears the CSS filter
   UI.resetUi();

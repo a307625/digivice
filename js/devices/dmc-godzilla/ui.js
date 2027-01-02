@@ -780,6 +780,8 @@
   var lastNonZeroSoundLv = 2; // remembered non-zero volume for A+C unmute restore
   var poweredOff = false;   // true after デンゲン B (LCD black until any key)
   var bgBeforeEdit = null;
+  var brightBeforeEdit = null;
+  var soundBeforeEdit = null;
   var foodSel = 0;        // 0 = エサ, 1 = プロテイン
   var lightSel = 0;       // main: 0 = デンキ, 1 = コールド; cold menu: 0 = コールド, 1 = イレカエ
   var lightSub = 'menu';
@@ -3035,8 +3037,14 @@
           bgBeforeEdit = (s.dmgz && s.dmgz.activeBg) || 'gcell';
           settingsSub = 'bg';
         } else if (settingsSel === 1) {
+          brightBeforeEdit = brightnessLv;
           settingsSub = 'bright';
         } else if (settingsSel === 2) {
+          soundBeforeEdit = {
+            soundLv: soundLv,
+            lastNonZeroSoundLv: lastNonZeroSoundLv,
+            soundOn: host.isSoundOn ? !!host.isSoundOn() : (soundLv > 0)
+          };
           settingsSub = 'sound';
         } else {
           // デンゲン: save then blank LCD until any key or wake event (evo/call/poop) wakes it
@@ -3056,11 +3064,27 @@
         host.persist();
         settingsSub = 'menu';
       } else if (settingsSub === 'bright') {
+        // Bandai manual p.26: B confirms brightness and returns to normal screen (play / grave, no icon selected)
+        brightBeforeEdit = null;
+        syncBrightnessDom();
         settingsSub = 'menu';
+        settingsSel = 0;
+        var nextBrightView = s.dead ? 'grave' : 'play';
+        lastView = nextBrightView;
+        if (host.setSel) host.setSel(-1);
+        if (host.setView) host.setView(nextBrightView);
       } else if (settingsSub === 'sound') {
+        // Bandai manual p.27: B confirms volume and returns to normal screen (play / grave, no icon selected)
+        soundBeforeEdit = null;
         if (soundLv > 0) lastNonZeroSoundLv = soundLv;
         if (host.setSoundOn) host.setSoundOn(soundLv > 0);
         settingsSub = 'menu';
+        settingsSel = 0;
+        var nextSoundView = s.dead ? 'grave' : 'play';
+        lastView = nextSoundView;
+        if (host.setSel) host.setSel(-1);
+        if (host.setView) host.setView(nextSoundView);
+        host.persist();
       }
       return true;
     }
@@ -3245,12 +3269,22 @@
         if (settingsSub === 'bg' && bgBeforeEdit !== null && s.dmgz) {
           s.dmgz.activeBg = bgBeforeEdit;
           bgBeforeEdit = null;
+        } else if (settingsSub === 'bright' && brightBeforeEdit !== null) {
+          brightnessLv = brightBeforeEdit;
+          brightBeforeEdit = null;
+          syncBrightnessDom();
+        } else if (settingsSub === 'sound' && soundBeforeEdit !== null) {
+          soundLv = soundBeforeEdit.soundLv;
+          lastNonZeroSoundLv = soundBeforeEdit.lastNonZeroSoundLv;
+          if (host.setSoundOn) host.setSoundOn(soundBeforeEdit.soundOn);
+          soundBeforeEdit = null;
         }
         settingsSub = 'menu';
         return true;
       }
-      lastView = 'play';
-      host.setView('play');
+      var exitView = s.dead ? 'grave' : 'play';
+      lastView = exitView;
+      host.setView(exitView);
       host.setSel(-1);
       return true;
     }
@@ -3344,6 +3378,8 @@
     lastView = 'play';
     darkBgCache = {};
     bgBeforeEdit = null;
+    brightBeforeEdit = null;
+    soundBeforeEdit = null;
     foodSel = 0;
     lightSel = 0;
     lightSub = 'menu';

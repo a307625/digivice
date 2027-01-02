@@ -80,20 +80,21 @@ console.log('1) A+C mute shortcut requires no icon selected & stays synced with 
   UI.pressB(host); // enter sound sub-view (soundLv = 2)
   UI.pressA(host); // 2 -> 1 (小)
   eq([UI._state().soundLv, host.isSoundOn()], [1, true], 'オンリョウ A sets soundLv=1 (小)');
-  UI.pressB(host); // confirm back to settings menu
-  UI.pressC(host); // back to play (sel = -1)
+  UI.pressB(host); // Bandai p.27: B confirms & returns directly to play (sel = -1)
+  eq([host.view, host.getSel()], ['play', -1], 'B in オンリョウ saves & returns directly to play with sel=-1');
 
   eq(UI.maybeChord(host, true, true), true, 'A+C mutes from soundLv=1');
   eq([host.isSoundOn(), UI._state().soundLv], [false, 0], 'muted: soundOn=false, soundLv=0');
   eq(UI.maybeChord(host, true, true), true, 'A+C unmutes back to remembered soundLv=1');
   eq([host.isSoundOn(), UI._state().soundLv], [true, 1], 'unmuted: soundOn=true, soundLv restored to 1 (小)');
 
-  // Set オンリョウ to 0 (オフ), exit, then A+C unmutes cleanly so soundLv becomes non-zero again
+  // Set オンリョウ to 0 (オフ), confirm with B (returns directly to play), then A+C unmutes cleanly
   UI.openSettings(host);
   UI.pressA(host); UI.pressA(host); UI.pressB(host); // enter sound sub-view (currently 1)
   UI.pressA(host); // 1 -> 0 (オフ)
   eq([UI._state().soundLv, host.isSoundOn()], [0, false], 'オンリョウ sets soundLv=0 (オフ)');
-  UI.pressB(host); UI.pressC(host); // back to play
+  UI.pressB(host); // returns directly to play
+  eq([host.view, host.getSel()], ['play', -1], 'B in オンリョウ (オフ) returns directly to play with sel=-1');
   eq(UI.maybeChord(host, true, true), true, 'A+C unmutes after muting via オンリョウ');
   eq([host.isSoundOn(), UI._state().soundLv], [true, 1], 'A+C after オンリョウ mute restores soundLv=1 and soundOn=true');
 }
@@ -148,8 +149,8 @@ console.log('2) WebAudio gain (小 < 大), mute silence, and CALL icon remaining
     UI.openSettings(host);
     UI.pressA(host); UI.pressA(host); UI.pressB(host);
     UI.pressA(host); // 2 -> 1 (小)
-    UI.pressB(host); UI.pressC(host);
-    eq(UI._state().soundLv, 1, 'switched to soundLv=1 (小)');
+    UI.pressB(host); // returns directly to play
+    eq([host.view, UI._state().soundLv], ['play', 1], 'switched to soundLv=1 (小) and returned to play');
 
     gainEvents.length = 0;
     st.gameTime = 200;
@@ -197,13 +198,14 @@ console.log('2) WebAudio gain (小 < 大), mute silence, and CALL icon remaining
   }
 }
 
-console.log('3) Settings アカルサ (brightness): A cycles 1..5, B confirms & returns to Settings menu');
+console.log('3) Settings アカルサ / オンリョウ (Bandai manual pp.25-27): B saves & returns to play/grave (sel=-1); C cancels without saving to menu; menu C returns to play/grave');
 {
   UI.resetUi();
   const st = E.defaultState('dmgz_egg_black', { now: 1700000000000 });
   E.enterForm(st, 'dmgz_agumon', false);
-  const host = makeHost(st, { view: 'play', sel: -1, soundOn: true });
+  const host = makeHost(st, { view: 'play', sel: 2, soundOn: true });
 
+  // 3a) Brightness: B confirms & returns directly to play with sel=-1
   UI.openSettings(host);
   UI.pressA(host); // sel -> 1 (アカルサ)
   UI.pressB(host);
@@ -214,16 +216,63 @@ console.log('3) Settings アカルサ (brightness): A cycles 1..5, B confirms & 
   UI.pressA(host); // 2 -> 3
   eq(UI._state().brightnessLv, 3, 'A adjusts brightness 5 -> 1 -> 2 -> 3');
 
-  UI.pressB(host); // confirm & return to menu (MUST NOT cycle 3 -> 4!)
-  eq([UI._state().settingsSub, UI._state().brightnessLv, UI._state().settingsSel], ['menu', 3, 1],
-    'B in アカルサ confirms brightness=3 and returns to Settings menu');
-
-  // Re-open, adjust once, C also returns to Settings menu
   UI.pressB(host);
-  UI.pressA(host); // 3 -> 4
+  eq([host.view, host.getSel(), UI._state().settingsSub, UI._state().brightnessLv], ['play', -1, 'menu', 3],
+    'B in アカルサ saves brightness=3 and returns to play with sel=-1');
+
+  // 3b) Brightness: C cancels without saving and returns to Settings menu; C from menu returns to play
+  UI.openSettings(host);
+  UI.pressA(host); // sel -> 1 (アカルサ)
+  UI.pressB(host);
+  UI.pressA(host); // preview 3 -> 4
+  eq(UI._state().brightnessLv, 4, 'A previews brightness=4');
   UI.pressC(host);
-  eq([UI._state().settingsSub, UI._state().brightnessLv], ['menu', 4],
-    'C in アカルサ returns to Settings menu');
+  eq([host.view, UI._state().settingsSub, UI._state().brightnessLv], ['settings', 'menu', 3],
+    'C in アカルサ returns to Settings menu without saving (reverted to 3)');
+  UI.pressC(host);
+  eq([host.view, host.getSel()], ['play', -1], 'C from Settings menu returns to play with sel=-1');
+
+  // 3c) Volume: C cancels without saving (reverts soundLv & soundOn); B confirms & returns to play (sel=-1)
+  UI.openSettings(host);
+  UI.pressA(host); UI.pressA(host); // sel -> 2 (オンリョウ)
+  UI.pressB(host);
+  eq([UI._state().settingsSub, UI._state().soundLv, host.isSoundOn()], ['sound', 2, true], 'B opens オンリョウ at level 2');
+  UI.pressA(host); // preview 2 -> 1
+  UI.pressA(host); // preview 1 -> 0 (mute)
+  eq([UI._state().soundLv, host.isSoundOn()], [0, false], 'A previews オンリョウ mute');
+  UI.pressC(host);
+  eq([host.view, UI._state().settingsSub, UI._state().soundLv, host.isSoundOn()], ['settings', 'menu', 2, true],
+    'C in オンリョウ returns to Settings menu without saving (reverts soundLv=2 and soundOn=true)');
+
+  UI.pressB(host); // re-open オンリョウ (settingsSel is still 2)
+  UI.pressA(host); // 2 -> 1
+  UI.pressB(host); // confirm -> play, sel=-1
+  eq([host.view, host.getSel(), UI._state().settingsSub, UI._state().soundLv, host.isSoundOn()], ['play', -1, 'menu', 1, true],
+    'B in オンリョウ saves soundLv=1 and returns to play with sel=-1');
+
+  // 3d) Dead monster: B in アカルサ / オンリョウ and C in Settings menu return to 'grave' with sel=-1
+  st.dead = true;
+  host.setView('settings'); host.setSel(1);
+  // Enter アカルサ directly from menu
+  UI.pressA(host); // sel 0 -> 1
+  UI.pressB(host); // bright
+  UI.pressA(host); // 3 -> 4
+  UI.pressB(host); // confirm -> grave, sel=-1
+  eq([host.view, host.getSel(), UI._state().brightnessLv], ['grave', -1, 4],
+    'when dead, B in アカルサ saves and returns to grave with sel=-1');
+
+  host.setView('settings'); host.setSel(1);
+  UI.pressA(host); UI.pressA(host); // sel 0 -> 2 (オンリョウ)
+  UI.pressB(host); // sound
+  UI.pressA(host); // 1 -> 0
+  UI.pressB(host); // confirm -> grave, sel=-1
+  eq([host.view, host.getSel(), UI._state().soundLv], ['grave', -1, 0],
+    'when dead, B in オンリョウ saves and returns to grave with sel=-1');
+
+  host.setView('settings'); host.setSel(1);
+  UI.pressC(host); // C from Settings menu when dead -> grave, sel=-1
+  eq([host.view, host.getSel()], ['grave', -1],
+    'when dead, C from Settings menu returns to grave with sel=-1');
 }
 
 console.log('4) cycleActiveBg cycles all bundled official Godzilla backgrounds in Humulos order');
