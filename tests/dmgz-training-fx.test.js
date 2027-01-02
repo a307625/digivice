@@ -173,11 +173,22 @@ mons.length = 0; UI.draw(h);
 ok(mons.some(m => m.id === 'dmgz_mogera' && m.frame === 'hurt' && m.x === 8 && m.y === 0),
   'Phase 2 win p2_result draws official dmgz_mogera_hurt sprite at (2,0)');
 
-// v382: Phase 1 wave stands monster at x=16 (64px) while waiting (MJmjo2MbNQ8 15:37-15:40, yy2CyRgX2zk 06:16)
-tr.phase = 'p1_wave'; tr.phaseAt = performance.now() - 100;
+// v383: Phase 1 intro settles at x=16 (64px) fully visible; p1_wave clips monster at x=22 (88px) alternating idle0/idle1 at 2 Hz (manual p.13, MJmjo2MbNQ8)
+tr.phase = 'p1_intro'; tr.phaseAt = performance.now() - 650;
 mons.length = 0; UI.draw(h);
 ok(mons.some(m => m.id === st.mon && m.x === 64 && m.y === 0 && m.flip === false),
-  'Phase 1 p1_wave stands monster at x=16 facing left while waiting');
+  'Phase 1 p1_intro settles monster fully visible at x=16');
+tr.phase = 'p1_wave'; tr.phaseAt = performance.now() - 100;
+const origTrainTick = h.animTick;
+h.animTick = () => 0;
+mons.length = 0; UI.draw(h);
+ok(mons.some(m => m.id === st.mon && m.x === 88 && m.y === 0 && m.frame === 'idle0' && m.flip === false),
+  'Phase 1 p1_wave beat 0 draws monster clipped at x=22 in idle0');
+h.animTick = () => 1;
+mons.length = 0; UI.draw(h);
+ok(mons.some(m => m.id === st.mon && m.x === 88 && m.y === 0 && m.frame === 'idle1' && m.flip === false),
+  'Phase 1 p1_wave beat 1 draws monster clipped at x=22 in idle1');
+h.animTick = origTrainTick;
 
 // v374: Official DMC 541 & 542 2-frame 8x8 gloom icon (#081c5a), alternating every 500ms (541 first)
 const expGloomPal = [null, '#081c5a'];

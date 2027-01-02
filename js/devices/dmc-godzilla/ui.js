@@ -2212,14 +2212,14 @@
       return;
     }
     if (train.phase === 'p1_wave') {
-      // Real hardware (MJmjo2MbNQ8 15:37-15:40, yy2CyRgX2zk 06:16, manual p.13):
-      // Anti-G weapon advances x=0..10 over 1800ms (high y=1, low y=8); monster waits at x=16 (shifts to x=22 on attack)
+      // Real hardware (Bandai manual p.13, MJmjo2MbNQ8, yy2CyRgX2zk, wcaiWFnHg4M):
+      // Anti-G weapon advances x=0..10 over 1800ms (high y=1, low y=8); monster stands clipped at x=22 (idle0/idle1 at 2 Hz)
       var target = train.waves[train.wave];
       var wx = Math.min(10, Math.floor((Math.max(0, el) / 1800) * 10));
       var wy = target === 0 ? 1 : 8;
       var wId = target === 0 ? 'dmgz_antig_high' : 'dmgz_antig_low';
       drawMon(host, wId, wx, wy, beat ? 'idle1' : 'idle0', false);
-      drawMon(host, s.mon, 16, 0, beat ? 'idle1' : 'idle0', false);
+      drawMon(host, s.mon, 22, 0, beat ? 'idle1' : 'idle0', false);
       return;
     }
     if (train.phase === 'p1_hit') {
