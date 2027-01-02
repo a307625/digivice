@@ -225,20 +225,67 @@ function questClash(playerHit) {
   ok(h.ops.some(o => o.color === '#00e73a') && h.ops.some(o => o.color === '#c52410'),
     'battle_banner draws green BATTLE lettering and red/orange borders');
 
-  // Defeat skull only shown when battle.result.injured is true
+  // Battle round_end (3000ms / 6 beats from phaseAt):
+  // Win: idle0 <-> happy + 4-corner DM20_SUN_8X8 (SUN_COLOR); Lose: idle0 <-> hurt + 4-corner DM20_SKULL_7X8 (#c8e4ff)
+  // No duplicate post-battle setPose when returning to play.
+  const fs = require('fs');
+  const dm20Src = fs.readFileSync(require('path').join(__dirname, '../js/devices/dm20/ui.js'), 'utf8');
+  for (const row of UI.DM20_SUN_8X8) ok(dm20Src.includes("'" + row + "'"), 'DM20_SUN_8X8 row matches dm20/ui.js: ' + row);
+  for (const row of UI.DM20_SKULL_7X8) ok(dm20Src.includes("'" + row + "'"), 'DM20_SKULL_7X8 row matches dm20/ui.js: ' + row);
+  eq(UI.BATTLE_ROUND_END_MS, 3000, 'BATTLE_ROUND_END_MS is 3000ms (6 beats)');
+
+  // Win beat 0 (idle0, no suns) & beat 1 (happy + 4-corner suns)
   b.phase = 'round_end';
+  b.result = { won: true, injured: false, rounds: [] };
+  b.phaseAt = performance.now() - 100; // beat 0
+  mons.length = 0; h.ops.length = 0;
+  UI.draw(h);
+  ok(mons.some(m => m.id === 'dmgz_godzilla_1954' && m.frame === 'idle0' && m.x === 32), 'round_end win beat 0 draws idle0 at (8,0)');
+  ok(!h.ops.some(o => o.color === UI.SUN_COLOR), 'round_end win beat 0 draws no suns');
+
+  b.phaseAt = performance.now() - 600; // beat 1
+  mons.length = 0; h.ops.length = 0;
+  UI.draw(h);
+  ok(mons.some(m => m.id === 'dmgz_godzilla_1954' && m.frame === 'happy' && m.x === 32), 'round_end win beat 1 draws happy at (8,0)');
+  const sunOps = h.ops.filter(o => o.color === UI.SUN_COLOR);
+  ok(sunOps.some(o => o.x < 32 && o.y < 32), 'round_end win draws top-left sun (0,0)');
+  ok(sunOps.some(o => o.x < 32 && o.y >= 32), 'round_end win draws bottom-left sun (0,8)');
+  ok(sunOps.some(o => o.x >= 96 && o.y < 32), 'round_end win draws top-right sun (24,0)');
+  ok(sunOps.some(o => o.x >= 96 && o.y >= 32), 'round_end win draws bottom-right sun (24,8)');
+
+  // Defeat beat 0 (idle0, no skulls) & beat 1 (hurt + 4-corner #c8e4ff skulls)
   b.result = { won: false, injured: false, rounds: [] };
-  h.itemsBlitted.length = 0;
+  b.phaseAt = performance.now() - 100; // beat 0
+  mons.length = 0; h.ops.length = 0;
   UI.draw(h);
-  ok(!h.itemsBlitted.some(i => i.name === 'skull'), 'defeat without injury does NOT draw skull');
-  b.result = { won: false, injured: true, rounds: [] };
-  h.itemsBlitted.length = 0;
+  ok(mons.some(m => m.id === 'dmgz_godzilla_1954' && m.frame === 'idle0'), 'round_end lose beat 0 draws idle0');
+  ok(!h.ops.some(o => o.color === UI.SKULL_LOSE_COLOR), 'round_end lose beat 0 draws no skulls');
+
+  b.phaseAt = performance.now() - 600; // beat 1
+  mons.length = 0; h.ops.length = 0;
   UI.draw(h);
-  ok(h.itemsBlitted.some(i => i.name === 'skull'), 'defeat WITH injury draws skull');
+  ok(mons.some(m => m.id === 'dmgz_godzilla_1954' && m.frame === 'hurt'), 'round_end lose beat 1 draws hurt');
+  const skullOps = h.ops.filter(o => o.color === UI.SKULL_LOSE_COLOR);
+  ok(skullOps.some(o => o.x < 32 && o.y < 32), 'round_end lose draws top-left skull (0,0)');
+  ok(skullOps.some(o => o.x < 32 && o.y >= 32), 'round_end lose draws bottom-left skull (0,8)');
+  ok(skullOps.some(o => o.x >= 96 && o.y < 32), 'round_end lose draws top-right skull (24,0)');
+  ok(skullOps.some(o => o.x >= 96 && o.y >= 32), 'round_end lose draws bottom-right skull (24,8)');
+
+  // round_end lasts full 3000ms, then returns straight to play with NO duplicate setPose
+  b.phaseAt = performance.now() - 2800;
+  UI.tickMinigame(h);
+  eq(b.phase, 'round_end', 'round_end still running at 2800ms');
+  b.phaseAt = performance.now() - 3050;
+  UI.tickMinigame(h);
+  eq(h.view, 'play', 'round_end exits directly to play after 3000ms');
+  ok(!UI._state().poseFx.name || UI._state().poseFx.until <= performance.now(),
+    'round_end exit does NOT replay a duplicate post-battle setPose');
 
   // area_clear returns directly to play with NO redundant happy setPose
-  b.phase = 'area_clear';
-  b.phaseAt = performance.now() - 1900;
+  UI.startQuestArea(h, 0);
+  const b2 = UI._state().battle;
+  b2.phase = 'area_clear';
+  b2.phaseAt = performance.now() - 1900;
   UI.tickMinigame(h);
   eq(h.view, 'play', 'area_clear exits cleanly back to play');
   ok(!UI._state().poseFx.name || UI._state().poseFx.until <= performance.now(),

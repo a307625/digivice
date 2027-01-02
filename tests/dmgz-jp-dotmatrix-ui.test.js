@@ -454,7 +454,7 @@ console.log('5) Live runtime render audit across every screen & navigation flow'
   bt.roundIdx = 1;
   bt.phase = 'round_end';
   bt.result = { won: true, rounds: [] };
-  bt.phaseAt = performance.now() - 2000;
+  bt.phaseAt = performance.now() - (UI.BATTLE_ROUND_END_MS + 50);
   UI.tickMinigame(host);
   eq([bt.roundIdx, bt.phase], [2, 'warn'], 'advancing to Quest Area final Boss triggers WARNING phase');
   const warnOps = renderAndCheck(host, 'battle boss WARNING', false);

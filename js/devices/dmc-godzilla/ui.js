@@ -518,15 +518,32 @@
     '011110',
     '111111'
   ];
-  var SUN_ICON = [
-    '0001000',
-    '1001001',
-    '0011100',
-    '1111111',
-    '0011100',
-    '1001001',
-    '0001000'
+  // Copied verbatim from js/devices/dm20/ui.js (read-only reuse; never modify dm20/ui.js)
+  var DM20_SUN_8X8 = [
+    '.#..#..#',
+    '..#....#',
+    '...##...',
+    '#.#..#.#',
+    '...#..#.',
+    '...##...',
+    '..#..#..',
+    '.#....#.'
   ];
+  var DM20_SKULL_7X8 = [
+    '.......',
+    '#.##.#.',
+    '#######',
+    '#######',
+    '#..#..#',
+    '#######',
+    '.#####.',
+    '.#...#.'
+  ];
+  var SUN_COLOR = '#ff6900';        // Official DMC sprite 540 primary yellow-orange (dmc-color-540)
+  var SKULL_LOSE_COLOR = '#c8e4ff'; // Light blue/white defeat corner skull (DMC link XVxYI_acd4U)
+  var POSE_HAPPY_MS = 3000;         // Everyday single-sun happy: 6 beats x 500ms (iB6qfXZjFYc 02:44-02:46.25)
+  var POSE_REFUSE_MS = 4000;        // Refuse head-shake: 8 beats x 500ms (DyiMr7WvLzc 05:00.75-05:04.75)
+  var TRAIN_P1_FAIL_MS = 2600;      // 600ms missed shot + 2000ms single gloom segment (no duplicate pose)
   var ANGRY_ICON = [
     '010010',
     '110011',
@@ -903,9 +920,41 @@
     return Sp.blitShot(host.ctx, shotName, host.fx(col), host.fy(row), dotScale(host), !!flip);
   }
 
+  function drawSun(host, col, row) {
+    drawBits(host, DM20_SUN_8X8, col, row, SUN_COLOR);
+  }
+
+  function drawLoseSkull(host, col, row) {
+    // Same right-alignment inside 8-dot slot as js/devices/dm20/ui.js (col+1..col+7)
+    drawBits(host, DM20_SKULL_7X8, col + 1, row, SKULL_LOSE_COLOR);
+  }
+
+  function drawFourCornerSuns(host) {
+    drawSun(host, 0, 0);
+    drawSun(host, 0, 8);
+    drawSun(host, 24, 0);
+    drawSun(host, 24, 8);
+  }
+
+  function drawFourCornerSkulls(host) {
+    drawLoseSkull(host, 0, 0);
+    drawLoseSkull(host, 0, 8);
+    drawLoseSkull(host, 24, 0);
+    drawLoseSkull(host, 24, 8);
+  }
+
   function setPose(name, ms, badge) {
     var t = nowMs();
-    poseFx = { name: name, until: t + (ms || 2000), startedAt: t, badge: badge || null };
+    poseFx = { name: name, until: t + (ms || POSE_HAPPY_MS), startedAt: t, badge: badge || null };
+  }
+
+  function settlePose(host) {
+    if (poseFx.name && nowMs() >= poseFx.until) {
+      var ended = poseFx.name;
+      poseFx.name = null;
+      poseFx.badge = null;
+      if (ended === 'refuse' && host && host.setSel) host.setSel(-1);
+    }
   }
 
   function poseActive() {
@@ -986,7 +1035,7 @@
       ctx.fillRect(host.fx(waveX + 1), host.fy(0), 2 * d, 16 * d);
       if (fEl >= 1600) {
         flushFx.on = false;
-        if (flushFx.hadPoop && !flushFx.asleep) setPose('happy', 2000, 'sun');
+        if (flushFx.hadPoop && !flushFx.asleep) setPose('happy', POSE_HAPPY_MS, 'sun');
       }
       return;
     }
@@ -1036,6 +1085,7 @@
     }
 
     // Standard Play + Poses + Encounters
+    settlePose(host);
     updateWalk(host, s);
     var pActive = poseActive();
     var beat = host.animTick() % 2;
@@ -1045,8 +1095,8 @@
 
     if (pActive) {
       monCol = 8;
-      flip = poseFx.name === 'refuse' ? (beat === 1) : false;
-      var pb = Math.floor((nowMs() - poseFx.startedAt) / host.ANIM_MS);
+      var pb = Math.floor(Math.max(0, nowMs() - poseFx.startedAt) / (host.ANIM_MS || 500));
+      flip = poseFx.name === 'refuse' ? ((pb % 2) === 1) : false;
       if (poseFx.name === 'happy') fr = (pb % 2 === 1) ? 'happy' : 'idle0';
       else if (poseFx.name === 'angry') fr = (pb % 2 === 1) ? 'angry' : 'idle0';
       else fr = poseFx.name;
@@ -1059,6 +1109,7 @@
       flip = false;
       fr = beat ? 'sleep1' : 'sleep0';
     } else if (s.injured) {
+      // Godzilla 70th has no separate sickness state: injured idle alternates sick/hurt + top-right skull
       monCol = 8;
       flip = false;
       fr = beat ? 'hurt' : 'sick';
@@ -1066,15 +1117,15 @@
 
     drawMon(host, s.mon, monCol, 0, fr, flip);
 
-    // Emotion pixel badges (sun / angry)
+    // Emotion pixel badges (sun / angry / gloom; refuse intentionally shows no icon)
     if (pActive && poseFx.badge === 'sun') {
-      var sb = Math.floor((nowMs() - poseFx.startedAt) / host.ANIM_MS);
-      if (sb % 2 === 1) drawBits(host, SUN_ICON, 24, 1, '#f4c818');
+      var sb = Math.floor(Math.max(0, nowMs() - poseFx.startedAt) / (host.ANIM_MS || 500));
+      if (sb % 2 === 1) drawSun(host, 24, 0);
     } else if (pActive && poseFx.badge === 'angry') {
-      var ab = Math.floor((nowMs() - poseFx.startedAt) / host.ANIM_MS);
+      var ab = Math.floor(Math.max(0, nowMs() - poseFx.startedAt) / (host.ANIM_MS || 500));
       drawBits(host, ANGRY_ICON, 25, 1, ab % 2 === 1 ? '#e02020' : '#f08820');
     } else if (pActive && poseFx.badge === 'gloom') {
-      var gb = Math.floor((nowMs() - poseFx.startedAt) / host.ANIM_MS);
+      var gb = Math.floor(Math.max(0, nowMs() - poseFx.startedAt) / (host.ANIM_MS || 500));
       drawBits(host, GLOOM_ICON, 24, 1, gb % 2 === 1 ? '#2040a8' : '#182870');
     }
 
@@ -1093,7 +1144,7 @@
       }
     }
 
-    // Injured skull
+    // Injured skull (read-only shared skull sprite at top-right (24, 0))
     if (s.injured && !pActive) {
       host.blitItem('skull', host.fx(24), host.fy(0), host.ITEM);
     }
@@ -1491,7 +1542,7 @@
   function startTraining(host) {
     var Eng = E();
     if (!Eng || !Eng.canTrain(host.state)) {
-      setPose('refuse', 1100);
+      setPose('refuse', POSE_REFUSE_MS);
       host.setView('play');
       return;
     }
@@ -1535,10 +1586,11 @@
         train.phase = 'p1_wave';
         train.phaseAt = nowMs();
       }
-    } else if (train.phase === 'p1_fail' && el >= 1500) {
+    } else if (train.phase === 'p1_fail' && el >= TRAIN_P1_FAIL_MS) {
+      // Single unified gloom sequence inside p1_fail; return directly to play without replaying a second gloom pose
       train.on = false;
       host.setView('play');
-      setPose('hurt', 2000, 'gloom');
+      if (host.setSel) host.setSel(-1);
     } else if (train.phase === 'p2_intro' && el >= 1000) {
       train.phase = 'p2_ready';
       train.phaseAt = nowMs();
@@ -1560,7 +1612,7 @@
     } else if (train.phase === 'p2_result' && el >= 1400) {
       train.on = false;
       host.setView('play');
-      setPose(train.p2Won ? 'happy' : 'idle0', 2000, train.p2Won ? 'sun' : null);
+      if (train.p2Won) setPose('happy', POSE_HAPPY_MS, 'sun');
     }
   }
 
@@ -1661,8 +1713,9 @@
         drawMon(host, s.mon, 22, 0, 'attack', false);
         drawShot(host, shot, Math.max(0, 15 - Math.floor((el / 550) * 15)), missY, false);
       } else {
+        var gBeat = Math.floor(Math.max(0, el - 600) / (host.ANIM_MS || 500));
         drawMon(host, s.mon, 8, 0, 'hurt', false);
-        drawBits(host, GLOOM_ICON, 24, 1, beat ? '#2040a8' : '#182870');
+        drawBits(host, GLOOM_ICON, 24, 1, (gBeat % 2 === 1) ? '#2040a8' : '#182870');
       }
       return;
     }
@@ -1747,7 +1800,7 @@
   function startQuestArea(host, areaIdx) {
     var Da = D(), Eng = E();
     if (!Eng || !Eng.canBattle(host.state)) {
-      setPose('refuse', 1100);
+      setPose('refuse', POSE_REFUSE_MS);
       host.setView('play');
       return;
     }
@@ -1779,8 +1832,9 @@
   var BATTLE_WARN_MS = 2800;    // Boss WARNING banner ~2.5-3.0s (iB6qfXZjFYc 05:08.25-05:11.25)
   var BATTLE_CUTIN_MS = 950;    // 32x16 cut-in slide-in + hold
   var BATTLE_CUTIN_SLIDE_MS = 350;
-  var BATTLE_INTRO_MS = 1300;   // Standing monster showcase ~1.2-1.5s
-  var BATTLE_BANNER_MS = 1000;  // Full-screen BATTLE banner ~1.0s
+  var BATTLE_INTRO_MS = 1300;     // Standing monster showcase ~1.2-1.5s
+  var BATTLE_BANNER_MS = 1000;    // Full-screen BATTLE banner ~1.0s
+  var BATTLE_ROUND_END_MS = 3000; // Win/lose celebration: 6 beats x 500ms (iB6qfXZjFYc 04:35-04:37.75, XVxYI_acd4U)
 
   var ATK_SHOOT_MS = 650;       // Shooter cut ~0.5-0.75s (iB6qfXZjFYc)
   var ATK_TARGET_MS = 700;      // Target cut ~0.5-0.75s (shoot+target = 1.35s)
@@ -1968,7 +2022,7 @@
   function startLinkBattle(host, opts) {
     var s = host.state, Da = D(), Eng = E();
     if (!Eng || !Eng.canBattle(s)) {
-      setPose('refuse', 1100);
+      setPose('refuse', POSE_REFUSE_MS);
       host.setView('play');
       return false;
     }
@@ -2071,7 +2125,7 @@
       } else {
         battle.phaseAt = nowMs();
       }
-    } else if (battle.phase === 'round_end' && el >= 1500) {
+    } else if (battle.phase === 'round_end' && el >= BATTLE_ROUND_END_MS) {
       var won = !!(battle.result && battle.result.won);
       if (!battle.isEncounter && !battle.isLink && won) {
         var area = Da.QUEST_AREAS[battle.areaIdx];
@@ -2093,9 +2147,10 @@
           return;
         }
       }
+      // Real device (XVxYI_acd4U 00:36.5-00:40.5): after 3000ms round_end return directly to play
+      // with no duplicate post-battle setPose (if injured, drawPlay enters injured idle naturally).
       battle.on = false;
       host.setView('play');
-      setPose(won ? 'happy' : 'hurt', 2000, won ? 'sun' : 'angry');
     } else if (battle.phase === 'area_clear' && el >= 1800) {
       // Real device (iB6qfXZjFYc 05:39-05:44): after CLEAR banner return directly to home screen
       battle.on = false;
@@ -2240,15 +2295,18 @@
       return;
     }
     if (battle.phase === 'round_end' && battle.result) {
+      // 6 beats x 500ms = 3000ms from battle.phaseAt:
+      // Win: idle0 <-> happy + 4-corner yellow-orange DM20_SUN_8X8 (iB6qfXZjFYc 04:35-04:37.75)
+      // Lose: idle0 <-> hurt + 4-corner light-blue DM20_SKULL_7X8 (XVxYI_acd4U 00:36.5-00:39.5)
+      var endBeat = Math.floor(Math.max(0, el) / (host.ANIM_MS || 500));
+      var showReact = (endBeat % 2) === 1;
       var won = battle.result.won;
       if (won) {
-        drawMon(host, s.mon, 8, 0, beat ? 'happy' : 'idle0', false);
-        if (beat) drawBits(host, SUN_ICON, 24, 1, '#f4c818');
+        drawMon(host, s.mon, 8, 0, showReact ? 'happy' : 'idle0', false);
+        if (showReact) drawFourCornerSuns(host);
       } else {
-        drawMon(host, s.mon, 8, 0, 'hurt', false);
-        if (battle.result.injured) {
-          host.blitItem('skull', host.fx(24), host.fy(0), host.ITEM);
-        }
+        drawMon(host, s.mon, 8, 0, showReact ? 'hurt' : 'idle0', false);
+        if (showReact) drawFourCornerSkulls(host);
       }
       return;
     }
@@ -2285,7 +2343,7 @@
         drawMon(host, toId, 8, 0, 'idle0', false);
       } else {
         drawMon(host, toId, 8, 0, beat ? 'happy' : 'idle0', false);
-        if (beat) drawBits(host, SUN_ICON, 24, 1, '#f4c818');
+        if (beat) drawSun(host, 24, 0);
       }
       return;
     }
@@ -2297,7 +2355,7 @@
     } else {
       drawMon(host, toId, 8, 0, beat ? 'attack' : 'happy', false);
       if (beat) {
-        drawBits(host, SUN_ICON, 24, 1, '#f4c818');
+        drawSun(host, 24, 0);
       }
     }
   }
@@ -2497,8 +2555,7 @@
       var r = Eng.feed(s, kind);
       host.setView('play');
       if (!r || !r.ok || r.refused) {
-        setPose('refuse', 1100);
-        host.returnToFoodSoon(1100);
+        setPose('refuse', POSE_REFUSE_MS);
       } else {
         eatFx = { on: true, kind: kind, t: 0, startedAt: nowMs() };
         host.persist();
@@ -2564,7 +2621,7 @@
       foodSel = 0; host.setView('food');
     } else if (icon === 'TRAIN') { startTraining(host); }
     else if (icon === 'BATTLE') {
-      if (!Eng.canBattle(s)) { setPose('refuse', 1100); return true; }
+      if (!Eng.canBattle(s)) { setPose('refuse', POSE_REFUSE_MS); return true; }
       if (Eng.disturbSleep(s)) host.persist();
       battleSub = 'mode';
       battleModeSel = 0;
@@ -2582,10 +2639,12 @@
     } else if (icon === 'MEDIC') {
       var hr = Eng.heal(s);
       if (hr && hr.ok) {
-        setPose(hr.cured ? 'happy' : 'angry', 2000, hr.cured ? 'sun' : 'angry');
+        // Real-device mid-heal & multi-dose uncured animation not captured in reference videos yet
+        // (pending real-device video verification); keep safe existing behavior without inventing a cutscene.
+        setPose(hr.cured ? 'happy' : 'angry', hr.cured ? POSE_HAPPY_MS : 2000, hr.cured ? 'sun' : 'angry');
         host.persist();
       } else {
-        setPose('refuse', 1100);
+        setPose('refuse', POSE_REFUSE_MS);
       }
     }
     return true;
@@ -2728,6 +2787,7 @@
     lastHost = host;
     lastActiveAt = nowMs();
     bindLongPressC();
+    settlePose(host);
     if (host.view === 'evo' || host.view === 'dying') {
       train.on = false;
       battle.on = false;
@@ -2759,11 +2819,19 @@
     GREEN_MEAT_FRAMES: GREEN_MEAT_FRAMES,
     EXTRA_GLYPHS: EXTRA_GLYPHS,
     WORD_ARTS: WORD_ARTS,
+    DM20_SUN_8X8: DM20_SUN_8X8,
+    DM20_SKULL_7X8: DM20_SKULL_7X8,
+    SUN_COLOR: SUN_COLOR,
+    SKULL_LOSE_COLOR: SKULL_LOSE_COLOR,
+    POSE_HAPPY_MS: POSE_HAPPY_MS,
+    POSE_REFUSE_MS: POSE_REFUSE_MS,
+    TRAIN_P1_FAIL_MS: TRAIN_P1_FAIL_MS,
     LINK_OPPONENTS: LINK_OPPONENTS,
     BATTLE_WARN_MS: BATTLE_WARN_MS,
     BATTLE_CUTIN_MS: BATTLE_CUTIN_MS,
     BATTLE_INTRO_MS: BATTLE_INTRO_MS,
     BATTLE_BANNER_MS: BATTLE_BANNER_MS,
+    BATTLE_ROUND_END_MS: BATTLE_ROUND_END_MS,
     ATK_SHOOT_MS: ATK_SHOOT_MS,
     ATK_TARGET_MS: ATK_TARGET_MS,
     ATK_BURST_MS: ATK_BURST_MS,
