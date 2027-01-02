@@ -877,7 +877,33 @@
     return Sp.blitCutin(host.ctx, monId, host.fx(0), host.fy(0), dotScale(host), !!flip);
   }
 
+  // nhoko https://nhoko.xxxxxxxx.jp/w/c-un.gif (ウンチ／ヘドロ), 8x8 colour sludge.
+  // White in the GIF is the transparent background. Not in dmc-godzilla.pack.
+  var SHOT_UN = [
+    '........',
+    '.1......',
+    '..1...1.',
+    '.1..2..1',
+    '...22.1.',
+    '..3422..',
+    '.242222.',
+    '.222222.'
+  ];
+  var SHOT_UN_PAL = [null, '#aa823c', '#28140a', '#000000', '#e6dcd2'];
+
   function drawShot(host, shotName, col, row, flip) {
+    if (shotName === 'un') {
+      if (!flip) {
+        drawPalSprite(host, SHOT_UN, SHOT_UN_PAL, col, row);
+        return true;
+      }
+      var flipped = [];
+      for (var ur = 0; ur < SHOT_UN.length; ur++) {
+        flipped.push(SHOT_UN[ur].split('').reverse().join(''));
+      }
+      drawPalSprite(host, flipped, SHOT_UN_PAL, col, row);
+      return true;
+    }
     var Sp = S();
     if (!Sp) return false;
     return Sp.blitShot(host.ctx, shotName, host.fx(col), host.fy(row), dotScale(host), !!flip);
@@ -1752,6 +1778,160 @@
     host.setView('battle');
   }
 
+
+  // Attack presentation, JP Godzilla 70th (iB6qfXZjFYc) and standard DMC link (XVxYI_acd4U).
+  // Quest: shooter alone, then target alone, then full-screen burst on a hit.
+  // Link: each device shows only its own monster.
+  var ATK_SHOOT_MS = 1100;
+  var ATK_TARGET_MS = 1400;
+  var ATK_BURST_MS = 1000; // 125ms x 8
+  var ATK_MISS_FLY_MS = 1200;
+  var ATK_DODGE_MS = 900; // dodge pose ~0.8-1.0s
+
+  function clashRound(battle) {
+    if (!battle.result || !battle.result.rounds || !battle.result.rounds.length) return null;
+    return battle.result.rounds[Math.min(battle.clashIdx, battle.result.rounds.length - 1)];
+  }
+
+  function clashDuration(battle) {
+    var rd = clashRound(battle);
+    if (battle && battle.showMiss) return ATK_SHOOT_MS + ATK_MISS_FLY_MS + ATK_DODGE_MS;
+    if (rd && rd.bothHit) return ATK_SHOOT_MS + ATK_BURST_MS + ATK_TARGET_MS + ATK_BURST_MS;
+    if (battle && battle.isLink && rd && rd.doubleShot) {
+      return (rd.playerHit ? ATK_SHOOT_MS : ATK_TARGET_MS) + ATK_BURST_MS;
+    }
+    return ATK_SHOOT_MS + ATK_TARGET_MS + ATK_BURST_MS;
+  }
+
+  function drawAttackShots(host, shot, x, dbl, flip) {
+    if (dbl) {
+      drawShot(host, shot, x, 0, flip);
+      drawShot(host, shot, x, 8, flip);
+    } else {
+      drawShot(host, shot, x, 4, flip);
+    }
+  }
+
+  function drawClash(host, el, selfMon, foeMon) {
+    var s = host.state;
+    var rd = clashRound(battle);
+    var selfShot = (selfMon && selfMon.shot) || 'atomic';
+    var foeShot = (foeMon && foeMon.shot) || 'blast';
+    var pHit = rd ? rd.playerHit : true;
+    var bothHit = !!(rd && rd.bothHit);
+    var dbl = !!(rd && rd.doubleShot);
+    var foeId = foeMon ? foeMon.id : null;
+
+    function burstAt(start) {
+      drawFullHitBurst(host, Math.floor((el - start) / 125));
+    }
+
+    // Display-only miss, used when battle.showMiss is set. Not scheduled by the
+    // scoring engine: quest rounds store only the side that landed a hit.
+    if (battle.showMiss) {
+      var missSelfShoots = battle.showMiss !== 'foe';
+      if (el < ATK_SHOOT_MS) {
+        var mf = Math.min(1, el / ATK_SHOOT_MS);
+        if (missSelfShoots) {
+          drawMon(host, s.mon, 16, 0, 'attack', false);
+          drawAttackShots(host, selfShot, Math.round(12 - mf * 20), false, false);
+        } else if (foeId) {
+          drawMon(host, foeId, 0, 0, 'attack', true);
+          drawAttackShots(host, foeShot, Math.round(8 + mf * 24), false, true);
+        }
+        return;
+      }
+      var mel = el - ATK_SHOOT_MS;
+      if (mel < ATK_MISS_FLY_MS) {
+        var mt = mel / ATK_MISS_FLY_MS;
+        if (missSelfShoots) {
+          if (foeId) drawMon(host, foeId, 0, 0, 'idle1', true);
+          // Stop about 4 LCD px before the target (gap not pixel-counted).
+          drawAttackShots(host, selfShot, Math.round(28 - mt * 8), false, false);
+        } else {
+          drawMon(host, s.mon, 16, 0, 'idle1', false);
+          drawAttackShots(host, foeShot, Math.round(-4 + mt * 8), false, true);
+        }
+      } else if (missSelfShoots) {
+        if (foeId) drawMon(host, foeId, 0, 0, 'hurt', true);
+      } else {
+        drawMon(host, s.mon, 16, 0, 'hurt', false);
+      }
+      return;
+    }
+
+    if (battle.isLink && bothHit) {
+      // Rounds 1-3: own monster fires, burst, then incoming shot, burst.
+      if (el < ATK_SHOOT_MS) {
+        var lf = Math.min(1, el / ATK_SHOOT_MS);
+        drawMon(host, s.mon, 16, 0, 'attack', false);
+        drawAttackShots(host, selfShot, Math.round(12 - lf * 20), false, false);
+        return;
+      }
+      if (el < ATK_SHOOT_MS + ATK_BURST_MS) {
+        burstAt(ATK_SHOOT_MS);
+        return;
+      }
+      var lin = el - ATK_SHOOT_MS - ATK_BURST_MS;
+      if (lin < ATK_TARGET_MS) {
+        var ltf = Math.min(1, lin / ATK_TARGET_MS);
+        drawMon(host, s.mon, 16, 0, 'idle1', false);
+        drawAttackShots(host, foeShot, Math.round(-8 + ltf * 16), false, true);
+        return;
+      }
+      burstAt(ATK_SHOOT_MS + ATK_BURST_MS + ATK_TARGET_MS);
+      return;
+    }
+
+    if (battle.isLink && dbl) {
+      if (pHit) {
+        if (el < ATK_SHOOT_MS) {
+          var df = Math.min(1, el / ATK_SHOOT_MS);
+          drawMon(host, s.mon, 16, 0, 'attack', false);
+          drawAttackShots(host, selfShot, Math.round(12 - df * 20), true, false);
+          return;
+        }
+        burstAt(ATK_SHOOT_MS);
+        return;
+      }
+      if (el < ATK_TARGET_MS) {
+        var dtf = Math.min(1, el / ATK_TARGET_MS);
+        drawMon(host, s.mon, 16, 0, 'idle1', false);
+        drawAttackShots(host, foeShot, Math.round(-8 + dtf * 16), true, true);
+        return;
+      }
+      burstAt(ATK_TARGET_MS);
+      return;
+    }
+
+    // Quest / encounter: two cuts, single shot. Hit goes straight to the burst.
+    var selfShoots = !!pHit;
+    if (el < ATK_SHOOT_MS) {
+      var sf = Math.min(1, el / ATK_SHOOT_MS);
+      if (selfShoots) {
+        drawMon(host, s.mon, 16, 0, 'attack', false);
+        drawAttackShots(host, selfShot, Math.round(12 - sf * 20), dbl, false);
+      } else if (foeId) {
+        drawMon(host, foeId, 0, 0, 'attack', true);
+        drawAttackShots(host, foeShot, Math.round(8 + sf * 24), dbl, true);
+      }
+      return;
+    }
+    var tel = el - ATK_SHOOT_MS;
+    if (tel < ATK_TARGET_MS) {
+      var tf = Math.min(1, tel / ATK_TARGET_MS);
+      if (selfShoots) {
+        if (foeId) drawMon(host, foeId, 0, 0, 'idle1', true);
+        drawAttackShots(host, selfShot, Math.round(28 - tf * 12), dbl, false);
+      } else {
+        drawMon(host, s.mon, 16, 0, 'idle1', false);
+        drawAttackShots(host, foeShot, Math.round(-8 + tf * 16), dbl, true);
+      }
+      return;
+    }
+    burstAt(ATK_SHOOT_MS + ATK_TARGET_MS);
+  }
+
   function drawFullHitBurst(host, frameIdx) {
     if ((frameIdx & 1) === 0) drawPalSprite(host, HIT_BURST_A, HIT_BURST_A_PAL, 0, 0);
     else drawPalSprite(host, HIT_BURST_B, HIT_BURST_B_PAL, 0, 0);
@@ -1862,7 +2042,7 @@
       battle.phase = 'clash';
       battle.phaseAt = nowMs();
       host.persist();
-    } else if (battle.phase === 'clash' && el >= 1500) {
+    } else if (battle.phase === 'clash' && el >= clashDuration(battle)) {
       battle.clashIdx++;
       if (!battle.result || battle.clashIdx >= battle.result.rounds.length) {
         battle.phase = 'round_end';
@@ -2006,23 +2186,18 @@
       return;
     }
     if (battle.phase === 'cutin_foe') {
-      // Top/bottom red framing bars directly over COLOR background + 32x16 Cut-in
-      ctx.fillStyle = '#141414';
-      ctx.fillRect(host.fx(0), host.fy(0), 32 * d, d);
-      ctx.fillRect(host.fx(0), host.fy(15), 32 * d, d);
-      ctx.fillStyle = '#d82028';
-      ctx.fillRect(host.fx(0), host.fy(1), 32 * d, d);
-      ctx.fillRect(host.fx(0), host.fy(14), 32 * d, d);
+      // iB6qfXZjFYc 03:59.8-04:00.5: enemy 32x16 cut-in on a blue field, then the enemy standing.
+      // Blue is the existing self-bar colour #2488e8 (not sampled from the video).
+      ctx.fillStyle = '#2488e8';
+      ctx.fillRect(host.fx(0), host.fy(0), 32 * d, 16 * d);
       if (foeMon) drawCutin(host, foeMon.id, true);
       return;
     }
     if (battle.phase === 'cutin_self') {
-      ctx.fillStyle = '#141414';
-      ctx.fillRect(host.fx(0), host.fy(0), 32 * d, d);
-      ctx.fillRect(host.fx(0), host.fy(15), 32 * d, d);
-      ctx.fillStyle = '#2488e8';
-      ctx.fillRect(host.fx(0), host.fy(1), 32 * d, d);
-      ctx.fillRect(host.fx(0), host.fy(14), 32 * d, d);
+      // iB6qfXZjFYc 04:02.0-04:02.6: self 32x16 cut-in on a red field.
+      // Red is the existing foe-bar colour #d82028 (not sampled from the video).
+      ctx.fillStyle = '#d82028';
+      ctx.fillRect(host.fx(0), host.fy(0), 32 * d, 16 * d);
       drawCutin(host, s.mon, false);
       return;
     }
@@ -2041,35 +2216,7 @@
       return;
     }
     if (battle.phase === 'clash' && battle.result) {
-      var rd = battle.result.rounds[Math.min(battle.clashIdx, battle.result.rounds.length - 1)];
-      // iB6qfXZjFYc 04:12.875-04:13.875, Bandai p.15/p.18: full-screen 2-frame inverse hit burst (125ms x 8 = 1000ms)
-      if (el > 500) {
-        drawFullHitBurst(host, Math.floor((el - 500) / 125));
-        return;
-      }
-      var pHit = rd ? rd.playerHit : true;
-      var bothHit = !!(rd && rd.bothHit);
-      var dbl = !!(rd && rd.doubleShot);
-      var frac = Math.min(1, el / 500);
-      var pFr = (pHit || bothHit) ? 'attack' : (el > 420 ? 'hurt' : 'idle1');
-      var fFr = (!pHit || bothHit) ? 'attack' : (el > 420 ? 'hurt' : 'idle1');
-      if (foeMon) drawMon(host, foeMon.id, 0, 0, fFr, true);
-      drawMon(host, s.mon, 16, 0, pFr, false);
-      var selfShot = (selfMon && selfMon.shot) || 'atomic';
-      var foeShot = (foeMon && foeMon.shot) || 'blast';
-      if (bothHit) {
-        drawShot(host, selfShot, Math.round(14 - frac * 10), 2, false);
-        drawShot(host, foeShot, Math.round(10 + frac * 10), 6, true);
-      } else {
-        var shotName = pHit ? selfShot : foeShot;
-        var sx = pHit ? Math.round(14 - frac * 10) : Math.round(10 + frac * 10);
-        if (dbl) {
-          drawShot(host, shotName, sx, 0, !pHit);
-          drawShot(host, shotName, sx, 8, !pHit);
-        } else {
-          drawShot(host, shotName, sx, 4, !pHit);
-        }
-      }
+      drawClash(host, el, selfMon, foeMon);
       return;
     }
     if (battle.phase === 'round_end' && battle.result) {

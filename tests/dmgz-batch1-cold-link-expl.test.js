@@ -178,7 +178,7 @@ function makeHost(st) {
   UI.tickMinigame(h);
   eq(tr.phase, 'p2_result', 'M.O.G.E.R.A. p2_fire advances to p2_result after 1900ms (1150 + 750ms burst)');
 
-  // Battle clash burst at 500..1500ms (125ms x 8)
+  // Link rounds 1-3: own shot 1100ms, burst 1000ms, incoming shot 1400ms, burst 1000ms.
   st.dp = 30;
   UI.startLinkBattle(h);
   const b = UI._state().battle;
@@ -186,17 +186,25 @@ function makeHost(st) {
   b.phaseAt = performance.now() - 850;
   UI.tickMinigame(h);
   eq(b.phase, 'clash', 'battle enters clash');
-  b.phaseAt = performance.now() - 550; // frame 0
+  b.phaseAt = performance.now() - 400;
   h.ops.length = 0;
   UI.draw(h);
-  ok(h.ops.some(o => o.color === '#ffd700') && h.ops.length === 512, 'Battle clash renders full-screen 32x16 burst Frame A after 500ms');
-  b.phaseAt = performance.now() - 680; // frame 1
+  ok(!(h.ops.length === 512 && h.ops.some(o => o.color === '#ffd700')), 'Link clash shows the shooter before the burst');
+  b.phaseAt = performance.now() - 1150; // first burst frame 0
   h.ops.length = 0;
   UI.draw(h);
-  ok(h.ops.some(o => o.color === '#f7f7ff') && h.ops.length === 512, 'Battle clash alternates to Frame B at +125ms');
-  b.phaseAt = performance.now() - 1550;
+  ok(h.ops.some(o => o.color === '#ffd700') && h.ops.length === 512, 'Link clash renders full-screen 32x16 burst Frame A after the outgoing shot');
+  b.phaseAt = performance.now() - 1280; // frame 1
+  h.ops.length = 0;
+  UI.draw(h);
+  ok(h.ops.some(o => o.color === '#f7f7ff') && h.ops.length === 512, 'Link clash alternates to Frame B at +125ms');
+  b.phaseAt = performance.now() - 3600; // second burst
+  h.ops.length = 0;
+  UI.draw(h);
+  ok(h.ops.some(o => o.color === '#ffd700') && h.ops.length === 512, 'Link rounds 1-3 show a second burst for the incoming hit');
+  b.phaseAt = performance.now() - 4550;
   UI.tickMinigame(h);
-  eq(b.clashIdx, 1, 'Battle clash advances round after 1500ms (500ms flight + 1000ms burst)');
+  eq(b.clashIdx, 1, 'Link both-hit round advances after 4500ms (1100+1000+1400+1000)');
 }
 
 console.log('Batch 1 (cold + link + explosions) test: ' + passed + ' passed, ' + failed + ' failed');
