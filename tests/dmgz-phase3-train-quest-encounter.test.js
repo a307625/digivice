@@ -205,13 +205,13 @@ console.log('3) Random Encounter (怪獸襲來): scheduled trigger, CALL, Cut-in
   ok(!!st.dmgz.encounter, 'Random Encounter triggers at scheduled Time Group minute (11:19 AM)');
   eq(st.dmgz.encounter.foe, 'dmgz_baby_godzilla', 'Encounter foe matches Opponent Group 0 slot 0');
   eq(st.dmgz.encIdx, 1, 'encIdx advanced from 0 to 1');
-  ok(UI.isCallLit(st), 'CALL icon lights up during Random Encounter');
+  eq(UI.isCallLit(st), false, 'CALL icon does NOT light up during Random Encounter (Bandai manual + nhoko)');
 
   // Pressing C on home declines encounter cleanly
   const host = makeHost(st);
   UI.pressC(host);
   eq(st.dmgz.encounter, null, 'pressing C declines Random Encounter');
-  eq(UI.isCallLit(st), false, 'CALL turns off after declining');
+  eq(UI.isCallLit(st), false, 'CALL remains off after declining');
 
   // Trigger another encounter and accept with A -> full real-device Raid intro (no charge!):
   // warn (2800ms) -> cutin_foe -> intro_foe -> cutin_self -> intro_self -> battle_banner -> clash

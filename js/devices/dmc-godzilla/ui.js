@@ -718,6 +718,8 @@
   };
 
   var lastEncounterPlayed = 0;
+  var callWasLit = null;    // null until first observed state (no spurious chime on save load)
+  var callStateRef = null;  // tracks state reference to resync cleanly on save switch/reload
 
   function nowMs() {
     return (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
@@ -753,6 +755,7 @@
   }
 
   function beep(host, freq, dur) {
+    if (soundLv <= 0) return;
     if (host && host.isSoundOn && !host.isSoundOn()) return;
     if (root.AudioFx && typeof root.AudioFx.beep === 'function') {
       try { root.AudioFx.beep(freq || 1200, dur || 55); return; } catch (e) {}
@@ -760,6 +763,31 @@
     if (root.DeviceAudio && typeof root.DeviceAudio.beep === 'function') {
       try { root.DeviceAudio.beep(true); return; } catch (e) {}
     }
+  }
+
+  // Call alarm chime on false -> true transition of Eng.isCallLit (read-only DeviceAudio.callAlarm)
+  function playCallAlarm(host) {
+    if (soundLv <= 0) return;
+    if (host && host.isSoundOn && !host.isSoundOn()) return;
+    if (root.DeviceAudio && typeof root.DeviceAudio.callAlarm === 'function') {
+      try { root.DeviceAudio.callAlarm(true); return; } catch (e) {}
+    }
+    beep(host, 1760, 90);
+  }
+
+  function callAlarmStep(host) {
+    if (!host || !host.state) return;
+    var s = host.state;
+    var lit = isCallLit(s);
+    if (callWasLit === null || callStateRef !== s) {
+      callStateRef = s;
+      callWasLit = lit;
+      return;
+    }
+    if (lit && !callWasLit) {
+      playCallAlarm(host);
+    }
+    callWasLit = lit;
   }
 
   function todOf(state) {
@@ -2522,6 +2550,7 @@
     lastHost = host;
     lastActiveAt = nowMs();
     bindLongPressC();
+    callAlarmStep(host);
     if (poweredOff && host.ctx) {
       host.ctx.fillStyle = '#000000';
       host.ctx.fillRect(0, 0, host.LCD_W, host.LCD_H);
@@ -2960,6 +2989,8 @@
     battle.on = false;
     battle.phase = 'idle';
     lastEncounterPlayed = 0;
+    callWasLit = null;
+    callStateRef = null;
   }
 
   function tickMinigame(host) {
@@ -2967,6 +2998,7 @@
     lastHost = host;
     lastActiveAt = nowMs();
     bindLongPressC();
+    callAlarmStep(host);
     settlePose(host);
     settleFlush(host);
     settleUnfreeze(host);

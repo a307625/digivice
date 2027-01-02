@@ -244,9 +244,15 @@
       gz.evoPendingDeathCheck = false;
     }
     if (m.stage === 'I') {
-      state.hunger = 2;
-      state.strength = 2;
+      // Real hardware (iB6qfXZjFYc 01:48-02:19, status_big.png U182-U184/U244, Humulos manual):
+      // Botamon hatches with hunger=0, strength=0 and immediately lights the Call icon until both > 0.
+      state.hunger = 0;
+      state.strength = 0;
       state.weight = m.minWt;
+      gz.callHungerAt = state.gameTime || 0;
+      gz.callStrengthAt = state.gameTime || 0;
+      gz.callHungerMissed = false;
+      gz.callStrengthMissed = false;
     }
     return true;
   }
@@ -546,23 +552,23 @@
         }
       }
 
-      // Hunger & Strength empty calls (10 min CM timeout)
+      // Hunger & Strength empty calls (10 min timeout; Stage I warms up without CM / G-Cell penalty per Humulos)
       if (state.hunger <= 0) {
         if (gz.callHungerAt == null) { gz.callHungerAt = state.gameTime; gz.callHungerMissed = false; }
         else if (!gz.callHungerMissed && (state.gameTime - gz.callHungerAt) >= CALL_CARE_TIMEOUT) {
           gz.callHungerMissed = true;
-          recordCareMistake(state);
+          if (m.stage !== 'I') recordCareMistake(state);
         }
       } else {
         gz.callHungerAt = null;
         gz.callHungerMissed = false;
       }
 
-      if (state.strength <= 0 && m.stage !== 'I') {
+      if (state.strength <= 0) {
         if (gz.callStrengthAt == null) { gz.callStrengthAt = state.gameTime; gz.callStrengthMissed = false; }
         else if (!gz.callStrengthMissed && (state.gameTime - gz.callStrengthAt) >= CALL_CARE_TIMEOUT) {
           gz.callStrengthMissed = true;
-          recordCareMistake(state);
+          if (m.stage !== 'I') recordCareMistake(state);
         }
       } else {
         gz.callStrengthAt = null;
@@ -1113,11 +1119,15 @@
   function isCallLit(state) {
     if (!state || state.dead || !state.dmgz || state.dmgz.coldMode) return false;
     var gz = state.dmgz;
-    if (gz.encounter) return true;
     if (state.stage === 'egg') return false;
-    if (state.hunger <= 0) return true;
-    if (state.stage !== 'I' && state.strength <= 0) return true;
-    if (state.sleeping && state.lights && gz.callLightsAt != null && !gz.callLightsMissed) return true;
+    // Bandai manual 2756901.pdf, nhoko gozimon.html & Humulos DMGZ manual:
+    // Random Encounter does NOT light the bottom-right Call icon; empty hunger/strength calls
+    // turn off after the 10-min timeout (call*Missed) and do not light while sleeping.
+    if (state.sleeping) {
+      return !!(state.lights && gz.callLightsAt != null && !gz.callLightsMissed);
+    }
+    if (state.hunger <= 0 && !gz.callHungerMissed) return true;
+    if (state.strength <= 0 && !gz.callStrengthMissed) return true;
     return false;
   }
 
