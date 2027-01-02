@@ -56,6 +56,7 @@
       hungerAccum: 0,
       strengthAccum: 0,
       poopAccum: 0,
+      ageAccum: 0,
       callHungerAt: null,
       callStrengthAt: null,
       callLightsAt: null,
@@ -148,6 +149,12 @@
       if (typeof state.dmgz[k] === 'undefined') state.dmgz[k] = def[k];
     }
     if (!Array.isArray(state.last15)) state.last15 = [];
+    if (typeof state.dmgz.ageAccum !== 'number' || !isFinite(state.dmgz.ageAccum) || state.dmgz.ageAccum < 0) {
+      state.dmgz.ageAccum = 0;
+    }
+    if (state.dmgz.album && state.dmgz.album.dmgz_wargreymon_g) {
+      state.dmgz.unlockedBgs.dmgz_bg_wargreymon_gerosion = true;
+    }
     if (D) {
       state.dmgz.gCells = D.clampGCells(state.dmgz.gCells);
       state.dmgz.gTier = D.gCellsTier(state.dmgz.gCells);
@@ -215,6 +222,9 @@
     var hrs = D.STAGE_HOURS[m.stage];
     state.evoDueAt = hrs == null ? Infinity : (state.gameTime || 0) / 3600 + hrs;
     gz.album[m.id] = true;
+    if (m.id === 'dmgz_wargreymon_g') {
+      gz.unlockedBgs.dmgz_bg_wargreymon_gerosion = true;
+    }
     gz.lastEvoAt = state.gameTime || 0;
 
     if (!preserveStats) {
@@ -463,12 +473,7 @@
     var gz = state.dmgz;
     if (state.dead || gz.coldMode) return;
 
-    var prevDay = Math.floor(((state.clockOffset || 0) + (state.gameTime || 0)) / 86400);
     state.gameTime = (state.gameTime || 0) + dt;
-    var curDay = Math.floor(((state.clockOffset || 0) + (state.gameTime || 0)) / 86400);
-    if (state.stage !== 'egg' && curDay > prevDay) {
-      state.age = (state.age || 0) + (curDay - prevDay);
-    }
 
     // Expire unattended Random Encounter
     if (gz.encounter && state.gameTime >= gz.encounter.expiresAt) {
@@ -481,6 +486,14 @@
         enterForm(state, 'dmgz_botamon', false);
       }
       return;
+    }
+
+    // Age increments +1 for every 24h (86400s) of active post-hatch gameTime (per nhoko:
+    // independent of clock/midnight changes, persists across evolution, paused in Cold Mode).
+    gz.ageAccum = (gz.ageAccum || 0) + dt;
+    while (gz.ageAccum >= 86400) {
+      gz.ageAccum -= 86400;
+      state.age = (state.age || 0) + 1;
     }
 
     var m = currentMon(state);
@@ -1149,16 +1162,20 @@
     return false;
   }
 
-  // Cycle only backgrounds that have bundled PNG assets under assets/user-sprites/backgrounds/.
-  // Unlocked flags for gcell_bg2 (4 locations x day/dusk/night), undersea, WarGreymon G-Erosion,
-  // and dmgz_bg_shobijin are intentionally omitted here until official PNG assets exist,
-  // avoiding 404 requests or blank/black screens.
+  // Cycle unlocked backgrounds matching official Humulos DMGZ Manual order:
+  // G-Cell BG 1 (default), G-Cell BG 2 (Area 4), Ocean Floor (default), Device Logo (Area 1),
+  // 70th Logo (Area F), WarGreymon: G-Erosion Mode (evolve), Shobijin (70 link wins),
+  // and standard DMC Ver.1-5 (3/6/9/12/15 battles vs standard DMC).
   function cycleActiveBg(state) {
     migrateState(state);
     var gz = state.dmgz;
     var opts = ['gcell'];
+    if (gz.unlockedBgs.gcell_bg2) opts.push('gcell_bg2');
+    opts.push('dmgz_bg_ocean_floor');
     if (gz.unlockedBgs.dmgz_bg_logo) opts.push('dmgz_bg_logo');
     if (gz.unlockedBgs.dmgz_bg_70th) opts.push('dmgz_bg_70th');
+    if (gz.unlockedBgs.dmgz_bg_wargreymon_gerosion) opts.push('dmgz_bg_wargreymon_gerosion');
+    if (gz.unlockedBgs.dmgz_bg_shobijin) opts.push('dmgz_bg_shobijin');
     for (var bi = 0; bi < LINK_DMC_BG_STEPS.length; bi++) {
       var bk = LINK_DMC_BG_STEPS[bi].key;
       if (gz.unlockedBgs[bk]) opts.push(bk);

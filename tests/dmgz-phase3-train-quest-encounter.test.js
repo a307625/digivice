@@ -183,7 +183,9 @@ console.log('2) Quest Mode (10 Areas, hitRate attribute triangle, G-Cells +6/-4,
   ok(st.dmgz.area7Cleared, 'area7Cleared set to true');
   eq(E.completeQuestArea(st, 'areaF').unlocked, 'dmgz_bg_70th', 'Area F unlocks 70th Anniversary Logo BG');
 
-  // Background cycling includes unlocked BGs
+  // Background cycling includes default & unlocked BGs (Humulos order)
+  eq(E.cycleActiveBg(st), 'gcell_bg2', 'cycleActiveBg switches to unlocked gcell_bg2');
+  eq(E.cycleActiveBg(st), 'dmgz_bg_ocean_floor', 'cycleActiveBg switches to default dmgz_bg_ocean_floor');
   eq(E.cycleActiveBg(st), 'dmgz_bg_logo', 'cycleActiveBg switches to dmgz_bg_logo');
   eq(E.cycleActiveBg(st), 'dmgz_bg_70th', 'cycleActiveBg switches to dmgz_bg_70th');
   eq(E.cycleActiveBg(st), 'gcell', 'cycleActiveBg wraps back to gcell');

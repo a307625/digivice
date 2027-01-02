@@ -182,9 +182,19 @@
     return out;
   }
 
-  // Lazy-load 96x96 COLOR background PNGs (dmgz_bg_lv{1..4}_{day,dusk,night}.png, dmgz_bg_logo.png, dmgz_bg_70th.png).
+  // Lazy-load 96x96 COLOR background PNGs:
+  //   Dynamic TOD: dmgz_bg_lv{1..4}_{day,dusk,night}.png, dmgz_bg2_lv{1..4}_{day,dusk,night}.png, dm1997_v{1..5}_{day,dusk,night}.png
+  //   Static: dmgz_bg_ocean_floor.png, dmgz_bg_logo.png, dmgz_bg_70th.png, dmgz_bg_wargreymon_gerosion.png, dmgz_bg_shobijin.png
+  var STATIC_BGS = {
+    dmgz_bg_ocean_floor: true,
+    dmgz_bg_logo: true,
+    dmgz_bg_70th: true,
+    dmgz_bg_wargreymon_gerosion: true,
+    dmgz_bg_shobijin: true
+  };
+
   function bgFileName(bgKey, tod) {
-    if (bgKey === 'dmgz_bg_logo' || bgKey === 'dmgz_bg_70th') return bgKey + '.png';
+    if (STATIC_BGS[bgKey]) return bgKey + '.png';
     var t = (tod === 'dusk' || tod === 'night') ? tod : 'day';
     return (bgKey || 'dmgz_bg_lv1') + '_' + t + '.png';
   }

@@ -876,10 +876,15 @@
     if (bgKey === 'gcell') {
       var tier = Da.gCellsTier(gz.gCells || 0);
       bgKey = Da.GCELL.TIERS[tier - 1].bg;
+    } else if (bgKey === 'gcell_bg2') {
+      var tier2 = Da.gCellsTier(gz.gCells || 0);
+      bgKey = Da.GCELL.TIERS[tier2 - 1].bg2 || ('dmgz_bg2_lv' + tier2);
     }
     var tod = todOf(state);
+    var fn = Sp.bgFileName(bgKey, tod);
+    var key = fn.replace(/\.png$/i, '');
     return {
-      key: bgKey + '_' + tod,
+      key: key,
       bgKey: bgKey,
       tod: tod,
       img: Sp.bgImage(bgKey, tod)

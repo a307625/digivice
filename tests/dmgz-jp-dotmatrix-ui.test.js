@@ -337,7 +337,9 @@ console.log('5) Live runtime render audit across every screen & navigation flow'
   ok(bgInkRects.length > 0 && bgInkRects.every((o) => o[1] >= 25 * 4), 'ハイケイ sub-view draws only right arrow (col >= 25), zero text');
   eq(st.dmgz.activeBg, 'gcell', 'initial activeBg is gcell');
   UI.pressA(host);
-  eq(st.dmgz.activeBg, 'dmgz_bg_logo', 'A in ハイケイ cycles to dmgz_bg_logo');
+  eq(st.dmgz.activeBg, 'dmgz_bg_ocean_floor', 'A in ハイケイ cycles to default-unlocked dmgz_bg_ocean_floor');
+  UI.pressA(host);
+  eq(st.dmgz.activeBg, 'dmgz_bg_logo', 'A in ハイケイ cycles next to dmgz_bg_logo');
   UI.pressB(host);
   eq(UI._state().settingsSub, 'menu', 'B in ハイケイ confirms selection and returns to Settings menu');
   eq(st.dmgz.activeBg, 'dmgz_bg_logo', 'confirmed activeBg persists');

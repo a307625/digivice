@@ -65,10 +65,10 @@
     MIN: 0,
     MAX: 472,
     TIERS: [
-      { tier: 1, key: 'blue',   name: 'WILDERNESS',  nameZh: '荒野',     color: '#3a9eff', min: 0,   max: 112, step: 8,  cells: 14, bg: 'dmgz_bg_lv1' },
-      { tier: 2, key: 'yellow', name: 'OCEAN',       nameZh: '海洋',     color: '#f4c828', min: 112, max: 232, step: 12, cells: 10, bg: 'dmgz_bg_lv2' },
-      { tier: 3, key: 'red1',   name: 'SEASIDE',     nameZh: '臨海都市', color: '#f24438', min: 232, max: 352, step: 12, cells: 10, bg: 'dmgz_bg_lv3' },
-      { tier: 4, key: 'red2',   name: 'INSIDE CITY', nameZh: '都市內部', color: '#ff2222', min: 352, max: 472, step: 12, cells: 10, bg: 'dmgz_bg_lv4' }
+      { tier: 1, key: 'blue',   name: 'WILDERNESS',  nameZh: '荒野',     color: '#3a9eff', min: 0,   max: 112, step: 8,  cells: 14, bg: 'dmgz_bg_lv1', bg2: 'dmgz_bg2_lv1' },
+      { tier: 2, key: 'yellow', name: 'OCEAN',       nameZh: '海洋',     color: '#f4c828', min: 112, max: 232, step: 12, cells: 10, bg: 'dmgz_bg_lv2', bg2: 'dmgz_bg2_lv2' },
+      { tier: 3, key: 'red1',   name: 'SEASIDE',     nameZh: '臨海都市', color: '#f24438', min: 232, max: 352, step: 12, cells: 10, bg: 'dmgz_bg_lv3', bg2: 'dmgz_bg2_lv3' },
+      { tier: 4, key: 'red2',   name: 'INSIDE CITY', nameZh: '都市內部', color: '#ff2222', min: 352, max: 472, step: 12, cells: 10, bg: 'dmgz_bg_lv4', bg2: 'dmgz_bg2_lv4' }
     ],
     DELTA: {
       encounterWin: 12,

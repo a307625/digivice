@@ -226,19 +226,28 @@ console.log('3) Settings アカルサ (brightness): A cycles 1..5, B confirms & 
     'C in アカルサ returns to Settings menu');
 }
 
-console.log('4) cycleActiveBg skips unlocked backgrounds without bundled PNGs (gcell_bg2, dmgz_bg_shobijin)');
+console.log('4) cycleActiveBg cycles all bundled official Godzilla backgrounds in Humulos order');
 {
   const st = E.defaultState('dmgz_egg_black', { now: 1700000000000 });
   E.enterForm(st, 'dmgz_godzilla_1994', false);
   st.dmgz.unlockedBgs.dmgz_bg_logo = true;
   st.dmgz.unlockedBgs.dmgz_bg_70th = true;
   st.dmgz.unlockedBgs.gcell_bg2 = true;
+  st.dmgz.unlockedBgs.dmgz_bg_wargreymon_gerosion = true;
   st.dmgz.unlockedBgs.dmgz_bg_shobijin = true;
 
   const seen = [st.dmgz.activeBg];
-  for (let i = 0; i < 4; i++) seen.push(E.cycleActiveBg(st));
-  eq(seen, ['gcell', 'dmgz_bg_logo', 'dmgz_bg_70th', 'gcell', 'dmgz_bg_logo'],
-    'cycleActiveBg cycles only bundled PNG backgrounds (never gcell_bg2 or dmgz_bg_shobijin)');
+  for (let i = 0; i < 7; i++) seen.push(E.cycleActiveBg(st));
+  eq(seen, [
+    'gcell',
+    'gcell_bg2',
+    'dmgz_bg_ocean_floor',
+    'dmgz_bg_logo',
+    'dmgz_bg_70th',
+    'dmgz_bg_wargreymon_gerosion',
+    'dmgz_bg_shobijin',
+    'gcell'
+  ], 'cycleActiveBg cycles all unlocked official Godzilla backgrounds cleanly');
 }
 
 console.log('\nGodzilla v370 settings & sound test: ' + passed + ' passed, ' + failed + ' failed');
