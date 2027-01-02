@@ -469,11 +469,53 @@
     '...k....'
   ];
 
-  // Official Digital Monster COLOR sprites (extracted verbatim from official DMC sheet)
+  // Official Digital Monster COLOR sprites (extracted verbatim from official DMC sheet / js/ui.js read-only)
   var FRIDGE_CLOSED_PAL = [null,"#000000","#bdd2d6","#94aeb5","#e6f3f7","#ffffff","#a5aaad","#adb6b5","#6b797b","#d6e7ef"];
   var FRIDGE_CLOSED = ["0001111111111000","0012222222223100","0014544444562100","0015444444472100","0015444444472100","0015444444462100","0015444444462100","0015444444462100","0015444444462100","0012222222223100","0018888888888100","0015999999993100","0015666666662100","0015444444442100","0013333333333100","0001111111111000"];
   var FRIDGE_OPEN_PAL = [null,"#000000","#94aeb5","#6b797b","#7b8284","#bdd2d6","#e6f3f7","#a5aaad","#bdebef","#84dbef","#5ab2c5","#ffffff","#d6e7ef"];
   var FRIDGE_OPEN = ["0011111111111110","0123412255555521","0163714444444451","0163717777777451","0163717788777451","0153717889877451","0153718a89987451","015371aaa8997451","015371aaa8997421","0123417aaa972421","0011133333333331","00001bcccccccc21","00001b7777777751","00001b6666666651","0000122222222221","0000011111111110"];
+  // Official DMC poop 2Hz frames (dmc-color-533 / dmc-color-578) & upright jagged flush wave (dmc-color-534, 8x16)
+  var POOP_DMC_PAL = [null, '#6b5931', '#211408', '#312010', '#ded7ce'];
+  var POOP_DMC_A = [
+    '00000001',
+    '01000010',
+    '10000001',
+    '01020000',
+    '00023000',
+    '00224300',
+    '02233430',
+    '02333330'
+  ];
+  var POOP_DMC_B = [
+    '10000000',
+    '01000010',
+    '10000001',
+    '00020010',
+    '00022000',
+    '00334200',
+    '03433220',
+    '03333320'
+  ];
+  var WAVE_DMC_PAL = [null, '#295dd6', '#3a8af7', '#def7ff'];
+  var WAVE_DMC = [
+    '00123200',
+    '01232000',
+    '12320000',
+    '01232000',
+    '00123200',
+    '01232000',
+    '12320000',
+    '01232000',
+    '00123200',
+    '01232000',
+    '12320000',
+    '01232000',
+    '00123200',
+    '01232000',
+    '12320000',
+    '01232000'
+  ];
+  var FLUSH_MS = 1200; // Official wave sweep: x=32 to x=-8 (40 dots x 30ms = 1200ms, DyiMr7WvLzc 04:24.50-04:25.75)
   var HIT_BURST_A_PAL = [null,"#000000","#ffd700","#101042","#3a358c","#9c96e6","#e6ebad","#191863","#8c8e84"];
   var HIT_BURST_A = ["11121111111211121111112112111122","11122111112211222112122122212222","11122212122212222222222222222222","22222222222222222222222222222221","12222222222222333342222222222221","11222222222223555334222222222211","11122222222223667664222222222221","11222222222223334334222222222222","12222222222224738374222222222221","22222222222222737342222222222211","22222222222222424242222222222211","11122222222222222222222222222221","11222222222222222222222222222221","11222222212222222222212222212222","12222112211222122122111222111222","12211111211121111121111121111122"];
   var HIT_BURST_B_PAL = [null,"#ffd700","#000000","#9c9eb5","#c5c2de","#7b7dc5","#f7f7ff","#cecaef","#525573","#9492c5","#b5b6d6"];
@@ -641,7 +683,7 @@
 
   var walk = { x: 8, dir: -1, lastTick: -1 };
   var eatFx = { on: false, kind: 'meat', t: 0, startedAt: 0, lastBeepBeat: -1 };
-  var flushFx = { on: false, startedAt: 0, hadPoop: false, asleep: false };
+  var flushFx = { on: false, startedAt: 0, hadPoop: false, asleep: false, poopCount: 0, poopPhase: 0, monX: 8, monFlip: false, monFrame: 'idle0', trig: 32 };
   var unfreezeFx = { on: false, startedAt: 0 };
   var poseFx = { name: null, until: 0, startedAt: 0, badge: null };
 
@@ -896,6 +938,18 @@
     drawPalSprite(host, rows, GREEN_MEAT_PAL, col, row);
   }
 
+  function drawPoopPiles(host, count, phase, shiftDots) {
+    var n = Math.min(8, count || 0);
+    var rows = phase ? POOP_DMC_B : POOP_DMC_A;
+    var sh = shiftDots || 0;
+    for (var pi = 0; pi < n; pi++) {
+      var pc = 24 - Math.floor(pi / 2) * 8 - sh;
+      var pr = (pi % 2 === 0) ? 8 : 0;
+      if (pc + 8 <= 0 || pc >= 32) continue;
+      drawPalSprite(host, rows, POOP_DMC_PAL, pc, pr);
+    }
+  }
+
   function drawMon(host, monId, col, row, frame, flip) {
     var Sp = S();
     if (!Sp) return false;
@@ -988,6 +1042,17 @@
     }
   }
 
+  function settleFlush(host) {
+    if (!flushFx.on) return;
+    if ((nowMs() - flushFx.startedAt) >= FLUSH_MS) {
+      var had = !!flushFx.hadPoop;
+      var asleep = !!flushFx.asleep;
+      flushFx.on = false;
+      if (host && host.setSel) host.setSel(-1);
+      if (had && !asleep) setPose('happy', POSE_HAPPY_MS, 'sun');
+    }
+  }
+
   function poseActive() {
     return !!(poseFx.name && nowMs() < poseFx.until);
   }
@@ -1054,19 +1119,24 @@
       return;
     }
 
-    // Flush animation (water wave sweep over COLOR background)
+    // Flush animation (official DMC upright jagged wave 534 over COLOR background, 1200ms,
+    // sweeping frozen monster + snapshot poop piles leftward off screen; pre-poop wiggle & flush SFX
+    // unverified on real-device video and conservatively omitted)
+    settleFlush(host);
     if (flushFx.on) {
-      var fEl = nowMs() - flushFx.startedAt;
-      var frac = Math.min(1, fEl / 1600);
-      var waveX = Math.round(32 - frac * 40);
-      drawMon(host, s.mon, 8, 0, s.sleeping ? 'sleep0' : 'idle0', false);
-      ctx.fillStyle = '#38a8ff';
-      ctx.fillRect(host.fx(waveX), host.fy(0), 6 * d, 16 * d);
-      ctx.fillStyle = '#c8f0ff';
-      ctx.fillRect(host.fx(waveX + 1), host.fy(0), 2 * d, 16 * d);
-      if (fEl >= 1600) {
-        flushFx.on = false;
-        if (flushFx.hadPoop && !flushFx.asleep) setPose('happy', POSE_HAPPY_MS, 'sun');
+      var fEl = Math.max(0, nowMs() - flushFx.startedAt);
+      var fStep = Math.min(40, Math.floor((fEl / FLUSH_MS) * 40));
+      var waveX = 32 - fStep;
+      var fShift = Math.max(0, flushFx.trig - waveX);
+      var drawMonX = flushFx.monX - fShift;
+      if (drawMonX + 16 > 0 && drawMonX < 32) {
+        drawMon(host, s.mon, drawMonX, 0, flushFx.monFrame || 'idle0', !!flushFx.monFlip);
+      }
+      if (flushFx.poopCount > 0) {
+        drawPoopPiles(host, flushFx.poopCount, flushFx.poopPhase, fShift);
+      }
+      if (waveX < 32 && waveX > -8) {
+        drawPalSprite(host, WAVE_DMC, WAVE_DMC_PAL, waveX, 0);
       }
       return;
     }
@@ -1191,14 +1261,10 @@
       drawBits(host, beat ? SLEEP_Z_BIG : SLEEP_Z_SMALL, beat ? 25 : 24, beat ? 1 : 2, INK);
     }
 
-    // Poop piles (up to 8, stacked right-to-left)
+    // Poop piles (up to 8, stacked right-to-left; 2Hz official DMC 533 / 578 without mirroring)
     var poop = Math.min(8, s.poop || 0);
     if (!pActive && poop > 0) {
-      for (var pi = 0; pi < poop; pi++) {
-        var pc = 24 - Math.floor(pi / 2) * 8;
-        var pr = (pi % 2 === 0) ? 8 : 0;
-        host.blitItem('poop', host.fx(pc), host.fy(pr), host.ITEM);
-      }
+      drawPoopPiles(host, poop, beat, 0);
     }
 
     // Injured skull (read-only shared skull sprite at top-right (24, 0))
@@ -2713,9 +2779,28 @@
       battleModeSel = 0;
       host.setView('battleMenu');
     } else if (icon === 'FLUSH') {
+      // Snapshot poop count, frozen poop frame, and monster position/pose BEFORE Eng.flush clears state.poop
+      var snapBeat = host.animTick() % 2;
+      var snapPoop = Math.min(8, s.poop || 0);
+      var snapCentered = !!(s.sleeping || s.injured || (s.dmgz && s.dmgz.encounter) || poseActive());
+      var snapMonX = snapCentered ? 8 : walk.x;
+      var snapFlip = snapCentered ? false : (walk.dir > 0);
+      var snapFrame = s.sleeping ? 'sleep0' : (s.injured ? (snapBeat ? 'hurt' : 'sick') : (snapBeat ? 'idle1' : 'idle0'));
+      var snapTrig = snapPoop > 0 ? 32 : Math.min(32, snapMonX + 16);
       var fr = Eng.flush(s);
       if (fr && fr.ok) {
-        flushFx = { on: true, startedAt: nowMs(), hadPoop: fr.hadPoop, asleep: fr.asleep };
+        flushFx = {
+          on: true,
+          startedAt: nowMs(),
+          hadPoop: fr.hadPoop,
+          asleep: fr.asleep,
+          poopCount: snapPoop,
+          poopPhase: snapBeat,
+          monX: snapMonX,
+          monFlip: snapFlip,
+          monFrame: snapFrame,
+          trig: snapTrig
+        };
         host.persist();
       }
     } else if (icon === 'LIGHT') {
@@ -2864,7 +2949,7 @@
     clockSet = { on: false, h: 12, m: 0, field: 0 };
     walk = { x: 8, dir: -1, lastTick: -1 };
     eatFx = { on: false, kind: 'meat', t: 0, startedAt: 0, lastBeepBeat: -1 };
-    flushFx = { on: false, startedAt: 0, hadPoop: false, asleep: false };
+    flushFx = { on: false, startedAt: 0, hadPoop: false, asleep: false, poopCount: 0, poopPhase: 0, monX: 8, monFlip: false, monFrame: 'idle0', trig: 32 };
     unfreezeFx = { on: false, startedAt: 0 };
     poseFx = { name: null, until: 0, startedAt: 0, badge: null };
     train.on = false;
@@ -2881,6 +2966,7 @@
     lastActiveAt = nowMs();
     bindLongPressC();
     settlePose(host);
+    settleFlush(host);
     settleUnfreeze(host);
     if (host.view === 'evo' || host.view === 'dying') {
       train.on = false;
@@ -2916,6 +3002,12 @@
     WORD_ARTS: WORD_ARTS,
     DM20_SUN_8X8: DM20_SUN_8X8,
     DM20_SKULL_7X8: DM20_SKULL_7X8,
+    POOP_DMC_PAL: POOP_DMC_PAL,
+    POOP_DMC_A: POOP_DMC_A,
+    POOP_DMC_B: POOP_DMC_B,
+    WAVE_DMC_PAL: WAVE_DMC_PAL,
+    WAVE_DMC: WAVE_DMC,
+    FLUSH_MS: FLUSH_MS,
     SUN_COLOR: SUN_COLOR,
     SKULL_LOSE_COLOR: SKULL_LOSE_COLOR,
     POSE_HAPPY_MS: POSE_HAPPY_MS,
