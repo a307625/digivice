@@ -560,36 +560,40 @@
     '011110',
     '111111'
   ];
-  // Copied verbatim from js/devices/dm20/ui.js (read-only reuse; never modify dm20/ui.js)
-  var DM20_SUN_8X8 = [
-    '.#..#..#',
-    '..#....#',
-    '...##...',
-    '#.#..#.#',
-    '...#..#.',
-    '...##...',
-    '..#..#..',
-    '.#....#.'
+  // Official DMC sprite 540 (24x24 = 8x8 at 3x; 4-color sun for happy & 4-corner win)
+  var SUN_540_PAL = [null, '#ff6900', '#ff9a52', '#f7c6a5', '#ce5500'];
+  var SUN_540 = [
+    '00001000',
+    '01000010',
+    '00021000',
+    '10231101',
+    '00111400',
+    '00044000',
+    '01000001',
+    '00010100'
   ];
-  var DM20_SKULL_7X8 = [
-    '.......',
-    '#.##.#.',
-    '#######',
-    '#######',
-    '#..#..#',
-    '#######',
-    '.#####.',
-    '.#...#.'
+  // Official DMC sprite 544 (24x24 = 8x8 at 3x; 9-entry light skull for 4-corner defeat & 2nd beat of home injured skull)
+  var SKULL_544_PAL = [
+    null,
+    '#9c9eb5', '#c5c2de', '#7b7dc5', '#f7f7ff',
+    '#cecaef', '#525573', '#9492c5', '#b5b6d6'
   ];
-  var SUN_COLOR = '#ff6900';        // Official DMC sprite 540 primary yellow-orange (dmc-color-540)
-  var SKULL_LOSE_COLOR = '#c8e4ff'; // Light blue/white defeat corner skull (DMC link XVxYI_acd4U)
+  var SKULL_544 = [
+    '00000000',
+    '00122330',
+    '01444553',
+    '02665663',
+    '02552553',
+    '07856583',
+    '00858570',
+    '00505050'
+  ];
   var POSE_HAPPY_MS = 3000;         // Everyday single-sun happy: 6 beats x 500ms (iB6qfXZjFYc 02:44-02:46.25)
   var POSE_REFUSE_MS = 4000;        // Refuse head-shake: 8 beats x 500ms (DyiMr7WvLzc 05:00.75-05:04.75)
   var UNFREEZE_CLOSED_MS = 350;     // Unfreeze stage 1: closed fridge hold (~250-500ms, DMC sqEwkyWSXZ8)
   var UNFREEZE_OPEN_MS = 750;       // Unfreeze stage 2: open fridge FRIDGE_OPEN (~750ms)
   var UNFREEZE_IDLE_MS = 1600;      // Unfreeze stage 3: monster appears idle before happy sun (~1500-1750ms)
   var UNFREEZE_TOTAL_MS = UNFREEZE_CLOSED_MS + UNFREEZE_OPEN_MS + UNFREEZE_IDLE_MS; // 2700ms -> 3000ms happy sun
-  var TRAIN_P1_WEAPON_X = 2;        // Phase 1 Anti-G weapon fixed left col (iB6qfXZjFYc 02:23.5-02:31.5)
   var TRAIN_P1_MISS_SHOT_MS = 600;  // Wrong-lane missed projectile before gloom
   var TRAIN_P1_GLOOM_MS = 2000;     // Hurt + blue gloom mark duration (timeout skips missed shot)
   var TRAIN_P1_FAIL_MS = TRAIN_P1_MISS_SHOT_MS + TRAIN_P1_GLOOM_MS; // 2600ms total on wrong-lane press
@@ -710,6 +714,7 @@
     wave: 0,
     waves: [],       // array of 5 targets: 0 (high) or 1 (low)
     shotHeight: 0,
+    failWeaponX: 0,
     timedOut: false,
     mash: 0,
     p2Won: false,
@@ -911,6 +916,9 @@
     if (!state || !Da || !Sp) return null;
     var gz = state.dmgz || {};
     var bgKey = gz.activeBg || 'gcell';
+    if (/^dm1997_v([1-5])$/.test(bgKey)) {
+      bgKey = 'dmgz_bg_ver' + RegExp.$1;
+    }
     if (bgKey === 'gcell') {
       var tier = Da.gCellsTier(gz.gCells || 0);
       bgKey = Da.GCELL.TIERS[tier - 1].bg;
@@ -1143,7 +1151,7 @@
   }
 
   function drawSun(host, col, row) {
-    drawBits(host, DM20_SUN_8X8, col, row, SUN_COLOR);
+    drawPalSprite(host, SUN_540, SUN_540_PAL, col, row);
   }
 
   function drawSleepZ(host, darkMode, beat) {
@@ -1162,8 +1170,7 @@
   }
 
   function drawLoseSkull(host, col, row) {
-    // Same right-alignment inside 8-dot slot as js/devices/dm20/ui.js (col+1..col+7)
-    drawBits(host, DM20_SKULL_7X8, col + 1, row, SKULL_LOSE_COLOR);
+    drawPalSprite(host, SKULL_544, SKULL_544_PAL, col, row);
   }
 
   function drawFourCornerSuns(host) {
@@ -1426,10 +1433,10 @@
       drawPoopPiles(host, poop, beat, 0);
     }
 
-    // Injured skull (read-only shared skull sprite at top-right (24, 0));
-    // keep solid skull pending official 2nd-beat medical icon sprite (待補官方第二拍素材)
+    // Injured skull at top-right (24, 0): 2 Hz alternation between official DMC 543 (ITEMS.skull) and 544 (SKULL_544)
     if (s.injured && !pActive) {
-      host.blitItem('skull', host.fx(24), host.fy(0), host.ITEM);
+      if (beat) drawLoseSkull(host, 24, 0);
+      else host.blitItem('skull', host.fx(24), host.fy(0), host.ITEM);
     }
 
     // Random Encounter dot-matrix alert (red pixel '!' + yellow/black hazard pip strip)
@@ -1838,6 +1845,7 @@
       wave: 0,
       waves: waves,
       shotHeight: 0,
+      failWeaponX: 0,
       timedOut: false,
       mash: 0,
       p2Won: false,
@@ -1932,6 +1940,7 @@
         beep(host, 360, 120);
         var rFail = Eng.applyTrainPhase1Fail(host.state);
         train.gDelta = rFail.gDelta || -2;
+        train.failWeaponX = Math.min(10, Math.floor((Math.max(0, nowMs() - train.phaseAt) / 1800) * 10));
         train.timedOut = false;
         train.phase = 'p1_fail';
         train.phaseAt = nowMs();
@@ -1972,12 +1981,13 @@
       return;
     }
     if (train.phase === 'p1_wave') {
-      // Real hardware (iB6qfXZjFYc 02:23.5-02:31.5, 03:43.5): Anti-G weapon stays at fixed left col x=2
+      // Real hardware (real_train_lcds.png, manual p.13): Anti-G weapon advances rightward x=0..10 over 1800ms
       // (high y=1, low y=8), monster on far right, zero progress dots
       var target = train.waves[train.wave];
+      var wx = Math.min(10, Math.floor((Math.max(0, el) / 1800) * 10));
       var wy = target === 0 ? 1 : 8;
       var wId = target === 0 ? 'dmgz_antig_high' : 'dmgz_antig_low';
-      drawMon(host, wId, TRAIN_P1_WEAPON_X, wy, beat ? 'idle1' : 'idle0', false);
+      drawMon(host, wId, wx, wy, beat ? 'idle1' : 'idle0', false);
       drawMon(host, s.mon, 22, 0, 'idle1', false);
       return;
     }
@@ -2003,9 +2013,10 @@
       // - Timeout (timedOut === true): skip missed shot (no stray shot from prior wave) -> directly 2000ms hurt + blue gloom mark
       if (!train.timedOut && el < TRAIN_P1_MISS_SHOT_MS) {
         var tgtY = (train.waves[train.wave] || 0) === 0 ? 1 : 8;
+        var tgtX = (typeof train.failWeaponX === 'number') ? train.failWeaponX : 0;
         var missY = train.shotHeight === 0 ? 0 : 7;
         var tgtId = (train.waves[train.wave] || 0) === 0 ? 'dmgz_antig_high' : 'dmgz_antig_low';
-        drawMon(host, tgtId, TRAIN_P1_WEAPON_X, tgtY, 'idle0', false);
+        drawMon(host, tgtId, tgtX, tgtY, 'idle0', false);
         drawMon(host, s.mon, 22, 0, 'attack', false);
         drawShot(host, shot, Math.max(0, 15 - Math.floor((el / 550) * 15)), missY, false);
       } else {
@@ -2661,8 +2672,8 @@
     }
     if (battle.phase === 'round_end' && battle.result) {
       // 6 beats x 500ms = 3000ms from battle.phaseAt:
-      // Win: idle0 <-> happy + 4-corner yellow-orange DM20_SUN_8X8 (iB6qfXZjFYc 04:35-04:37.75)
-      // Lose: idle0 <-> hurt + 4-corner light-blue DM20_SKULL_7X8 (XVxYI_acd4U 00:36.5-00:39.5)
+      // Win: idle0 <-> happy + 4-corner official DMC 540 sun (iB6qfXZjFYc 04:35-04:37.75)
+      // Lose: idle0 <-> hurt + 4-corner official DMC 544 light skull (XVxYI_acd4U 00:36.5-00:39.5)
       var endBeat = Math.floor(Math.max(0, el) / (host.ANIM_MS || 500));
       var showReact = (endBeat % 2) === 1;
       var won = battle.result.won;
@@ -3264,6 +3275,7 @@
     poseFx = { name: null, until: 0, startedAt: 0, badge: null };
     train.on = false;
     train.phase = 'idle';
+    train.failWeaponX = 0;
     train.timedOut = false;
     battle.on = false;
     battle.phase = 'idle';
@@ -3322,8 +3334,10 @@
     GREEN_MEAT_FRAMES: GREEN_MEAT_FRAMES,
     EXTRA_GLYPHS: EXTRA_GLYPHS,
     WORD_ARTS: WORD_ARTS,
-    DM20_SUN_8X8: DM20_SUN_8X8,
-    DM20_SKULL_7X8: DM20_SKULL_7X8,
+    SUN_540: SUN_540,
+    SUN_540_PAL: SUN_540_PAL,
+    SKULL_544: SKULL_544,
+    SKULL_544_PAL: SKULL_544_PAL,
     POOP_DMC_PAL: POOP_DMC_PAL,
     POOP_DMC_A: POOP_DMC_A,
     POOP_DMC_B: POOP_DMC_B,
@@ -3334,15 +3348,12 @@
     SLEEP_Z_LIT_COLOR: SLEEP_Z_LIT_COLOR,
     SLEEP_Z_DARK_COLOR: SLEEP_Z_DARK_COLOR,
     FLUSH_MS: FLUSH_MS,
-    SUN_COLOR: SUN_COLOR,
-    SKULL_LOSE_COLOR: SKULL_LOSE_COLOR,
     POSE_HAPPY_MS: POSE_HAPPY_MS,
     POSE_REFUSE_MS: POSE_REFUSE_MS,
     UNFREEZE_CLOSED_MS: UNFREEZE_CLOSED_MS,
     UNFREEZE_OPEN_MS: UNFREEZE_OPEN_MS,
     UNFREEZE_IDLE_MS: UNFREEZE_IDLE_MS,
     UNFREEZE_TOTAL_MS: UNFREEZE_TOTAL_MS,
-    TRAIN_P1_WEAPON_X: TRAIN_P1_WEAPON_X,
     TRAIN_P1_MISS_SHOT_MS: TRAIN_P1_MISS_SHOT_MS,
     TRAIN_P1_GLOOM_MS: TRAIN_P1_GLOOM_MS,
     TRAIN_P1_FAIL_MS: TRAIN_P1_FAIL_MS,

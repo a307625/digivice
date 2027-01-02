@@ -91,7 +91,7 @@ console.log('1) hatchNext preserves linkBattles, linkWins, linkDmcBattles across
   }
 
   // Functional unlock continuity: 69 linkWins + 14 linkDmcBattles before G-Cell Fragment death ->
-  // 1 more standard DMC link win in next generation unlocks BOTH dmgz_bg_shobijin (70 wins) & dm1997_v5 (15 battles)!
+  // 1 more standard DMC link win in next generation unlocks BOTH dmgz_bg_shobijin (70 wins) & dmgz_bg_ver5 (15 battles)!
   const stCont = E.defaultState('dmgz_egg_black', { now: 1700000000000 });
   E.enterForm(stCont, 'dmgz_godzilla_1994', false);
   stCont.dmgz.linkBattles = 70;
@@ -106,7 +106,7 @@ console.log('1) hatchNext preserves linkBattles, linkWins, linkDmcBattles across
   eq([stCont.dmgz.linkBattles, stCont.dmgz.linkWins, stCont.dmgz.linkDmcBattles], [71, 70, 15],
     'link counters continue incrementing seamlessly after hatchNext');
   ok(stCont.dmgz.unlockedBgs.dmgz_bg_shobijin, '70th lifetime link win unlocks Shobijin BG across generations');
-  ok(stCont.dmgz.unlockedBgs.dm1997_v5, '15th lifetime DMC link battle unlocks Ver.5 BG across generations');
+  ok(stCont.dmgz.unlockedBgs.dmgz_bg_ver5, '15th lifetime DMC link battle unlocks Ver.5 BG across generations');
 }
 
 console.log('2) Grave screen always draws official grave in foreground with official egg/frag behind (no custom dots/G)');

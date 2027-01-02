@@ -108,7 +108,7 @@ function makeHost(st) {
   eq(st.dp, 29, 'Link battle costs 1 DP');
   eq(st.weight, 26, 'Link battle costs 4g weight');
 
-  // Engine unlock counters: 3/6/9/12/15 vs standard DMC -> dm1997_v1..v5; 70 link wins -> dmgz_bg_shobijin
+  // Engine unlock counters: 3/6/9/12/15 vs standard DMC -> dmgz_bg_ver1..5; 70 link wins -> dmgz_bg_shobijin
   const st2 = E.defaultState('dmgz_egg_black');
   E.enterForm(st2, 'dmgz_godzilla_1954', false);
   for (let i = 0; i < 15; i++) {
@@ -116,13 +116,13 @@ function makeHost(st) {
     { let n = 0; E.resolveLinkBattle(st2, { mon: 'dmgz_agumon', attr: 'Vaccine', power: 10 }, { vsStandardDmc: true, rng: () => (n++ === 0 ? 0.01 : 0.99) }); }
   }
   eq(st2.dmgz.linkDmcBattles, 15, '15 standard DMC link battles counted');
-  for (const k of ['dm1997_v1', 'dm1997_v2', 'dm1997_v3', 'dm1997_v4', 'dm1997_v5']) {
+  for (const k of ['dmgz_bg_ver1', 'dmgz_bg_ver2', 'dmgz_bg_ver3', 'dmgz_bg_ver4', 'dmgz_bg_ver5']) {
     ok(!!st2.dmgz.unlockedBgs[k], 'unlocked ' + k + ' after 15 standard DMC battles');
   }
-  // Verify cycleActiveBg cycles through dm1997_v1..v5
+  // Verify cycleActiveBg cycles through dmgz_bg_ver1..5
   const seen = [];
-  for (let k = 0; k < 6; k++) seen.push(E.cycleActiveBg(st2));
-  ok(seen.includes('dm1997_v1') && seen.includes('dm1997_v5'), 'cycleActiveBg includes unlocked standard DMC backgrounds');
+  for (let k = 0; k < 7; k++) seen.push(E.cycleActiveBg(st2));
+  ok(seen.includes('dmgz_bg_ver1') && seen.includes('dmgz_bg_ver5'), 'cycleActiveBg includes unlocked standard DMC Ver.1-5 backgrounds');
 
   // Shobijin at 70 link wins
   for (let i = 15; i < 70; i++) {

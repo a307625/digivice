@@ -226,50 +226,54 @@ function questClash(playerHit) {
     'battle_banner draws green BATTLE lettering and red/orange borders');
 
   // Battle round_end (3000ms / 6 beats from phaseAt):
-  // Win: idle0 <-> happy + 4-corner DM20_SUN_8X8 (SUN_COLOR); Lose: idle0 <-> hurt + 4-corner DM20_SKULL_7X8 (#c8e4ff)
+  // Win: idle0 <-> happy + 4-corner official DMC 540 sun; Lose: idle0 <-> hurt + 4-corner official DMC 544 skull
   // No duplicate post-battle setPose when returning to play.
-  const fs = require('fs');
-  const dm20Src = fs.readFileSync(require('path').join(__dirname, '../js/devices/dm20/ui.js'), 'utf8');
-  for (const row of UI.DM20_SUN_8X8) ok(dm20Src.includes("'" + row + "'"), 'DM20_SUN_8X8 row matches dm20/ui.js: ' + row);
-  for (const row of UI.DM20_SKULL_7X8) ok(dm20Src.includes("'" + row + "'"), 'DM20_SKULL_7X8 row matches dm20/ui.js: ' + row);
+  const sunColors = UI.SUN_540_PAL.filter(Boolean);
+  const skullColors = UI.SKULL_544_PAL.filter(Boolean);
+  eq(sunColors.length, 4, 'SUN_540_PAL has 4 official colors');
+  eq(skullColors.length, 8, 'SKULL_544_PAL has 8 opaque colors (+ transparent = 9 entries)');
+  ok(typeof UI.DM20_SKULL_7X8 === 'undefined' && typeof UI.SKULL_LOSE_COLOR === 'undefined',
+    'DM20_SKULL_7X8 and SKULL_LOSE_COLOR removed from Godzilla UI');
   eq(UI.BATTLE_ROUND_END_MS, 3000, 'BATTLE_ROUND_END_MS is 3000ms (6 beats)');
 
-  // Win beat 0 (idle0, no suns) & beat 1 (happy + 4-corner suns)
+  // Win beat 0 (idle0, no suns) & beat 1 (happy + 4-corner official 540 suns)
   b.phase = 'round_end';
   b.result = { won: true, injured: false, rounds: [] };
   b.phaseAt = performance.now() - 100; // beat 0
   mons.length = 0; h.ops.length = 0;
   UI.draw(h);
   ok(mons.some(m => m.id === 'dmgz_godzilla_1954' && m.frame === 'idle0' && m.x === 32), 'round_end win beat 0 draws idle0 at (8,0)');
-  ok(!h.ops.some(o => o.color === UI.SUN_COLOR), 'round_end win beat 0 draws no suns');
+  ok(!h.ops.some(o => sunColors.includes(o.color)), 'round_end win beat 0 draws no suns');
 
   b.phaseAt = performance.now() - 600; // beat 1
   mons.length = 0; h.ops.length = 0;
   UI.draw(h);
   ok(mons.some(m => m.id === 'dmgz_godzilla_1954' && m.frame === 'happy' && m.x === 32), 'round_end win beat 1 draws happy at (8,0)');
-  const sunOps = h.ops.filter(o => o.color === UI.SUN_COLOR);
+  const sunOps = h.ops.filter(o => sunColors.includes(o.color));
   ok(sunOps.some(o => o.x < 32 && o.y < 32), 'round_end win draws top-left sun (0,0)');
   ok(sunOps.some(o => o.x < 32 && o.y >= 32), 'round_end win draws bottom-left sun (0,8)');
   ok(sunOps.some(o => o.x >= 96 && o.y < 32), 'round_end win draws top-right sun (24,0)');
   ok(sunOps.some(o => o.x >= 96 && o.y >= 32), 'round_end win draws bottom-right sun (24,8)');
+  for (const c of sunColors) ok(sunOps.some(o => o.color === c), 'round_end win uses official 540 color ' + c);
 
-  // Defeat beat 0 (idle0, no skulls) & beat 1 (hurt + 4-corner #c8e4ff skulls)
+  // Defeat beat 0 (idle0, no skulls) & beat 1 (hurt + 4-corner official 544 skulls)
   b.result = { won: false, injured: false, rounds: [] };
   b.phaseAt = performance.now() - 100; // beat 0
   mons.length = 0; h.ops.length = 0;
   UI.draw(h);
   ok(mons.some(m => m.id === 'dmgz_godzilla_1954' && m.frame === 'idle0'), 'round_end lose beat 0 draws idle0');
-  ok(!h.ops.some(o => o.color === UI.SKULL_LOSE_COLOR), 'round_end lose beat 0 draws no skulls');
+  ok(!h.ops.some(o => skullColors.includes(o.color)), 'round_end lose beat 0 draws no skulls');
 
   b.phaseAt = performance.now() - 600; // beat 1
   mons.length = 0; h.ops.length = 0;
   UI.draw(h);
   ok(mons.some(m => m.id === 'dmgz_godzilla_1954' && m.frame === 'hurt'), 'round_end lose beat 1 draws hurt');
-  const skullOps = h.ops.filter(o => o.color === UI.SKULL_LOSE_COLOR);
+  const skullOps = h.ops.filter(o => skullColors.includes(o.color));
   ok(skullOps.some(o => o.x < 32 && o.y < 32), 'round_end lose draws top-left skull (0,0)');
   ok(skullOps.some(o => o.x < 32 && o.y >= 32), 'round_end lose draws bottom-left skull (0,8)');
   ok(skullOps.some(o => o.x >= 96 && o.y < 32), 'round_end lose draws top-right skull (24,0)');
   ok(skullOps.some(o => o.x >= 96 && o.y >= 32), 'round_end lose draws bottom-right skull (24,8)');
+  for (const c of skullColors) ok(skullOps.some(o => o.color === c), 'round_end lose uses official 544 color ' + c);
 
   // round_end lasts full 3000ms, then returns straight to play with NO duplicate setPose
   b.phaseAt = performance.now() - 2800;

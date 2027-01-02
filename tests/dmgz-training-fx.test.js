@@ -47,21 +47,21 @@ UI.resetUi();
 UI.startTraining(h);
 const tr = UI._state().train;
 
-// v359: Phase 1 Anti-G weapon stays at fixed left col (x=2), never drifts rightward
+// v373: Phase 1 Anti-G weapon advances rightward x = Math.min(10, Math.floor((el / 1800) * 10))
 tr.phase = 'p1_wave'; tr.wave = 0; tr.waves[0] = 0; // high
-for (const sampleEl of [50, 900, 1750]) {
+for (const [sampleEl, expCol] of [[50, 0], [900, 5], [1800, 10]]) {
   tr.phaseAt = performance.now() - sampleEl;
   mons.length = 0; UI.draw(h);
   const wDraw = mons.find(m => m.id === 'dmgz_antig_high');
-  ok(wDraw && wDraw.x === UI.TRAIN_P1_WEAPON_X * 4 && wDraw.y === 4,
-    'Phase 1 high Anti-G stays fixed at left (2,1) at ' + sampleEl + 'ms (got ' + JSON.stringify(wDraw) + ')');
+  ok(wDraw && wDraw.x === expCol * 4 && wDraw.y === 4,
+    'Phase 1 high Anti-G advances to col ' + expCol + ' at ' + sampleEl + 'ms (got ' + JSON.stringify(wDraw) + ')');
 }
 tr.waves[0] = 1; // low
-tr.phaseAt = performance.now() - 1500;
+tr.phaseAt = performance.now() - 1440; // col 8
 mons.length = 0; UI.draw(h);
 const wLow = mons.find(m => m.id === 'dmgz_antig_low');
-ok(wLow && wLow.x === UI.TRAIN_P1_WEAPON_X * 4 && wLow.y === 32,
-  'Phase 1 low Anti-G stays fixed at left (2,8) at 1500ms');
+ok(wLow && wLow.x === 8 * 4 && wLow.y === 32,
+  'Phase 1 low Anti-G advances to col 8 at 1440ms');
 
 // Phase 1 hit: projectile during the first 280 ms
 tr.phase = 'p1_hit'; tr.shotHeight = 0; tr.wave = 0;
@@ -227,19 +227,22 @@ trSun.phaseAt = performance.now() - (UI.TRAIN_P2_RESULT_MS + 50);
 UI.tickMinigame(h);
 const happyDur = UI._state().poseFx.until - UI._state().poseFx.startedAt;
 ok(Math.abs(happyDur - 3000) <= 20, 'everyday happy pose lasts 3000ms (6 beats, got ' + happyDur + ')');
-// Beat 0: idle0, no sun; Beat 1: happy + single sun in top-right (24,0) only
+// Beat 0: idle0, no sun; Beat 1: happy + single official 540 sun in top-right (24,0) only
+const sunPalette = UI.SUN_540_PAL.filter(Boolean);
+const skull544Palette = UI.SKULL_544_PAL.filter(Boolean);
 UI._state().poseFx.startedAt = performance.now() - 100;
 UI._state().poseFx.until = UI._state().poseFx.startedAt + 3000;
 mons.length = 0; h.ops.length = 0; UI.draw(h);
 ok(mons.some(m => m.frame === 'idle0' && m.x === 32), 'everyday happy beat 0 draws idle0 at (8,0)');
-ok(!h.ops.some(o => o.color === UI.SUN_COLOR), 'everyday happy beat 0 draws no sun');
+ok(!h.ops.some(o => sunPalette.includes(o.color)), 'everyday happy beat 0 draws no sun');
 UI._state().poseFx.startedAt = performance.now() - 600;
 UI._state().poseFx.until = UI._state().poseFx.startedAt + 3000;
 mons.length = 0; h.ops.length = 0; UI.draw(h);
 ok(mons.some(m => m.frame === 'happy' && m.x === 32), 'everyday happy beat 1 draws happy at (8,0)');
-const singleSun = h.ops.filter(o => o.color === UI.SUN_COLOR);
+const singleSun = h.ops.filter(o => sunPalette.includes(o.color));
 ok(singleSun.length > 0 && singleSun.every(o => o.x >= 96 && o.y < 32),
-  'everyday happy draws single 8x8 sun strictly in top-right (24,0) quadrant');
+  'everyday happy draws single 8x8 official 540 sun strictly in top-right (24,0) quadrant');
+for (const c of sunPalette) ok(singleSun.some(o => o.color === c), 'everyday happy sun renders 540 color ' + c);
 
 // v358: Refuse head-shake = 4000ms (8 beats), left/right flip from startedAt, no badge, clears sel on finish
 UI.resetUi();
@@ -253,7 +256,7 @@ ok(Math.abs(refDur - 4000) <= 20, 'refuse lasts 4000ms (8 beats, got ' + refDur 
 rf.startedAt = performance.now() - 100; rf.until = rf.startedAt + 4000;
 mons.length = 0; h.ops.length = 0; h.items.length = 0; UI.draw(h);
 ok(mons.some(m => m.frame === 'refuse' && m.x === 32 && m.flip === false), 'refuse beat 0 faces left (flip=false) at (8,0)');
-ok(!h.ops.some(o => o.color === UI.SUN_COLOR || o.color === '#e02020' || o.color === '#2040a8') && h.items.length === 0,
+ok(!h.ops.some(o => sunPalette.includes(o.color) || o.color === '#e02020' || o.color === '#2040a8') && h.items.length === 0,
   'refuse draws zero emotion or status icons');
 rf.startedAt = performance.now() - 600; rf.until = rf.startedAt + 4000;
 mons.length = 0; UI.draw(h);
@@ -263,18 +266,24 @@ rf.startedAt = performance.now() - 4100; rf.until = rf.startedAt + 4000;
 UI.tickMinigame(h);
 ok(!UI._state().poseFx.name && h.getSel() === -1, 'refuse completion clears poseFx and cancels icon selection');
 
-// v358/v364: Injured idle stays centered alternating sick/hurt + solid top-right shared skull at (24, 0) on both beats
+// v373: Injured idle alternates official DMC 543 (ITEMS.skull, beat 0) and 544 (SKULL_544, beat 1) at (24, 0)
 st.injured = true;
 st.dmgz.healDoses = 0;
 let fakeTick = 0;
 const origAnimTick = h.animTick;
 h.animTick = () => fakeTick;
-for (const tk of [0, 1]) {
-  fakeTick = tk;
-  mons.length = 0; h.items.length = 0; UI.draw(h);
-  ok(mons.some(m => (m.frame === 'sick' || m.frame === 'hurt') && m.x === 32), 'injured idle draws sick/hurt centered at (8,0) on beat ' + tk);
-  ok(h.items.some(i => i.name === 'skull' && i.x === 96 && i.y === 0), 'injured idle keeps solid skull at (24,0) on beat ' + tk + ' (pending official 2nd-beat sprite)');
-}
+fakeTick = 0;
+mons.length = 0; h.items.length = 0; h.ops.length = 0; UI.draw(h);
+ok(mons.some(m => m.frame === 'sick' && m.x === 32), 'injured idle beat 0 draws sick centered at (8,0)');
+ok(h.items.some(i => i.name === 'skull' && i.x === 96 && i.y === 0), 'injured idle beat 0 draws official 543 ITEMS.skull at (24,0)');
+ok(!h.ops.some(o => skull544Palette.includes(o.color)), 'injured idle beat 0 does not draw 544 skull');
+
+fakeTick = 1;
+mons.length = 0; h.items.length = 0; h.ops.length = 0; UI.draw(h);
+ok(mons.some(m => m.frame === 'hurt' && m.x === 32), 'injured idle beat 1 draws hurt centered at (8,0)');
+ok(!h.items.some(i => i.name === 'skull'), 'injured idle beat 1 replaces 543 with 544 skull');
+const sk544Px = h.ops.filter(o => skull544Palette.includes(o.color));
+ok(sk544Px.length > 0 && sk544Px.every(o => o.x >= 96 && o.y < 32), 'injured idle beat 1 draws official 544 skull strictly in (24,0)');
 h.animTick = origAnimTick;
 
 // v364: MEDIC clears icon selection (sel=-1) on both uncured dose (angry) and cured dose (happy sun)

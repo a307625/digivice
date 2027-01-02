@@ -345,9 +345,10 @@ ok(!h.state.dmgz.coldMode,'same cold submenu unfreezes monster');
       'unfreeze happy pose lasts POSE_HAPPY_MS (3000ms, got ' + (pf.until - pf.startedAt) + ')');
     performance.now = () => pf.startedAt + 600;
     render(hu);
-    const sunPx = hu.ops.filter(o => o.color === UI.SUN_COLOR);
+    const sunColors = UI.SUN_540_PAL.filter(Boolean);
+    const sunPx = hu.ops.filter(o => sunColors.includes(o.color));
     ok(sunPx.length > 0 && sunPx.every(o => o.x >= 96 && o.y < 32),
-      'unfreeze happy pose draws DM20_SUN_8X8 at top-right (24,0)');
+      'unfreeze happy pose draws official 540 sun at top-right (24,0)');
 
     // Stage 5: After 3000ms happy pose, returns to normal play
     performance.now = () => pf.startedAt + UI.POSE_HAPPY_MS + 50;

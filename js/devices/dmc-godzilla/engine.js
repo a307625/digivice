@@ -134,6 +134,29 @@
     };
   }
 
+  var LEGACY_DMC_BG_MAP = {
+    dm1997_v1: 'dmgz_bg_ver1',
+    dm1997_v2: 'dmgz_bg_ver2',
+    dm1997_v3: 'dmgz_bg_ver3',
+    dm1997_v4: 'dmgz_bg_ver4',
+    dm1997_v5: 'dmgz_bg_ver5'
+  };
+
+  function migrateLegacyDmcBgKeys(gz) {
+    if (!gz || typeof gz !== 'object') return;
+    if (gz.unlockedBgs && typeof gz.unlockedBgs === 'object') {
+      for (var oldK in LEGACY_DMC_BG_MAP) {
+        if (Object.prototype.hasOwnProperty.call(gz.unlockedBgs, oldK)) {
+          if (gz.unlockedBgs[oldK]) gz.unlockedBgs[LEGACY_DMC_BG_MAP[oldK]] = true;
+          delete gz.unlockedBgs[oldK];
+        }
+      }
+    }
+    if (gz.activeBg && LEGACY_DMC_BG_MAP[gz.activeBg]) {
+      gz.activeBg = LEGACY_DMC_BG_MAP[gz.activeBg];
+    }
+  }
+
   function migrateState(state) {
     if (!state || typeof state !== 'object') return defaultState('dmgz_egg_black');
     var D = dataMod();
@@ -152,6 +175,10 @@
     if (!Array.isArray(state.last15)) state.last15 = [];
     if (typeof state.dmgz.ageAccum !== 'number' || !isFinite(state.dmgz.ageAccum) || state.dmgz.ageAccum < 0) {
       state.dmgz.ageAccum = 0;
+    }
+    migrateLegacyDmcBgKeys(state.dmgz);
+    if (state.dmgz.backup && state.dmgz.backup.gz) {
+      migrateLegacyDmcBgKeys(state.dmgz.backup.gz);
     }
     if (state.dmgz.album && state.dmgz.album.dmgz_wargreymon_g) {
       state.dmgz.unlockedBgs.dmgz_bg_wargreymon_gerosion = true;
@@ -1063,11 +1090,11 @@
   // Cost: DP -1, Weight -4g (clamped to baseWeight). G-Cells: +6 win / -4 loss.
   // Unlocks: Shobijin BG at 70 link wins; standard DMC Ver.1-5 BGs at 3/6/9/12/15 battles.
   var LINK_DMC_BG_STEPS = [
-    { count: 3,  key: 'dm1997_v1' },
-    { count: 6,  key: 'dm1997_v2' },
-    { count: 9,  key: 'dm1997_v3' },
-    { count: 12, key: 'dm1997_v4' },
-    { count: 15, key: 'dm1997_v5' }
+    { count: 3,  key: 'dmgz_bg_ver1' },
+    { count: 6,  key: 'dmgz_bg_ver2' },
+    { count: 9,  key: 'dmgz_bg_ver3' },
+    { count: 12, key: 'dmgz_bg_ver4' },
+    { count: 15, key: 'dmgz_bg_ver5' }
   ];
 
   function resolveLinkBattle(state, enemy, opts) {

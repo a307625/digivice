@@ -183,14 +183,20 @@
   }
 
   // Lazy-load 96x96 COLOR background PNGs:
-  //   Dynamic TOD: dmgz_bg_lv{1..4}_{day,dusk,night}.png, dmgz_bg2_lv{1..4}_{day,dusk,night}.png, dm1997_v{1..5}_{day,dusk,night}.png
-  //   Static: dmgz_bg_ocean_floor.png, dmgz_bg_logo.png, dmgz_bg_70th.png, dmgz_bg_wargreymon_gerosion.png, dmgz_bg_shobijin.png
+  //   Dynamic TOD: dmgz_bg_lv{1..4}_{day,dusk,night}.png, dmgz_bg2_lv{1..4}_{day,dusk,night}.png
+  //   Static: dmgz_bg_ocean_floor.png, dmgz_bg_logo.png, dmgz_bg_70th.png,
+  //           dmgz_bg_wargreymon_gerosion.png, dmgz_bg_shobijin.png, dmgz_bg_ver{1..5}.png
   var STATIC_BGS = {
     dmgz_bg_ocean_floor: true,
     dmgz_bg_logo: true,
     dmgz_bg_70th: true,
     dmgz_bg_wargreymon_gerosion: true,
-    dmgz_bg_shobijin: true
+    dmgz_bg_shobijin: true,
+    dmgz_bg_ver1: true,
+    dmgz_bg_ver2: true,
+    dmgz_bg_ver3: true,
+    dmgz_bg_ver4: true,
+    dmgz_bg_ver5: true
   };
 
   function bgFileName(bgKey, tod) {
